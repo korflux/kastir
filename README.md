@@ -140,8 +140,8 @@ Client setup guides: [`docs/reference/mcp-clientes.md`](./docs/reference/mcp-cli
 Build the image and run it against an external PostgreSQL and Redis:
 
 ```bash
-git clone https://github.com/korflux/kastir-oss.git
-cd kastir-oss
+git clone https://github.com/korflux/kastir.git
+cd kastir
 docker build -t kastir:local .
 
 docker run -d --name kastir \

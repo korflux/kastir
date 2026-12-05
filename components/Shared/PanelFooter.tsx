@@ -3,7 +3,7 @@ import packageJson from "@/package.json";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 
 export const PANEL_RELEASES_URL =
-  "https://github.com/korflux/kastir-oss/releases";
+  "https://github.com/korflux/kastir/releases";
 
 export function PanelFooter({ dictionary }: { dictionary: PanelDictionary }) {
   return (

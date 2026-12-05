@@ -80,7 +80,7 @@ O painel (não o site publicado) tem um **rodapé fixo** exibindo a **versão do
 - ✅ **Master:** e-mail e senha **somente** por variáveis de ambiente (`MASTER_EMAIL` / `MASTER_PASSWORD` / `MASTER_FORCE_RESET`). O Perfil no painel permite editar **nome**, ver papel e sair — não oferece troca de e-mail/senha do Master.
 - ✅ **Usuários convidados (Fase 7+):** editar e-mail e demais campos sensíveis do Perfil exige reautenticação com a senha atual.
 - ✅ BottomNav: primários Início / Páginas / Mídia / Scripts; “Mais” = Usuários / Logs / Configurações (quando o papel enxerga).
-- ✅ Link de versão no rodapé: `https://github.com/korflux/kastir-oss/releases` até existir um `CHANGELOG.md` versionado no repositório.
+- ✅ Link de versão no rodapé: `https://github.com/korflux/kastir/releases` até existir um `CHANGELOG.md` versionado no repositório.
 
 ## Perguntas em Aberto
 

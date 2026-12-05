@@ -142,7 +142,7 @@ Depois do restart, confirme o login, uma página publicada, um upload público e
 ## EasyPanel
 
 No EasyPanel, crie um App apontando para o repositório público
-https://github.com/korflux/kastir-oss.git, mantenha Postgres e Redis como serviços
+https://github.com/korflux/kastir.git, mantenha Postgres e Redis como serviços
 externos, configure as variáveis acima no painel e monte um volume persistente
 em `/app/public`. O App deve usar o Dockerfile do próprio repositório; não há
 configuração específica do EasyPanel no código.

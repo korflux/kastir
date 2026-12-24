@@ -8,7 +8,7 @@ const findLatestConsent = vi.hoisted(() => vi.fn());
 const findIssuerToken = vi.hoisted(() => vi.fn());
 const deleteAccessTokens = vi.hoisted(() => vi.fn());
 const deleteRefreshTokens = vi.hoisted(() => vi.fn());
-const deleteConsent = vi.hoisted(() => vi.fn());
+const deleteConsents = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -16,7 +16,7 @@ vi.mock("@/lib/prisma", () => ({
       findMany: findConsents,
       findUnique: findConsent,
       findFirst: findLatestConsent,
-      delete: deleteConsent,
+      deleteMany: deleteConsents,
     },
     oauthAccessToken: {
       findMany: findAccessTokens,
@@ -91,7 +91,7 @@ describe("MCP connections", () => {
     ]);
   });
 
-  it("allows an Admin to revoke the consent and every token family row", async () => {
+  it("allows an Admin to revoke every consent and token row of the pair", async () => {
     findConsent.mockResolvedValueOnce({
       id: "consent-1",
       clientId: "claude-client",
@@ -99,7 +99,7 @@ describe("MCP connections", () => {
     });
     deleteAccessTokens.mockResolvedValueOnce({ count: 1 });
     deleteRefreshTokens.mockResolvedValueOnce({ count: 1 });
-    deleteConsent.mockResolvedValueOnce(consent);
+    deleteConsents.mockResolvedValueOnce({ count: 2 });
 
     const { revokeMcpConnection } =
       await import("@/lib/Modules/Mcp/Connections");
@@ -111,7 +111,9 @@ describe("MCP connections", () => {
     expect(deleteRefreshTokens).toHaveBeenCalledWith({
       where: { clientId: "claude-client", userId: "editor-1" },
     });
-    expect(deleteConsent).toHaveBeenCalledWith({ where: { id: "consent-1" } });
+    expect(deleteConsents).toHaveBeenCalledWith({
+      where: { clientId: "claude-client", userId: "editor-1" },
+    });
   });
 
   it("denies an Editor from revoking another user's consent", async () => {
@@ -127,7 +129,7 @@ describe("MCP connections", () => {
     await expect(
       revokeMcpConnection("consent-1", "editor-1", "EDITOR"),
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-    expect(deleteConsent).not.toHaveBeenCalled();
+    expect(deleteConsents).not.toHaveBeenCalled();
   });
 
   describe("hasLatestMcpConsentScopes", () => {

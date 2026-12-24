@@ -108,4 +108,64 @@ describe("MCP connections workspace", () => {
       }
     },
   );
+
+  it("removes every row of the revoked agent and user, and nothing else", async () => {
+    const dictionary = getPanelDictionary("en").mcpConnections;
+    const row = (id: string, clientId: string, userId: string) => ({
+      id,
+      clientId,
+      clientName: `${clientId} of ${userId}`,
+      clientUri: null,
+      user: {
+        id: userId,
+        name: userId,
+        email: `${userId}@example.test`,
+        role: "EDITOR",
+      },
+      scopes: ["cms:read"],
+      createdAt: "2026-10-16T12:00:00.000Z",
+      updatedAt: "2026-10-16T12:00:00.000Z",
+      lastTokenIssuedAt: null,
+      active: true,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => [
+          row("c1", "claude", "ana"),
+          row("c2", "claude", "ana"),
+          row("c3", "claude", "bia"),
+          row("c4", "codex", "ana"),
+        ],
+      })),
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() =>
+      root?.render(
+        React.createElement(McpWorkspace, {
+          dictionary,
+          endpoint: "https://cms.example.test/api/mcp",
+        }),
+      ),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(container.textContent).toContain("claude of ana");
+
+    const revokeButton = (scope: ParentNode) =>
+      [...scope.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === dictionary.revoke,
+      )!;
+    act(() => revokeButton(container).click());
+    const dialog = document.body.querySelector('[data-slot="dialog-content"]')!;
+    await act(async () => revokeButton(dialog).click());
+
+    expect(container.textContent).not.toContain("claude of ana");
+    expect(container.textContent).toContain("claude of bia");
+    expect(container.textContent).toContain("codex of ana");
+  });
 });

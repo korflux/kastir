@@ -208,6 +208,12 @@ export async function listMcpConnections(
   });
 }
 
+/**
+ * Revoga a conexão inteira do par cliente e usuário a que `connectionId` pertence: tokens e TODOS
+ * os consents. O provider grava o consent sem unique no par, então autorizações simultâneas podem
+ * deixar duas linhas; a que sobrasse liberaria um novo acesso sem a tela de autorização. Apagar por
+ * par também deixa duas revogações simultâneas concluírem sem erro.
+ */
 export async function revokeMcpConnection(
   connectionId: string,
   viewerId: string,
@@ -215,7 +221,7 @@ export async function revokeMcpConnection(
 ): Promise<void> {
   const consent = await prisma.oauthConsent.findUnique({
     where: { id: connectionId },
-    select: { id: true, clientId: true, userId: true },
+    select: { clientId: true, userId: true },
   });
 
   if (!consent || !consent.userId) {
@@ -239,8 +245,11 @@ export async function revokeMcpConnection(
         userId: consent.userId,
       },
     }),
-    prisma.oauthConsent.delete({
-      where: { id: consent.id },
+    prisma.oauthConsent.deleteMany({
+      where: {
+        clientId: consent.clientId,
+        userId: consent.userId,
+      },
     }),
   ]);
 }

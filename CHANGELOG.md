@@ -36,6 +36,9 @@
 
 ### Segurança
 
+- Revogar uma conexão MCP apaga todas as autorizações daquele agente e usuário.
+  Antes, uma autorização duplicada podia sobrar e liberar novo acesso sem a tela
+  de autorização.
 - Dependências atualizadas para as versões que corrigem os avisos altos e
   críticos do `pnpm audit`.
 

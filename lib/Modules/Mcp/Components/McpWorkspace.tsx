@@ -100,8 +100,13 @@ export function McpWorkspace({
         },
       );
       if (!response.ok) throw new Error("revoke_failed");
+      // O servidor revoga o par inteiro; some da lista toda linha do mesmo agente e usuário.
       setConnections((current) =>
-        current.filter((item) => item.id !== connection.id),
+        current.filter(
+          (item) =>
+            item.clientId !== connection.clientId ||
+            item.user.id !== connection.user.id,
+        ),
       );
       setPendingRevoke(null);
     } catch {

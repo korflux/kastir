@@ -105,12 +105,12 @@ Kastir takes the opposite path:
 </table>
 
 <p align="center">
-  <img src="docs/assets/pages.png" alt="Pages list with folders" width="49%" />
-  <img src="docs/assets/editor.png" alt="HTML page editor" width="49%" />
+  <img src="docs/assets/pages.png" alt="Pages list with folder chips and publish shortcuts" width="49%" />
+  <img src="docs/assets/editor.png" alt="Full-screen HTML editor with Code and Page views" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/assets/media.png" alt="Media library" width="49%" />
-  <img src="docs/assets/split-tests.png" alt="Split tests" width="49%" />
+  <img src="docs/assets/media.png" alt="Media library with folder chips" width="49%" />
+  <img src="docs/assets/split-tests.png" alt="Split test with visits per page" width="49%" />
 </p>
 
 Signed-in editors also get small floating buttons on the live site (edit this page, preview screen sizes, notifications). The panel has a home screen with what is waiting to be published, MCP connections, an activity log that tells people from agents, backup export/import/restore, notifications, a guided tour on first login, and a panel in English and Brazilian Portuguese.

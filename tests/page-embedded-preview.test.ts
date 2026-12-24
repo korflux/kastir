@@ -130,6 +130,22 @@ describe("compileDraftPreview", () => {
     expect(html).not.toContain("admin-bar.js");
   });
 
+  it("marks texts and images only when the editor asks for it", async () => {
+    const content = '<p>typed</p><img src="/uploads/a.webp">';
+    const html = await service(null).compileDraftPreview({
+      content,
+      editable: true,
+    });
+    expect(html).toContain("<!--kastir:text:0-->typed");
+    expect(html).toContain("<!--kastir:image:0--><img");
+    expect(await service(null).compileDraftPreview({ content })).not.toContain(
+      "kastir:text",
+    );
+    await expect(
+      service(null).compileDraftPreview({ content, editable: "yes" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
   it("falls back to the saved draft and previews a page never saved", async () => {
     expect(
       await service(stored).compileDraftPreview({ pageId: "p1" }),

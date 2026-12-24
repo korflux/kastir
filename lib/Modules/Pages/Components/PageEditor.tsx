@@ -474,8 +474,25 @@ function isDocumentDark(): boolean {
   return document.documentElement.classList.contains("dark");
 }
 
-/** Abre a troca da imagem na posição `index` entre as referências do código (lista "Imagens"). */
-export type PageEditorHandle = { swapImage: (index: number) => void };
+export type PageEditorHandle = {
+  /** Abre a troca da imagem na posição `index` entre as referências do código. */
+  swapImage: (index: number) => void;
+  /**
+   * Troca os trechos num passo só e mostra `notice` com Desfazer. Devolve false, sem alterar nada,
+   * quando o código já não tem `expected` em alguma das posições. Sem `notice`, quem chamou mostra
+   * o próprio Desfazer e usa `undo`.
+   */
+  replaceText: (changes: TextChange[], notice: string | null) => boolean;
+  /** Desfaz a última edição do código. */
+  undo: () => void;
+};
+
+export type TextChange = {
+  from: number;
+  to: number;
+  expected: string;
+  insert: string;
+};
 
 export function PageEditor({
   ref,
@@ -525,7 +542,7 @@ export function PageEditor({
     index: number;
   } | null>(null);
   /** Aviso com Desfazer, só até a próxima edição: depois dela, desfazer reverteria outra coisa. */
-  const [swapped, setSwapped] = useState(false);
+  const [swapped, setSwapped] = useState<string | null>(null);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -550,6 +567,27 @@ export function PageEditor({
         viewRef.current?.state.doc.toString() ?? "",
       )[index];
       if (range) openSwap([range], 0);
+    },
+    replaceText(changes, notice) {
+      const view = viewRef.current;
+      if (
+        !view ||
+        changes.some(
+          ({ from, to, expected }) =>
+            view.state.sliceDoc(from, to) !== expected,
+        )
+      )
+        return false;
+      view.dispatch({
+        changes: changes.map(({ from, to, insert }) => ({ from, to, insert })),
+        // Passo próprio no histórico: Desfazer reverte só esta troca.
+        annotations: isolateHistory.of("full"),
+      });
+      setSwapped(notice);
+      return true;
+    },
+    undo() {
+      if (viewRef.current) undo(viewRef.current);
     },
   }));
 
@@ -614,7 +652,7 @@ export function PageEditor({
         EditorView.lineWrapping,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            setSwapped(false);
+            setSwapped(null);
             onChangeRef.current(update.state.doc.toString());
           }
         }),
@@ -687,8 +725,8 @@ export function PageEditor({
       <NoticeToast
         action={{ label: copy?.undo ?? "Undo", onAction: undoSwap }}
         closeLabel={mediaCloseLabel}
-        notice={swapped ? (copy?.swapped ?? "Image swapped.") : null}
-        onClose={() => setSwapped(false)}
+        notice={swapped}
+        onClose={() => setSwapped(null)}
       />
 
       <MediaPickerDialog
@@ -719,7 +757,7 @@ export function PageEditor({
               // Passo próprio no histórico: Desfazer reverte só a troca.
               annotations: isolateHistory.of("full"),
             });
-            setSwapped(true);
+            setSwapped(copy?.swapped ?? "Image swapped.");
           }
           setSwap(null);
         }}

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { markEditableContent } from "@/lib/Modules/Pages/editableContent";
 import {
   assertPublishableSlug,
   createPageSchema,
@@ -482,7 +483,7 @@ export class PageService {
    * nem arquivo. Página na lixeira não é encontrada.
    */
   async compileDraftPreview(input: unknown): Promise<string> {
-    const { pageId, content, script } = parseOrThrow(
+    const { pageId, content, script, editable } = parseOrThrow(
       previewPageSchema.safeParse(input),
     );
     const page = pageId ? await this.getPage(pageId) : null;
@@ -490,10 +491,11 @@ export class PageService {
       includeAdminBar: false,
       draftSnippet: script && { ...script, priority: script.priority ?? null },
     });
+    const source = content ?? page?.content ?? "";
     return compile({
       ...page,
       id: page?.id,
-      content: content ?? page?.content ?? "",
+      content: editable ? markEditableContent(source) : source,
     });
   }
 

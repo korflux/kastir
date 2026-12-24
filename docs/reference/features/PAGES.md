@@ -152,6 +152,34 @@ Vale também para o editor de Scripts, que usa o mesmo componente.
 - Depois da troca aparece **Desfazer**, até a próxima edição. Nada é salvo automaticamente.
 - Imagem de outro site aparece só como ícone, porque a CSP do painel não carrega imagens externas.
 
+### Trocar textos e imagens na página
+
+No modo **Página**, um clique num texto o torna editável no próprio lugar, e um clique numa imagem abre a mesma troca do código.
+
+- `Enter` ou clicar fora confirma; `Esc` desiste. A troca altera só aquele trecho do código, entra como não salva e oferece **Desfazer**.
+- Uma frase com negrito ou link no meio é editada por partes, e a formatação continua. O que se digita entra como texto: `<` e `&` não viram código.
+- Clicar no texto de um botão também aciona o botão, para dar acesso a abas e menus. Links não saem da página.
+- Texto criado por script, vindo de Scripts ou dentro de `<pre>` e `<svg>` não é editável ali, e um aviso diz onde procurar. Imagem de fundo se troca em `⋯` > Imagens.
+- **Ver** (na lista) e o teste de scripts mostram a página sem edição.
+
+Como funciona: com `editable`, o servidor põe um comentário numerado antes de cada texto e imagem (`lib/Modules/Pages/editableContent.ts`); a moldura (`previewFrame.ts`) devolve número e texto puro por uma porta privada (`MessagePort`), que os scripts da página não alcançam; o painel acha o trecho pelo número, confere se o código ainda é o mesmo e escapa o texto. As marcas existem só na prévia, nunca no rascunho nem no HTML publicado.
+
+### Trocar cores na página
+
+O botão **Cores**, no modo **Página**, muda o que o clique faz: em vez de editar o texto, abre um balão junto do ponto clicado, em dois passos.
+
+1. **Cores deste ponto:** todas as cores empilhadas ali, da frente para o fundo, com nomes como "Fundo do botão". Passar o mouse numa delas contorna onde ela aparece.
+2. **Troca:** as cores da página, as mais usadas primeiro, ou uma cor livre. A página muda na hora, entra como não salva, e o rodapé do balão oferece **Desfazer**. Depois de fechar o balão, a troca se desfaz com Ctrl+Z no Código.
+
+- A troca vale só naquele lugar do código. Com **Trocar nos N lugares iguais** ligado, vale em todos os que têm a mesma cor.
+- A transparência da cor antiga é mantida. Uma cor usada por vários itens (a mesma regra de CSS) muda em todos, e o contorno mostra quais são.
+- Texto com contraste abaixo de 4,5 sobre o fundo conhecido gera um aviso. Sobre imagem ou degradê, o contraste não é calculado.
+- O balão abre fora de um item pequeno, para não cobri-lo, e acompanha a rolagem da página.
+
+Ficam de fora: cor dentro de foto, cor aplicada por script, atributos de SVG (`fill`) e classes do Tailwind carregado de outro site.
+
+Como funciona: `lib/Modules/Pages/pageColors.ts` acha as cores em `<style>` e `style="..."` e lhes dá um número pela ordem no código. Só na prévia, o servidor troca cada uma por `var(--kastir-color-N, cor)`. Para ler um ponto, a moldura faz cada variável valer por um instante uma cor que é o próprio número e consulta o estilo calculado: quem resolve herança e prioridade é o navegador. A moldura devolve só números e papéis de listas fixas, que o painel confere (`Components/PreviewColors.tsx`).
+
 ### Prévia dentro do painel
 
 O modo **Página** e o **Ver** da lista usam `PagePreview` e a rota `/api/admin/pages/preview`:

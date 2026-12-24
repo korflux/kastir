@@ -111,6 +111,8 @@ export const previewPageSchema = z
       })
       .strict()
       .optional(),
+    /** Marca textos e imagens para a troca por clique (só o modo Página do editor pede). */
+    editable: z.boolean().optional(),
   })
   .strict()
   .refine(

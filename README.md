@@ -65,7 +65,7 @@ Kastir takes the opposite path:
   <tr>
     <td width="50%" valign="top">
       <h3>📄 Pages</h3>
-      Full-page HTML editor (CodeMirror) with a private page view in desktop, tablet and phone sizes, image swap, SEO fields, draft → publish, trash and restore, nested folders, and duplicate.
+      Full-page HTML editor (CodeMirror) with a private page view in desktop, tablet and phone sizes, click-to-edit text, images and colors, SEO fields, draft → publish, trash and restore, nested folders, and duplicate.
     </td>
     <td width="50%" valign="top">
       <h3>⚡ Static publishing</h3>

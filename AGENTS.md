@@ -21,6 +21,7 @@ Mapa canônico do repo. Leia no início da sessão. **Se uma estrutura, módulo 
 - `lib/Modules/Mcp/Guide.ts`: manual `kastir_guide_get`, com tópicos em inglês; ler antes de mudar regra de uso, fluxo ou vocabulário do produto.
 - `docs/reference/mcp-cms-catalogo.md`: catálogo das tools MCP e denylist de exclusão permanente; ler junto com qualquer tool MCP criada ou alterada.
 - `docs/reference/features/`: spec viva por módulo; ler a feature da área antes de mudar comportamento.
+- `lib/Modules/Pages/previewFrame.ts`: script da prévia isolada e da troca de textos, imagens e cores por clique, com `editableContent.ts` (marcas e busca do trecho), `pageColors.ts` (cores do código, numeradas), `Components/PreviewColors.tsx` (balão do modo Cores) e `Components/PagePreview.tsx` (conferência no painel); ler antes de mexer na prévia, na CSP dela ou na edição por clique.
 - `lib/Publishing/`: compilação, fila, rebuild e reconcile dos artefatos públicos; ler antes de mudar publicação, rascunho ou publicado.
 - `prisma/schema/`: schema Prisma por domínio; ler antes de qualquer alteração de modelo, que exige parada e aprovação.
 - `components/Shared/ContentList.tsx`: cabeçalho, filtros, linha, estado e menu `⋯` das listagens de conteúdo, com as regras de filtro em `listTabs.ts` e a pendência e a última mudança vindas de `lib/Modules/Revisions/listState.ts`; ler antes de mexer em qualquer listagem do CMS.

@@ -213,6 +213,7 @@ export function PageEditorScreen({
   /** Área principal: o código, ou a página como ele a renderiza agora (salvo ou não). */
   const [mode, setMode] = useState<EditorMode>("code");
   const [device, setDevice] = useState<PreviewDevice>("computer");
+  const [colorsOpen, setColorsOpen] = useState(false);
   const [content, setContent] = useState("");
   const [folderId, setFolderId] = useState(initialFolderId ?? "");
   const [seo, setSeo] = useState<SeoValues>({
@@ -873,7 +874,16 @@ export function PageEditorScreen({
         name={title.trim() || labels.newPage}
         row={page ? publishableRowState(page) : { live: false }}
         state={headerState}
-        view={{ mode, onMode: setMode, device, onDevice: setDevice }}
+        view={{
+          mode,
+          onMode: setMode,
+          device,
+          onDevice: setDevice,
+          colors: {
+            open: colorsOpen,
+            onToggle: () => setColorsOpen((open) => !open),
+          },
+        }}
         viewer={dictionary.viewer}
         onData={() => setDialog("data")}
         onPublish={publish}
@@ -906,6 +916,18 @@ export function PageEditorScreen({
           content={content}
           copy={dictionary.viewer}
           device={device}
+          editing={{
+            onText: (change) =>
+              codeRef.current?.replaceText(
+                [change],
+                dictionary.viewer.textChanged,
+              ) ?? false,
+            onColors: (changes) =>
+              codeRef.current?.replaceText(changes, null) ?? false,
+            onUndoColors: () => codeRef.current?.undo(),
+            colorsOpen,
+            onImage: (index) => codeRef.current?.swapImage(index),
+          }}
           pageId={page?.id}
           title={title || dictionary.title}
         />

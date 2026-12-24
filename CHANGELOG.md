@@ -7,6 +7,12 @@
 - **Ver a página no editor:** o editor alterna entre Código e Página, em
   computador, tablet ou celular, e mostra também o que ainda não foi salvo. A
   página roda isolada da sessão do painel. A lista tem um botão Ver por linha.
+- **Trocar textos e imagens na página:** no modo Página, um clique num texto o edita
+  no próprio lugar e um clique numa imagem abre a troca, com Desfazer. Nada vai ao
+  ar sem Publicar.
+- **Trocar cores na página:** com o botão Cores, no modo Página, um clique abre um
+  balão com as cores daquele ponto, da frente para o fundo. A troca aparece na hora,
+  tem Desfazer e avisa quando o texto fica difícil de ler.
 - **Troca de imagem no código:** uma miniatura ao lado da linha abre a troca,
   compara a imagem atual com a nova e permite desfazer. Clicar no endereço só
   posiciona o cursor.

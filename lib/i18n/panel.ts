@@ -400,6 +400,43 @@ export type PanelDictionary = {
       tooMany: string;
       retry: string;
       externalAssets: string;
+      /** Edição por clique: convite, aviso do que não se troca ali e confirmação. */
+      editHint: string;
+      editLocked: string;
+      textChanged: string;
+      colors: {
+        open: string;
+        close: string;
+        back: string;
+        hint: string;
+        atPoint: string;
+        nothingAtPoint: string;
+        inImage: string;
+        swapImage: string;
+        none: string;
+        /** `{color}` é a cor em hexadecimal. */
+        use: string;
+        custom: string;
+        /** `{count}` é o total de lugares do código com a mesma cor. */
+        everywhere: string;
+        lowContrast: string;
+        changed: string;
+        undo: string;
+        names: Record<
+          | "text"
+          | "textButton"
+          | "textTitle"
+          | "background"
+          | "backgroundButton"
+          | "backgroundPage"
+          | "veil"
+          | "gradient"
+          | "border"
+          | "shadow"
+          | "icon",
+          string
+        >;
+      };
     };
     back: string;
 
@@ -1260,6 +1297,40 @@ const dictionaries: Record<string, PanelDictionary> = {
         retry: "Try again",
         externalAssets:
           "Fonts, styles and scripts from other sites do not load in the preview. They work on the live page.",
+        editHint: "Click a text or an image to change it",
+        editLocked:
+          "This part cannot be changed here. Look in Code or in Scripts.",
+        textChanged: "Text changed.",
+        colors: {
+          open: "Colors",
+          close: "Close",
+          back: "Back to the list",
+          hint: "Click any spot to see its colors",
+          atPoint: "Colors at this spot",
+          nothingAtPoint: "No color from this page's code here.",
+          inImage: "Colors inside the image are part of it.",
+          swapImage: "Swap image",
+          none: "This page has no colors that can be changed here. Look in Code.",
+          use: "Use {color}",
+          custom: "Another color",
+          everywhere: "Change all {count} matches",
+          lowContrast: "Hard to read on this background",
+          changed: "Color changed",
+          undo: "Undo",
+          names: {
+            text: "Text",
+            textButton: "Button or link text",
+            textTitle: "Heading text",
+            background: "Background",
+            backgroundButton: "Button background",
+            backgroundPage: "Page background",
+            veil: "See-through layer",
+            gradient: "Gradient",
+            border: "Border",
+            shadow: "Shadow",
+            icon: "Icon",
+          },
+        },
       },
       back: "Back to pages",
 
@@ -2216,6 +2287,40 @@ const dictionaries: Record<string, PanelDictionary> = {
         retry: "Tentar de novo",
         externalAssets:
           "Fontes, estilos e scripts de outros sites não carregam na prévia. Na página no ar eles funcionam.",
+        editHint: "Clique num texto ou numa imagem para trocar",
+        editLocked:
+          "Esta parte não se troca por aqui. Procure no Código ou em Scripts.",
+        textChanged: "Texto trocado.",
+        colors: {
+          open: "Cores",
+          close: "Fechar",
+          back: "Voltar para a lista",
+          hint: "Clique em qualquer ponto para ver as cores dele",
+          atPoint: "Cores deste ponto",
+          nothingAtPoint: "Nenhuma cor do código da página neste ponto.",
+          inImage: "As cores de dentro da imagem fazem parte dela.",
+          swapImage: "Trocar imagem",
+          none: "Esta página não tem cores que se trocam por aqui. Procure no Código.",
+          use: "Usar {color}",
+          custom: "Outra cor",
+          everywhere: "Trocar nos {count} lugares iguais",
+          lowContrast: "Texto difícil de ler neste fundo",
+          changed: "Cor trocada",
+          undo: "Desfazer",
+          names: {
+            text: "Texto",
+            textButton: "Texto do botão ou link",
+            textTitle: "Texto do título",
+            background: "Fundo",
+            backgroundButton: "Fundo do botão",
+            backgroundPage: "Fundo da página",
+            veil: "Película transparente",
+            gradient: "Degradê",
+            border: "Borda",
+            shadow: "Sombra",
+            icon: "Ícone",
+          },
+        },
       },
       back: "Voltar para páginas",
 

@@ -13,7 +13,7 @@
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, Code2, Eye, Settings2 } from "lucide-react";
+import { ArrowLeft, Code2, Eye, Palette, Settings2 } from "lucide-react";
 
 import {
   AgentMark,
@@ -68,6 +68,8 @@ export type EditorView = {
   onMode: (mode: EditorMode) => void;
   device: PreviewDevice;
   onDevice: (device: PreviewDevice) => void;
+  /** Modo Cores da página; ausente em Scripts, onde não há página própria para pintar. */
+  colors?: { open: boolean; onToggle: () => void };
 };
 
 /**
@@ -198,6 +200,20 @@ export function EditorHeader({
       )}
 
       <div className="flex items-center justify-end gap-1.5">
+        {view.mode === "page" && !state.paused && view.colors ? (
+          <Button
+            aria-pressed={view.colors.open}
+            className={cn(view.colors.open && "bg-muted text-foreground")}
+            data-testid="editor-colors"
+            size="sm"
+            type="button"
+            variant="ghost"
+            onClick={view.colors.onToggle}
+          >
+            <Palette aria-hidden />
+            <span className="max-md:sr-only">{viewer.colors.open}</span>
+          </Button>
+        ) : null}
         {view.mode === "page" && !state.paused ? (
           <div className="mr-1 max-md:hidden">
             <PreviewDeviceToggle

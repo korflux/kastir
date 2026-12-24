@@ -1,3 +1,4 @@
+import type { ListLastChange } from "@/lib/Modules/Revisions/listState";
 import type { PageSnapshot } from "@/lib/Modules/Revisions/Types";
 
 export type PageStatus = "DRAFT" | "PUBLISHED";
@@ -61,6 +62,10 @@ export type PageRecord = {
   /** Quem moveu pra lixeira (último PAGE_TRASHED no audit log). */
   deletedBy?: PageAuthorSummary | null;
   activeSnippetCount?: number;
+  /** Só nas listagens: rascunho salvo diferente do publicado (`readListStates`). */
+  hasUnpublishedChanges?: boolean;
+  /** Só nas listagens: última mudança de conteúdo e sua origem. */
+  lastChange?: ListLastChange | null;
   publishedAt: Date | null;
   deletedAt: Date | null;
   createdAt: Date;

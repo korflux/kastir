@@ -25,6 +25,8 @@ export type CampaignListItem = {
   status: "ACTIVE" | "PAUSED";
   author: CampaignAuthor;
   activeDestinationCount: number;
+  /** Acessos por destino, na ordem de exibição. */
+  destinationHits?: number[];
   totalHits: number;
   deletedAt?: string | null;
   deletedBy?: CampaignAuthor;

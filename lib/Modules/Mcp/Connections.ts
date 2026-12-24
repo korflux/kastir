@@ -41,6 +41,64 @@ function toRole(user: ConnectionUser): EffectiveRole {
   throw new Error("Invalid panel role");
 }
 
+/**
+ * Diz se o consent MAIS RECENTE do par cliente e usuário cobre todos os
+ * escopos pedidos. Fonte única da regra "a conexão ainda tem o escopo": a
+ * introspecção do access token e o uso das URLs assinadas de pull e push
+ * (`DraftTransfer.ts`) a chamam. Consent duplicado do par (nova autorização) conta
+ * só pelo de `updatedAt` mais novo; sem consent, ou com escopo faltando, é false.
+ */
+export async function hasLatestMcpConsentScopes(
+  clientId: string,
+  userId: string,
+  requiredScopes: readonly string[],
+): Promise<boolean> {
+  const consent = await prisma.oauthConsent.findFirst({
+    where: { clientId, userId },
+    orderBy: { updatedAt: "desc" },
+    select: { scopes: true },
+  });
+
+  if (!consent) return false;
+
+  const consented = new Set(consent.scopes);
+  return requiredScopes.every((scope) => consented.has(scope));
+}
+
+/**
+ * Diz se o access token que emitiu uma credencial (linha `oauthAccessToken`
+ * achada por `id`) ainda vale para o par cliente e usuário: existe, é do par,
+ * não foi revogado, não expirou e o cliente OAuth não está desabilitado.
+ * Prende a URL assinada ao token emissor: revogar a conexão apaga a linha e
+ * invalida a URL mesmo que o agente autorize de novo dentro da validade.
+ * `disabled` nulo (nunca definido) conta como habilitado, como na introspecção.
+ */
+export async function isMcpIssuerTokenActive(
+  accessTokenId: string,
+  clientId: string,
+  userId: string,
+): Promise<boolean> {
+  const token = await prisma.oauthAccessToken.findUnique({
+    where: { id: accessTokenId },
+    select: {
+      clientId: true,
+      userId: true,
+      expiresAt: true,
+      revoked: true,
+      oauthclient: { select: { disabled: true } },
+    },
+  });
+
+  return (
+    token != null &&
+    token.clientId === clientId &&
+    token.userId === userId &&
+    token.revoked == null &&
+    token.expiresAt > new Date() &&
+    !token.oauthclient?.disabled
+  );
+}
+
 export async function listMcpConnections(
   viewerId: string,
   viewerRole: EffectiveRole,

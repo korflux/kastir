@@ -1,10 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { JobStore } from "@/lib/Modules/Backup/JobStore";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 const roots: string[] = [];
 
@@ -15,9 +16,7 @@ async function tempStore() {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-  );
+  await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
 });
 
 describe("JobStore id and claim", () => {

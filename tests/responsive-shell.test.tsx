@@ -10,8 +10,9 @@ import { getPanelDictionary } from "@/lib/i18n/panel";
 // Bordas do servidor e do cliente que o layout do painel puxa (sessão, env, banco, auth, rota).
 // O que se prova aqui é a classe responsiva da casca real, não esses serviços.
 vi.mock("server-only", () => ({}));
+const route = vi.hoisted(() => ({ pathname: "/admin/pages" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin/pages",
+  usePathname: () => route.pathname,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
@@ -92,6 +93,18 @@ describe("shell responsivo do painel", () => {
     expect(html).toContain("max-h-64");
   });
 
+  it("growDetailsOnMobile: abaixo de lg o Details cresce sem teto e sem rolagem própria; de lg em diante volta a rolar", () => {
+    const html = renderToStaticMarkup(
+      <DetailsPanel details={<p>Details</p>} flowOnMobile growDetailsOnMobile>
+        <p>Content</p>
+      </DetailsPanel>,
+    );
+
+    expect(html).not.toContain("max-h-64");
+    expect(html).toContain("lg:overflow-y-auto");
+    expect(html).not.toMatch(/[" ]overflow-y-auto/);
+  });
+
   it("wide alarga a coluna Details só de lg em diante; sem ele a coluna é a de sempre", () => {
     const wide = renderToStaticMarkup(
       <DetailsPanel details={<p>Details</p>} wide>
@@ -125,7 +138,7 @@ describe("shell responsivo do painel", () => {
     ).not.toContain("details-notice");
   });
 
-  it("Pages: rolagem única abaixo de sm (só a seção rola) e altura travada com duas linhas de grade de sm em diante", () => {
+  it("Pages: só a seção rola, em todas as larguras, sem altura travada na lista", () => {
     const dictionary = getPanelDictionary("en");
     const html = renderToStaticMarkup(
       createElement(PagesWorkspace, {
@@ -140,112 +153,77 @@ describe("shell responsivo do painel", () => {
       html,
       /<section class="([^"]*)" data-testid="pages-workspace"/,
     );
-    const grid = classTokens(
-      html,
-      /<div class="([^"]*)" data-testid="pages-workspace-grid"/,
-    );
-    const folders = classTokens(
-      html,
-      /<aside class="([^"]*)" data-testid="pages-folders-panel"/,
-    );
 
-    // A seção é o único contêiner de rolagem vertical (o wrapper da rota é `overflow-hidden`).
-    expect(section).toContain("overflow-y-auto");
-    expect(section).toContain("overflow-x-hidden");
-    // Abaixo de `sm`: a grade tem a altura do conteúdo e linhas automáticas (sem a linha fixa de
-    // 14rem que deixava a lista com ~99px em 375x812); a seção rola com tudo dentro.
-    expect(grid).toContain("grid-cols-1");
-    expect(grid).toContain("flex-none");
-    expect(grid).not.toContain("grid-rows-[minmax(0,14rem)_minmax(0,1fr)]");
-    expect(grid).not.toContain("overflow-hidden");
-    // Folders ~12rem com rolagem própria (a árvore já rola no wrapper interno).
-    expect(folders).toContain("max-h-48");
-    // De `sm` em diante: a mesma repartição de antes (Folders até 14rem, lista no resto).
-    expect(grid).toContain("sm:grid-rows-[minmax(0,14rem)_minmax(0,1fr)]");
-    expect(grid).toContain("sm:overflow-hidden");
-    expect(folders).toContain("sm:max-h-none");
-  });
-
-  // Fase 4, T4 (A5): as trilhas de Pages de `lg` em diante cabem sem rolagem horizontal por um
-  // orçamento de largura calculado sobre estas medidas da casca (lista ≈ viewport − 93 de BrandRail −
-  // padding do workspace − Folders de 17rem ao lado a partir de `xl` − card). Mudar qualquer uma
-  // exige refazer o orçamento em `PagesWorkspace` (constantes de trilhas).
-  it("Pages: o orçamento de largura das colunas de lg em diante assume o padding do workspace e o Folders de 17rem ao lado de xl", () => {
-    const dictionary = getPanelDictionary("en");
-    const html = renderToStaticMarkup(
-      createElement(PagesWorkspace, {
-        bulkDictionary: dictionary.bulk,
-        canBulk: false,
-        dictionary: dictionary.pages,
-        folderDictionary: dictionary.folders,
-        publicOrigin: "https://example.com",
-      }),
-    );
-    const section = classTokens(
-      html,
-      /<section class="([^"]*)" data-testid="pages-workspace"/,
-    );
-    const grid = classTokens(
-      html,
-      /<div class="([^"]*)" data-testid="pages-workspace-grid"/,
-    );
-    const card = classTokens(
-      html,
-      /<div class="([^"]*)" data-testid="pages-list-card"/,
-    );
-
-    expect(section).toContain("md:px-8");
-    expect(section).toContain("xl:px-10");
-    expect(grid).toContain("xl:grid-cols-[minmax(14rem,17rem)_minmax(0,1fr)]");
-    expect(card).toContain("md:p-4");
+    // O wrapper da rota é `overflow-hidden`: a seção precisa ter altura própria e rolar.
+    for (const token of [
+      "flex-1",
+      "min-h-0",
+      "overflow-y-auto",
+      "overflow-x-hidden",
+    ]) {
+      expect(section).toContain(token);
+    }
   });
 });
 
 /**
- * Fase 3, T6 (spec A10): a troca nav superior ↔ BottomNav sobe de `md` para `lg`, porque em 768px
- * as abas e o chrome da Topbar não cabem lado a lado. Renderiza a casca real do painel
- * (`PanelLayout`) e confere cada consumidor do breakpoint de navegação e os que ficam em `md`.
- * O cartão do GuidedTour só renderiza no cliente: seu breakpoint é provado em
- * `guided-tour-state.test.ts`.
+ * A casca tem um só breakpoint de navegação, `lg`: menu lateral dali em diante, BottomNav abaixo.
+ * Renderiza a casca real (`PanelLayout`) e confere cada consumidor. O cartão do GuidedTour só
+ * renderiza no cliente: seu breakpoint é provado em `guided-tour-state.test.ts`.
  */
 describe("casca do painel: troca de navegação em lg", () => {
-  async function renderShell() {
-    return renderToStaticMarkup(
-      await PanelLayout({ children: createElement("p", null, "Conteúdo") }),
-    );
+  async function renderShell(pathname = "/admin/pages") {
+    route.pathname = pathname;
+    try {
+      return renderToStaticMarkup(
+        await PanelLayout({ children: createElement("p", null, "Conteúdo") }),
+      );
+    } finally {
+      route.pathname = "/admin/pages";
+    }
   }
 
-  it("a nav da Topbar só aparece de lg em diante", async () => {
-    const html = await renderShell();
-    const nav = classTokens(
-      html,
-      /<nav aria-label="[^"]*" class="([^"]*)" data-testid="panel-top-nav"/,
-    );
+  const sidebarClass = /<aside class="([^"]*)" data-testid="panel-sidebar"/;
 
-    expect(nav).toContain("hidden");
-    expect(nav).toContain("lg:flex");
-    expect(nav).not.toContain("md:flex");
+  it("o menu lateral só aparece de lg em diante e traz conteúdo, sistema e conta", async () => {
+    const html = await renderShell();
+    const sidebar = classTokens(html, sidebarClass);
+
+    expect(sidebar).toContain("hidden");
+    expect(sidebar).toContain("lg:flex");
+    expect(sidebar).toContain("w-[216px]");
+    const nav = html.slice(
+      html.indexOf('data-testid="panel-side-nav"'),
+      html.indexOf("</nav>"),
+    );
+    expect([...nav.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      "/admin",
+      "/admin/pages",
+      "/admin/media",
+      "/admin/custom-code",
+      "/admin/split-tests",
+      "/admin/settings/connections",
+      "/admin/users",
+      "/admin/settings/logs",
+      "/admin/settings",
+    ]);
+    expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+    // Notificações e perfil continuam na casca.
+    expect(html).toContain('aria-label="Open notifications"');
+    expect(html).toContain('aria-label="Profile: Master"');
   });
 
-  it("a nav da Topbar usa gap-4 em lg e só alarga para gap-8 em xl: em 1024px as 7 abas (~544px) + gaps (96px) cabem nos ~667px livres sem cobrir o chrome", async () => {
-    const html = await renderShell();
-    const nav = classTokens(
-      html,
-      /<nav aria-label="[^"]*" class="([^"]*)" data-testid="panel-top-nav"/,
-    );
+  it.each([
+    "/admin/pages/abc",
+    "/admin/pages/new",
+    "/admin/custom-code/abc",
+    "/admin/split-tests/abc",
+  ])("recolhe para ícones com nome acessível no editor %s", async (path) => {
+    const html = await renderShell(path);
 
-    // Medido no navegador (fase 3, T6): gap-8 exige ~736px e em 1024px só há ~667px (o último
-    // link passava 53px sobre o chrome); gap-4 usa ~640px. gap-8 volta de xl (1280px) em diante.
-    expect(nav).toContain("gap-4");
-    expect(nav).toContain("xl:gap-8");
-    expect(nav).not.toContain("lg:gap-8");
-    expect(nav).not.toContain("gap-6");
-    // O chrome da direita não encolhe: a nav é quem precisa caber ao lado dele.
-    const chrome = classTokens(
-      html,
-      /<div class="([^"]*shrink-0[^"]*)"><button[^>]*aria-label="Switch to/,
-    );
-    expect(chrome).toContain("shrink-0");
+    expect(classTokens(html, sidebarClass)).toContain("w-[62px]");
+    expect(html).toMatch(/aria-label="Media"[^>]*title="Media"/);
+    expect(html).toContain('aria-label="Open notifications"');
   });
 
   it("a BottomNav assume abaixo de lg e some de lg em diante", async () => {
@@ -270,16 +248,8 @@ describe("casca do painel: troca de navegação em lg", () => {
     expect(main).not.toContain("md:pb-0");
   });
 
-  it("BrandRail e PanelFooter continuam trocando em md: a versão aparece uma vez por largura", async () => {
+  it("a versão aparece uma vez no menu lateral aberto", async () => {
     const html = await renderShell();
-    const rail = classTokens(
-      html,
-      /<aside aria-label="[^"]*" class="([^"]*)" data-testid="panel-brand-rail"/,
-    );
-    const footerWrapper = classTokens(html, /<div class="([^"]*)"><footer/);
-
-    expect(rail).toContain("hidden");
-    expect(rail).toContain("md:flex");
-    expect(footerWrapper).toContain("md:hidden");
+    expect(html.match(/data-testid="panel-version"/g)).toHaveLength(1);
   });
 });

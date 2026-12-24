@@ -1,0 +1,157 @@
+/**
+ * Prévia embutida no painel (`/api/admin/pages/preview`): a moldura só aceita iframe da própria
+ * origem e HTML do painel que a emoldura; a compilação exige sessão, origem confiável e limite de
+ * uso, e nunca grava. O serviço é real, sobre um banco simulado só de leitura.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const getSession = vi.hoisted(() => vi.fn());
+const isPreviewRequestAllowed = vi.hoisted(() => vi.fn());
+const compileDraftPreview = vi.hoisted(() => vi.fn());
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/auth", () => ({ auth: { api: { getSession } } }));
+vi.mock("@/lib/Modules/Pages/PreviewRateLimit", () => ({
+  isPreviewRequestAllowed,
+}));
+vi.mock("@/lib/Modules/Pages/Service", async (original) => ({
+  ...(await original<typeof import("@/lib/Modules/Pages/Service")>()),
+  pageService: { compileDraftPreview },
+}));
+
+import { GET, POST } from "@/app/api/admin/pages/preview/route";
+import { PageService } from "@/lib/Modules/Pages/Service";
+import { PagesDomainError } from "@/lib/Modules/Pages/Types";
+
+const URL_PREVIEW = "http://localhost:3000/api/admin/pages/preview";
+
+function post(body: unknown, origin = "http://localhost:3000") {
+  return POST(
+    new Request(URL_PREVIEW, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
+  getSession.mockResolvedValue({ user: { id: "u1", role: "EDITOR" } });
+  isPreviewRequestAllowed.mockResolvedValue(true);
+  compileDraftPreview.mockResolvedValue("<p>draft</p>");
+});
+
+describe("embedded preview frame", () => {
+  it("allows framing only by the panel and keeps the opaque sandbox", async () => {
+    const response = await GET(new Request(URL_PREVIEW));
+    const csp = response.headers.get("content-security-policy");
+
+    expect(response.status).toBe(200);
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(csp).toContain("sandbox allow-scripts;");
+    expect(csp).not.toContain("allow-same-origin");
+  });
+
+  it("only writes HTML sent by the panel window that frames it", async () => {
+    const html = await (await GET(new Request(URL_PREVIEW))).text();
+    expect(html).toContain("event.source !== parent");
+    expect(html).toContain("event.origin !== panel");
+  });
+
+  it("requires a session", async () => {
+    getSession.mockResolvedValue(null);
+    expect((await GET(new Request(URL_PREVIEW))).status).toBe(401);
+  });
+});
+
+describe("embedded preview compile", () => {
+  it("returns the compiled draft without caching", async () => {
+    const response = await post({ pageId: "p1", content: "<p>x</p>" });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ html: "<p>draft</p>" });
+    expect(compileDraftPreview).toHaveBeenCalledWith({
+      pageId: "p1",
+      content: "<p>x</p>",
+    });
+  });
+
+  it.each([
+    ["no session", () => getSession.mockResolvedValue(null), undefined, 401],
+    ["another origin", () => {}, "https://evil.example", 403],
+    [
+      "exhausted rate limit",
+      () => isPreviewRequestAllowed.mockResolvedValue(false),
+      undefined,
+      429,
+    ],
+  ])("refuses %s before compiling", async (_name, arrange, origin, status) => {
+    arrange();
+    expect((await post({ pageId: "p1" }, origin)).status).toBe(status);
+    expect(compileDraftPreview).not.toHaveBeenCalled();
+  });
+
+  it("maps a missing page to 404", async () => {
+    compileDraftPreview.mockRejectedValue(
+      new PagesDomainError("NOT_FOUND", "Page was not found"),
+    );
+    expect((await post({ pageId: "gone" })).status).toBe(404);
+  });
+});
+
+describe("compileDraftPreview", () => {
+  const stored = {
+    id: "p1",
+    title: "Home",
+    slug: "home",
+    content: "<p>saved</p>",
+    status: "DRAFT",
+    deletedAt: null as Date | null,
+    publishedRevisionId: null,
+  };
+  // Só leitura: qualquer escrita do serviço quebraria por método inexistente.
+  const service = (page: typeof stored | null) =>
+    new PageService({
+      page: { findUnique: async () => page },
+      snippet: { findMany: async () => [] },
+    } as never);
+
+  it("uses the unsaved text over the saved draft", async () => {
+    const html = await service(stored).compileDraftPreview({
+      pageId: "p1",
+      content: "<p>typed</p>",
+    });
+    expect(html).toContain("<p>typed</p>");
+    expect(html).not.toContain("<p>saved</p>");
+    expect(html).not.toContain("admin-bar.js");
+  });
+
+  it("falls back to the saved draft and previews a page never saved", async () => {
+    expect(
+      await service(stored).compileDraftPreview({ pageId: "p1" }),
+    ).toContain("<p>saved</p>");
+    expect(
+      await service(null).compileDraftPreview({ content: "<p>new</p>" }),
+    ).toContain("<p>new</p>");
+  });
+
+  it("refuses trashed pages, empty requests and content above the limit", async () => {
+    await expect(
+      service({ ...stored, deletedAt: new Date() }).compileDraftPreview({
+        pageId: "p1",
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(service(null).compileDraftPreview({})).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+    await expect(
+      service(null).compileDraftPreview({
+        content: "a".repeat(2 * 1024 * 1024 + 1),
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+});

@@ -40,13 +40,11 @@ export function ListHeader({
       data-testid="list-header"
     >
       <div className="min-w-0">
-        <h1 className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
           {title}
         </h1>
         {subtitle ? (
-          <p className="text-muted-foreground mt-2 text-base md:text-lg">
-            {subtitle}
-          </p>
+          <p className="text-muted-foreground mt-1 text-sm">{subtitle}</p>
         ) : null}
       </div>
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
@@ -56,6 +54,7 @@ export function ListHeader({
               {searchAriaLabel ?? searchPlaceholder}
             </span>
             <Input
+              name="list-search"
               className="h-9 w-full max-w-[16rem] rounded-full pr-9"
               disabled={disabled}
               onChange={(event) => onSearchChange(event.target.value)}

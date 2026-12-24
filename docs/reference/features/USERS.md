@@ -35,11 +35,15 @@ O papel **Leitor foi removido** — avaliado como sem caso de uso real para o pr
 - Mídia é irrestrita para os três papéis (Master, Administrador, Editor) — basta estar autenticado no painel (ver [`MEDIA.md`](./MEDIA.md)).
 - Master e Administrador enxergam rascunhos normalmente dentro do painel, como preview "ao vivo" (ver `PAGES.md`).
 
+## Tela Equipe
+
+Cada pessoa ocupa uma linha com nome, e-mail, papel e o que o papel permite. O menu `⋯` traz editar, criar link de nova senha e, por último e em vermelho, remover; só aparece o que quem está logado pode fazer. O Master não tem menu. Links de convite e de nova senha aparecem uma única vez, no diálogo que os criou.
+
 ## Convite de Usuário — via link gerado por qualquer Administrador
 
 Não há envio automático de e-mail (Brevo está **fora do escopo do MVP**). Qualquer Administrador (Master ou não) gera o convite manualmente e compartilha o link por onde quiser (WhatsApp, e-mail, Slack etc.):
 
-1. Administrador define nome + papel (Administrador ou Editor) e clica em "Gerar convite".
+1. Administrador define nome + papel (Administrador ou Editor) e clica em "Criar link".
 2. Kastir cria um **link único com token** (ex: `kastir.dominio.com/admin/invite/<token>` — rota em inglês sob `/admin`, ver estrutura de pastas em [`STACK.md`](../../STACK.md)) e exibe para o Administrador copiar.
 3. Administrador envia esse link pelo canal que preferir.
 4. Quem recebe o link clica, informa o **e-mail** e define a própria **senha** nessa mesma tela, e cai logado no painel com o papel já atribuído. É neste passo — não no convite — que o e-mail do usuário é registrado.
@@ -58,7 +62,7 @@ Não há envio automático de e-mail (Brevo está **fora do escopo do MVP**). Qu
 Sem Brevo, não há recuperação self-service (exigiria um canal fora de banda para provar identidade). O fluxo reaproveita a mecânica de link/token do convite, disparado por um Administrador para um usuário existente:
 
 1. Usuário esquece a senha e avisa um Administrador por fora do sistema (WhatsApp, Slack etc.).
-2. Administrador acessa Usuários → "Gerar link de redefinição" para aquele usuário (Editor ou outro Administrador comum — nunca para o Master, ver abaixo).
+2. Administrador acessa Equipe → `⋯` → "Criar link de nova senha" para aquela pessoa (Editor ou outro Administrador comum — nunca para o Master, ver abaixo).
 3. Kastir gera um link com token (mesma expiração de 24h do convite).
 4. Administrador compartilha o link manualmente; usuário clica e define a nova senha.
 

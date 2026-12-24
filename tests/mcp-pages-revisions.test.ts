@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PagesDomainError } from "@/lib/Modules/Pages/Types";
 import { RevisionsDomainError } from "@/lib/Modules/Revisions/Types";
+import {
+  updateMcpPage,
+  listMcpPageRevisions,
+  getMcpPageRevision,
+  diffMcpPageRevisions,
+  restoreMcpPageRevision,
+  publishMcpPage,
+  unpublishMcpPage,
+} from "@/lib/Modules/Mcp/Tools/Pages";
+import { runMcpScopedTool } from "@/lib/Modules/Mcp/Tools/Shared";
 
 const updatePage = vi.hoisted(() => vi.fn());
 const getPage = vi.hoisted(() => vi.fn());
@@ -108,7 +118,6 @@ const revision = {
 describe("MCP Pages revisions and draft-only update", () => {
   it("saves a draft without publishing and reports dirty/published state", async () => {
     updatePage.mockResolvedValueOnce(page);
-    const { updateMcpPage } = await import("@/lib/Modules/Mcp/Tools/Pages");
 
     const result = await updateMcpPage(writeContext, {
       id: "page-1",
@@ -157,8 +166,6 @@ describe("MCP Pages revisions and draft-only update", () => {
       pageSize: 20,
     });
     getPageRevisionForPage.mockResolvedValueOnce(revision);
-    const { listMcpPageRevisions, getMcpPageRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Pages");
 
     const listed = await listMcpPageRevisions(readContext, {
       pageId: "page-1",
@@ -199,8 +206,6 @@ describe("MCP Pages revisions and draft-only update", () => {
       title: "Home previous",
       hasUnpublishedChanges: true,
     });
-    const { diffMcpPageRevisions, restoreMcpPageRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Pages");
 
     const diff = await diffMcpPageRevisions(readContext, {
       pageId: "page-1",
@@ -264,14 +269,6 @@ describe("MCP Pages revisions and draft-only update", () => {
       ...page,
       hasUnpublishedChanges: false,
     });
-    const {
-      updateMcpPage,
-      listMcpPageRevisions,
-      getMcpPageRevision,
-      diffMcpPageRevisions,
-      restoreMcpPageRevision,
-      publishMcpPage,
-    } = await import("@/lib/Modules/Mcp/Tools/Pages");
 
     await updateMcpPage(writeContext, { id: "page-1", title: "Home draft" });
     await listMcpPageRevisions(writeContext, { pageId: "page-1" });
@@ -301,12 +298,6 @@ describe("MCP Pages revisions and draft-only update", () => {
   it("rejects read tools without cms:read and restore without write", async () => {
     getPage.mockClear();
     restorePageRevision.mockClear();
-    const {
-      listMcpPageRevisions,
-      getMcpPageRevision,
-      diffMcpPageRevisions,
-      restoreMcpPageRevision,
-    } = await import("@/lib/Modules/Mcp/Tools/Pages");
 
     await expect(
       listMcpPageRevisions(
@@ -343,8 +334,6 @@ describe("MCP Pages revisions and draft-only update", () => {
     getPageRevisionForPage.mockRejectedValueOnce(
       new RevisionsDomainError("NOT_FOUND", "Revision was not found"),
     );
-    const { getMcpPageRevision, restoreMcpPageRevision, listMcpPageRevisions } =
-      await import("@/lib/Modules/Mcp/Tools/Pages");
 
     await expect(
       getMcpPageRevision(readContext, {
@@ -382,9 +371,6 @@ describe("MCP Pages revisions and draft-only update", () => {
     restorePageRevision.mockRejectedValueOnce(
       new Error("<script>alert(1)</script> stack"),
     );
-    const { restoreMcpPageRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Pages");
-    const { runMcpScopedTool } = await import("@/lib/Modules/Mcp/Tools/Shared");
 
     const result = await runMcpScopedTool(writeContext, "cms:pages:write", () =>
       restoreMcpPageRevision(writeContext, {
@@ -412,7 +398,6 @@ describe("MCP Pages revisions and draft-only update", () => {
       activated: false,
       hasUnpublishedChanges: true,
     });
-    const { unpublishMcpPage } = await import("@/lib/Modules/Mcp/Tools/Pages");
 
     const result = await unpublishMcpPage(writeContext, { pageId: "page-1" });
 
@@ -432,8 +417,6 @@ describe("MCP Pages revisions and draft-only update", () => {
     restorePageRevision.mockRejectedValueOnce(
       new PagesDomainError("CONFLICT", "Page was updated by another request"),
     );
-    const { restoreMcpPageRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Pages");
 
     await expect(
       restoreMcpPageRevision(writeContext, {

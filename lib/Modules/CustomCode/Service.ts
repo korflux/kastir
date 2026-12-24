@@ -42,10 +42,16 @@ import {
   snippetNotFound,
   snippetObjectLabel,
   snippetPageIds,
+  toSnippetRevisionSnapshot,
   uniqueIds,
   type CustomCodeMutationOptions,
   type SnippetDatabase,
 } from "@/lib/Modules/CustomCode/lifecycle";
+import {
+  listStateStores,
+  readListStates,
+} from "@/lib/Modules/Revisions/listState";
+import { snippetSnapshotFingerprint } from "@/lib/Modules/Revisions/snapshot";
 import type { SnippetRevisionRecord } from "@/lib/Modules/Revisions/Types";
 import {
   PAGE_TRASH_EXPIRE_BATCH_SIZE,
@@ -356,9 +362,27 @@ export class CustomCodeService {
           scopedPages: item.scopedPages ?? [],
         }) as SnippetListItem,
     );
-    const withActors = options.includeDeleted
-      ? await this.attachDeletedByActors(mapped)
-      : mapped;
+    if (!options.includeDeleted) {
+      // A impressão digital precisa do conteúdo, que não sai na lista.
+      const states = await readListStates(
+        items.map((item) => ({
+          id: item.id,
+          publishedRevisionId: item.publishedRevisionId,
+          fingerprint: snippetSnapshotFingerprint(
+            toSnippetRevisionSnapshot(item),
+          ),
+        })),
+        "SCRIPT",
+        listStateStores(this.database, "snippetRevision"),
+      );
+      return {
+        items: mapped.map((item, index) => ({ ...item, ...states[index] })),
+        total,
+        page,
+        pageSize,
+      };
+    }
+    const withActors = await this.attachDeletedByActors(mapped);
     return {
       items: withActors,
       total,

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Image as ImageIcon, Trash2 } from "lucide-react";
+import { Copy, Image as ImageIcon, Trash2, X } from "lucide-react";
 
 import { RequiredMark } from "@/components/Shared/RequiredMark";
 import { SelectChevron } from "@/components/Shared/SelectChevron";
@@ -32,6 +32,7 @@ export function MediaDetailsPanel({
   folders,
   onBeginMutation,
   onFinishMutation,
+  onClose,
   onConvert: convertToWebp,
   onDelete: requestDeleteMedia,
   onError,
@@ -45,6 +46,7 @@ export function MediaDetailsPanel({
   folders: FolderDto[];
   onBeginMutation: (action: string) => boolean;
   onFinishMutation: () => void;
+  onClose: () => void;
   onConvert: () => void;
   onDelete: (ids: string[]) => void;
   onError: (message: string | null) => void;
@@ -150,11 +152,21 @@ export function MediaDetailsPanel({
   };
 
   return (
-    <aside className="bg-card/80 border-border flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border p-3">
-      <h2 className="text-foreground mb-2 flex shrink-0 items-center gap-2 text-sm font-medium">
+    <aside className="bg-card border-border flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border p-3">
+      <div className="text-foreground mb-2 flex shrink-0 items-center gap-2 text-sm font-medium">
         <ImageIcon aria-hidden className="size-3.5 opacity-80" />
-        {dictionary.details}
-      </h2>
+        <h2 className="flex-1">{dictionary.details}</h2>
+        <Button
+          aria-label={dictionary.close}
+          size="icon"
+          type="button"
+          variant="ghost"
+          // Grava antes de sair: o salvamento automático espera e seria cancelado ao desmontar.
+          onClick={() => void persistDetails().then(onClose)}
+        >
+          <X aria-hidden className="size-4" />
+        </Button>
+      </div>
 
       {activeMedia ? (
         <>
@@ -271,6 +283,7 @@ export function MediaDetailsPanel({
 
           <div className="border-border mt-2 flex shrink-0 flex-wrap gap-1.5 border-t pt-2">
             <input
+              name="media-replace-file"
               ref={replaceInputRef}
               accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.pdf,.mp4"
               className="sr-only"

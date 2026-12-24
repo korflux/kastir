@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   LOG_OBJECT_TYPES,
+  LOG_SOURCES,
   type LogObjectTypeValue,
   type LogsFilter,
 } from "@/lib/Modules/Logs/Types";
@@ -35,6 +36,7 @@ const logsQuerySchema = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   objectType: z.enum(LOG_OBJECT_TYPES).optional(),
+  source: z.enum(LOG_SOURCES).optional(),
 });
 
 function endOfSecond(date: Date): Date {
@@ -50,6 +52,7 @@ export function parseLogsQuery(params: URLSearchParams): LogsFilter {
     from: params.get("from") ?? undefined,
     to: params.get("to") ?? undefined,
     objectType: params.get("objectType") ?? undefined,
+    source: params.get("source") ?? undefined,
   });
 
   const result: LogsFilter = {
@@ -59,6 +62,7 @@ export function parseLogsQuery(params: URLSearchParams): LogsFilter {
     from: parsed.from,
     to: parsed.to ? endOfSecond(parsed.to) : undefined,
     objectType: parsed.objectType as LogObjectTypeValue | undefined,
+    source: parsed.source,
   };
 
   if (result.from && result.to && result.from > result.to) {

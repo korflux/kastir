@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { getMcpSplitTestStats } from "@/lib/Modules/Mcp/Tools/SplitTests";
 
 const listDailyStats = vi.hoisted(() => vi.fn());
 
@@ -35,8 +36,6 @@ describe("MCP Split Tests stats tool", () => {
       pageSize: 20,
     });
 
-    const { getMcpSplitTestStats } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     const result = await getMcpSplitTestStats(context, {
       campaignId: "c1",
       from: "2026-07-01",
@@ -66,8 +65,6 @@ describe("MCP Split Tests stats tool", () => {
       pageSize: 10,
     });
 
-    const { getMcpSplitTestStats } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     await getMcpSplitTestStats(context, {
       campaignId: "c1",
       destinationId: "d1",
@@ -83,8 +80,6 @@ describe("MCP Split Tests stats tool", () => {
   });
 
   it("requires cms:read", async () => {
-    const { getMcpSplitTestStats } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     await expect(
       getMcpSplitTestStats(
         { ...context, scopes: [] as const },

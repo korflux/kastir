@@ -298,7 +298,7 @@ export type PageDatabase = {
     }): Promise<Array<{ id: string; name: string }>>;
   };
   /**
-   * Só a trava de linha do Save (`lockRowForUpdate`) usa: tagged template do
+   * Só a trava de linha de Save e restore (`lockRowForUpdate`) usa: tagged template do
    * Prisma, com os valores vinculados como parâmetro. Obrigatório porque todo
    * Save trava; mocks de teste entram com `vi.fn()`.
    */
@@ -759,6 +759,10 @@ export class PageLifecycle {
   ): Promise<PageWithLifecycle> {
     try {
       return await this.transaction(async (tx) => {
+        // Trava antes de ler, como no Save: um restore que esperou um Save em
+        // andamento confere a versão já confirmada e recebe CONFLICT, em vez de
+        // sobrescrever o rascunho que acabou de ser gravado.
+        await lockRowForUpdate(tx, "Page", pageId);
         const existing = await tx.page.findUnique({ where: { id: pageId } });
         if (!existing || existing.deletedAt) throw pageNotFound();
         assertPageExpectedUpdatedAt(expectedUpdatedAt, existing.updatedAt);

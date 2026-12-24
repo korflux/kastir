@@ -2,11 +2,62 @@ import { describe, expect, it } from "vitest";
 
 import {
   MENU_ITEMS,
+  SYSTEM_ITEMS,
   findMenuItemForPath,
+  groupSideNav,
+  isEditorPath,
+  sideNavKeyForPath,
   partitionBottomNav,
   toEffectiveRole,
   visibleMenuItems,
 } from "@/lib/Modules/Panel/Permissions";
+import { authorizePanelPath } from "@/lib/Modules/Panel/Policy";
+
+describe("side menu", () => {
+  it("offers a system screen exactly to the roles the server policy allows", () => {
+    for (const item of SYSTEM_ITEMS) {
+      for (const role of ["MASTER", "ADMIN", "EDITOR"] as const) {
+        const access = authorizePanelPath(item.href, {
+          user: { isMaster: role === "MASTER", role },
+        } as never);
+        expect([item.key, role, access.status]).toEqual([
+          item.key,
+          role,
+          item.roles.includes(role) ? "allow" : "forbidden",
+        ]);
+      }
+    }
+  });
+
+  it("groups content and system, without the public site and hidden items", () => {
+    const keys = (role: "MASTER" | "EDITOR", hidden: string[] = []) => {
+      const { content, system } = groupSideNav(role, hidden);
+      return [content.map((i) => i.key), system.map((i) => i.key)];
+    };
+    expect(keys("MASTER")).toEqual([
+      ["panel", "pages", "media", "scripts", "splitTests"],
+      ["connections", "users", "logs", "settings"],
+    ]);
+    expect(keys("EDITOR", ["media"])).toEqual([
+      ["panel", "pages", "scripts", "splitTests"],
+      ["connections"],
+    ]);
+  });
+
+  it("marks the closest system screen as active", () => {
+    expect(sideNavKeyForPath("/admin/settings/logs")).toBe("logs");
+    expect(sideNavKeyForPath("/admin/settings/backup")).toBe("settings");
+    expect(sideNavKeyForPath("/admin/pages/abc")).toBe("pages");
+    expect(sideNavKeyForPath("/admin/unknown")).toBeUndefined();
+  });
+
+  it("recognizes only content editors as editor routes", () => {
+    expect(isEditorPath("/admin/pages/new")).toBe(true);
+    expect(isEditorPath("/admin/pages")).toBe(false);
+    expect(isEditorPath("/admin/pages/")).toBe(false);
+    expect(isEditorPath("/admin/settings/logs")).toBe(false);
+  });
+});
 
 describe("panel permissions", () => {
   it("derives the master role from isMaster", () => {
@@ -48,7 +99,7 @@ describe("panel permissions", () => {
       "scripts",
       "splitTests",
     ]);
-    // Setup items left the top-level menu (engrenagem until Scope 9).
+    // System screens are not in MENU_ITEMS; Policy authorizes them by role.
     expect(MENU_ITEMS.map((item) => item.key)).not.toContain("settings");
     expect(MENU_ITEMS.map((item) => item.key)).not.toContain("backup");
   });
@@ -61,7 +112,7 @@ describe("panel permissions", () => {
     expect(findMenuItemForPath("/admin/users/123")?.key).toBe("users");
     expect(findMenuItemForPath("/admin/custom-code")?.key).toBe("scripts");
     expect(findMenuItemForPath("/admin/custom-code/abc")?.key).toBe("scripts");
-    // Rotas de Setup ainda existem, mas não têm item de menu no top.
+    // As telas do grupo Sistema existem, mas não têm entrada em MENU_ITEMS.
     expect(findMenuItemForPath("/admin/logs")).toBeUndefined();
     expect(findMenuItemForPath("/admin/settings")).toBeUndefined();
     expect(findMenuItemForPath("/admin/unknown")).toBeUndefined();

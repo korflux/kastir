@@ -176,6 +176,39 @@ describeIntegration(
       },
     );
 
+    /* ----------------------------- Restore ----------------------------- */
+
+    it("Restore: espera o Save em andamento e recebe CONFLICT sem sobrescrever o rascunho", async () => {
+      const snippet = await db.createSnippet(BASE);
+      await service.publishSnippet(userId, snippet.id);
+      const read = await readRow(snippet.id);
+      const holder = await db.holdRowLock("Snippet", snippet.id);
+
+      const pending = settle(
+        service.restoreSnippetRevision(
+          userId,
+          snippet.id,
+          read.publishedRevisionId!,
+          read.updatedAt,
+        ),
+      );
+      await holder.waitForQueued(1);
+      await holder.release(async (tx) => {
+        await tx.snippet.update({
+          where: { id: snippet.id },
+          data: {
+            content: "da outra sessão",
+            updatedAt: new Date(Date.now() + 60_000),
+          },
+        });
+      });
+
+      const result = await pending;
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatchObject({ code: "CONFLICT" });
+      expect((await readRow(snippet.id)).content).toBe("da outra sessão");
+    });
+
     /* ------------------------------- A5 ------------------------------- */
 
     it("A5: update e patch com hash antigo são recusados com o hash atual e nada é gravado", async () => {

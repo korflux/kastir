@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Folder as FolderIcon, LayoutGrid, List, Trash2 } from "lucide-react";
+import { LayoutGrid, List, Trash2 } from "lucide-react";
 
 import { BulkActionBar } from "@/components/Shared/BulkActionBar";
 import {
@@ -81,7 +81,6 @@ export function MediaLibrary({
   loading,
   loadingMore,
   media,
-  selectedFolderPath,
   selectedIds,
   selectionAtLimit,
   allSelected,
@@ -110,7 +109,6 @@ export function MediaLibrary({
   loading: boolean;
   loadingMore: boolean;
   media: MediaDto[];
-  selectedFolderPath: string;
   selectedIds: string[];
   selectionAtLimit: boolean;
   someSelected: boolean;
@@ -156,19 +154,7 @@ export function MediaLibrary({
   }, [busyAction, hasMoreMedia, loading, loadingMore, onLoadMore]);
 
   return (
-    <div className="bg-card/80 border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border p-3 md:p-4">
-      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <FolderIcon
-            aria-hidden
-            className="text-muted-foreground size-4 shrink-0"
-          />
-          <h2 className="text-foreground truncate text-base font-medium tracking-tight md:text-lg">
-            {selectedFolderPath}
-          </h2>
-        </div>
-      </div>
-
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {!canBulk ? (
         <p className="text-muted-foreground mb-3 text-xs" role="status">
           {bulkDictionary.noPermission}

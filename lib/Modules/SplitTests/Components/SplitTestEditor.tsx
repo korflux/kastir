@@ -352,7 +352,7 @@ export function SplitTestEditor({
 
       {/* Sem `className`: `flowOnMobile` já devolve `lg:h-full lg:min-h-0 lg:flex-1` e, abaixo de
           lg, o painel cresce com o conteúdo (um `flex-1` aqui disputaria a altura com ele). */}
-      <DetailsPanel details={details} flowOnMobile>
+      <DetailsPanel details={details} flowOnMobile growDetailsOnMobile>
         <SplitTestDestinations
           busy={saving}
           campaign={campaign}

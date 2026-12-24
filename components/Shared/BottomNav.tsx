@@ -14,13 +14,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  AccountMenu,
+  type AccountMenuProps,
+} from "@/components/Shared/AccountMenu";
+import { PanelFooter } from "@/components/Shared/PanelFooter";
 import { PanelIcon } from "@/components/Shared/PanelIcons";
+import { sideRowClass } from "@/components/Shared/sideRow";
 import { useMenuVisibility } from "@/components/Shared/useMenuVisibility";
 import { cn } from "@/lib/utils";
 import {
-  findMenuItemForPath,
   partitionBottomNav,
+  sideNavKeyForPath,
   visibleMenuItems,
+  visibleSystemItems,
 } from "@/lib/Modules/Panel/Permissions";
 import type { EffectiveRole } from "@/lib/Modules/Panel/Types";
 import { tourAnchorId } from "@/lib/Modules/Onboarding/tourAnchors";
@@ -28,9 +35,10 @@ import type { PanelDictionary } from "@/lib/i18n/panel";
 
 /**
  * Navegação fixa na base do painel para tablet e mobile (abaixo de `lg`, 1024px). De `lg` em
- * diante a nav da Topbar a substitui. Breakpoint compartilhado com o `pb-16` do `main`
+ * diante o `Sidebar` a substitui. Breakpoint compartilhado com o `pb-16` do `main`
  * (reserva a altura desta barra) e com o cartão do tour guiado: ver PanelLayout.
- * Itens fora de `PRIMARY_BOTTOM_NAV_KEYS` ficam no diálogo "Mais".
+ * Itens fora de `PRIMARY_BOTTOM_NAV_KEYS` ficam no diálogo "Mais", junto das telas de sistema, da
+ * conta e da versão, que nessa largura não têm outro lugar.
  *
  * Tour guiado: o diálogo só monta os itens de overflow quando aberto, então o passo de um desses
  * itens não teria elemento visível para destacar. O botão "Mais" declara em
@@ -39,23 +47,27 @@ import type { PanelDictionary } from "@/lib/i18n/panel";
  * duplicado no DOM.
  */
 export function BottomNav({
+  account,
   role,
   dictionary,
 }: {
+  /** Dados da conta para o rodapé do "Mais" (o mesmo do menu lateral). */
+  account?: AccountMenuProps;
   role: EffectiveRole;
   dictionary: PanelDictionary;
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const { hiddenKeys } = useMenuVisibility();
-  // Mesma preferência do Topbar — esconde da nav mobile sem mexer em RBAC.
+  // Mesma preferência do menu lateral — esconde da nav mobile sem mexer em RBAC.
   const items = useMemo(
     () =>
       visibleMenuItems(role).filter((item) => !hiddenKeys.includes(item.key)),
     [hiddenKeys, role],
   );
   const { primary, overflow } = partitionBottomNav(items);
-  const activeKey = findMenuItemForPath(pathname)?.key;
+  const moreItems = [...overflow, ...visibleSystemItems(role)];
+  const activeKey = sideNavKeyForPath(pathname);
 
   return (
     <>
@@ -73,24 +85,22 @@ export function BottomNav({
             tourAnchor={tourAnchorId(item.key)}
           />
         ))}
-        {overflow.length > 0 ? (
-          <Button
-            aria-expanded={moreOpen}
-            aria-haspopup="dialog"
-            className={cn(
-              "text-muted-foreground flex h-12 min-w-14 flex-col gap-0.5 rounded-md px-2 text-[11px]",
-              moreOpen && "bg-muted text-foreground",
-            )}
-            data-tour-anchor-proxy={overflow
-              .map((item) => tourAnchorId(item.key))
-              .join(" ")}
-            onClick={() => setMoreOpen(true)}
-            variant="ghost"
-          >
-            <MoreHorizontal className="size-4" />
-            <span>{dictionary.shell.more}</span>
-          </Button>
-        ) : null}
+        <Button
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
+          className={cn(
+            "text-muted-foreground flex h-12 min-w-14 flex-col gap-0.5 rounded-md px-2 text-[11px]",
+            moreOpen && "bg-muted text-foreground",
+          )}
+          data-tour-anchor-proxy={overflow
+            .map((item) => tourAnchorId(item.key))
+            .join(" ")}
+          onClick={() => setMoreOpen(true)}
+          variant="ghost"
+        >
+          <MoreHorizontal className="size-4" />
+          <span>{dictionary.shell.more}</span>
+        </Button>
       </nav>
 
       <Dialog onOpenChange={setMoreOpen} open={moreOpen}>
@@ -112,12 +122,12 @@ export function BottomNav({
             <span aria-hidden="true">×</span>
           </DialogClose>
           <div className="grid gap-1">
-            {overflow.map((item) => (
+            {moreItems.map((item) => (
               <Link
                 aria-current={activeKey === item.key ? "page" : undefined}
                 className={cn(
-                  "text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-3 rounded-md px-3 py-2.5 text-sm",
-                  activeKey === item.key && "bg-muted text-foreground",
+                  sideRowClass({ active: activeKey === item.key }),
+                  "h-10",
                 )}
                 href={item.href}
                 key={item.key}
@@ -129,6 +139,12 @@ export function BottomNav({
               </Link>
             ))}
           </div>
+          {account ? (
+            <div className="border-border border-t pt-3">
+              <AccountMenu {...account} />
+            </div>
+          ) : null}
+          <PanelFooter dictionary={dictionary} />
         </DialogContent>
       </Dialog>
     </>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Download, Trash2 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -22,6 +22,11 @@ import {
   RESTORE_CONFIRMATION_PHRASE,
 } from "@/lib/Modules/Backup/constants";
 import type { BackupJobRecord, SnapshotMeta } from "@/lib/Modules/Backup/Types";
+import {
+  formatPanelDateTime,
+  type PanelFormatSettings,
+} from "@/lib/Modules/Settings/format";
+import { cn } from "@/lib/utils";
 
 type BackupCopy = PanelDictionary["backup"];
 
@@ -39,6 +44,8 @@ type Props = {
   copy: BackupCopy;
   initialSnapshots: SnapshotMeta[];
   initialSchedule: BackupAutoScheduleState;
+  formatSettings?: Partial<PanelFormatSettings>;
+  locale?: string;
 };
 
 async function readJson(response: Response) {
@@ -54,13 +61,16 @@ function timeValue(hour: number, minute: number) {
 }
 
 /**
- * Aba Backup do Setup (Figma Setup BACKUPS.png).
- * Restore por snapshot → ConfirmDialog escrito; Import mantém input inline.
+ * Seção Backup de Configurações: fazer agora, lista dos guardados, agendamento e importação.
+ * Restaurar pede a frase escrita no diálogo; importar a pede no próprio formulário, depois de
+ * conferir o arquivo; excluir pede confirmação simples.
  */
 export function BackupWorkspace({
   copy,
   initialSnapshots,
   initialSchedule,
+  formatSettings,
+  locale = "en",
 }: Props) {
   const [snapshots, setSnapshots] = useState(initialSnapshots);
   const [job, setJob] = useState<BackupJobRecord | null>(null);
@@ -71,6 +81,8 @@ export function BackupWorkspace({
   const [file, setFile] = useState<File | null>(null);
   const [importConfirmation, setImportConfirmation] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [pendingRestoreId, setPendingRestoreId] = useState<string | null>(null);
   const [sessionEndedFor, setSessionEndedFor] = useState<
     "restore" | "import" | null
@@ -261,15 +273,24 @@ export function BackupWorkspace({
 
   async function handleDelete(snapshotId: string) {
     setError(null);
-    const response = await fetch(`/api/admin/backup/snapshots/${snapshotId}`, {
-      method: "DELETE",
-    });
-    if (!response.ok) {
-      const body = await readJson(response);
-      setError(typeof body.error === "string" ? body.error : copy.error);
-      return;
+    setDeleting(true);
+    try {
+      const response = await fetch(
+        `/api/admin/backup/snapshots/${snapshotId}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        const body = await readJson(response);
+        setError(typeof body.error === "string" ? body.error : copy.error);
+        return;
+      }
+      await refreshSnapshots();
+    } catch {
+      setError(copy.error);
+    } finally {
+      setDeleting(false);
+      setPendingDeleteId(null);
     }
-    await refreshSnapshots();
   }
 
   async function handleSaveSchedule() {
@@ -334,19 +355,29 @@ export function BackupWorkspace({
     }
   }
 
+  const formatDate = (value: string) =>
+    formatPanelDateTime(value, formatSettings, locale);
+
   return (
-    <section
-      className="flex w-full flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8 xl:px-10"
-      data-testid="setup-backup"
-    >
-      <header>
-        <h1 className="text-foreground text-4xl font-semibold tracking-tight md:text-5xl">
-          {copy.title}
-        </h1>
-        <p className="text-muted-foreground mt-2 max-w-3xl text-base">
-          {copy.description}
+    <div className="grid gap-6" data-testid="setup-backup">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">
+            {copy.exportDescription}
+          </p>
+          <Button
+            disabled={exporting}
+            type="button"
+            variant="go"
+            onClick={() => void handleExport()}
+          >
+            {exporting ? copy.exportWorking : copy.createSnapshot}
+          </Button>
+        </div>
+        <p className="border-border bg-card rounded-lg border px-3 py-2 text-sm">
+          {copy.exportCredentialsWarning}
         </p>
-      </header>
+      </div>
 
       {error ? (
         <p className="text-destructive text-sm" role="alert">
@@ -354,7 +385,7 @@ export function BackupWorkspace({
         </p>
       ) : null}
       {message ? (
-        <p className="text-sm text-green-700 dark:text-green-400" role="status">
+        <p className="text-brand text-sm" role="status">
           {message}
         </p>
       ) : null}
@@ -378,55 +409,108 @@ export function BackupWorkspace({
         </div>
       ) : null}
 
-      {/* Criar snapshot */}
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-muted-foreground text-sm">
-          {copy.exportTitle}
-        </span>
-        <Button
-          className="rounded-full"
-          disabled={exporting}
-          type="button"
-          variant="outline"
-          onClick={() => void handleExport()}
-        >
-          <Plus className="text-brand size-4" />
-          {exporting ? copy.exportWorking : copy.createSnapshot}
-        </Button>
+      <div className="grid gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-medium">{copy.historyTitle}</h3>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => void refreshSnapshots()}
+          >
+            {copy.refresh}
+          </Button>
+        </div>
+        {snapshots.length === 0 ? (
+          <p className="border-border bg-card text-muted-foreground rounded-2xl border px-4 py-8 text-center text-sm">
+            {copy.historyEmpty}
+          </p>
+        ) : (
+          <ul className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
+            {snapshots.map((snap) => (
+              <li
+                className="flex flex-wrap items-center gap-2 p-4"
+                key={snap.id}
+              >
+                <div className="min-w-0 flex-1 basis-56 text-sm">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {formatDate(snap.createdAt)}
+                    {snap.safety ? (
+                      <span
+                        className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs"
+                        title={copy.recoveryHint}
+                      >
+                        {copy.recoveryBadge}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-muted-foreground mt-0.5 text-xs break-words">
+                    {(snap.sizeBytes / (1024 * 1024)).toLocaleString(locale, {
+                      maximumFractionDigits: 1,
+                      minimumFractionDigits: 1,
+                    })}{" "}
+                    MB · v{snap.kastirVersion} · {snap.origin}
+                  </p>
+                </div>
+                <a
+                  className={cn(buttonVariants({ variant: "outline" }))}
+                  href={`/api/admin/backup/snapshots/${snap.id}`}
+                >
+                  <Download aria-hidden />
+                  {copy.download}
+                </a>
+                <Button
+                  disabled={restoringId === snap.id}
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPendingRestoreId(snap.id)}
+                >
+                  {restoringId === snap.id ? copy.restoreWorking : copy.restore}
+                </Button>
+                <Button
+                  aria-label={`${copy.delete}: ${formatDate(snap.createdAt)}`}
+                  className="text-destructive"
+                  disabled={restoringId === snap.id || deleting}
+                  size="icon"
+                  title={copy.delete}
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setPendingDeleteId(snap.id)}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      {/* Backup automático — toggle, intervalo, horário no fuso do site. */}
-      <div
-        className="bg-muted/20 border-border space-y-4 rounded-xl border p-4"
-        data-testid="setup-backup-auto"
-      >
-        <div>
-          <h2 className="text-sm font-medium">{copy.autoTitle}</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {copy.autoDescription}
-          </p>
-        </div>
-        <label
-          className="flex items-center gap-3 text-sm"
-          htmlFor="backup-auto-enabled"
-        >
+      <div className="grid gap-4" data-testid="setup-backup-auto">
+        <div className="flex items-center justify-between gap-4">
+          <label
+            className="min-w-0 cursor-pointer text-sm"
+            htmlFor="backup-auto-enabled"
+          >
+            <span className="block font-medium">{copy.autoEnabled}</span>
+            <span className="text-muted-foreground text-xs">
+              {copy.autoDescription}
+            </span>
+          </label>
           <Switch
             checked={scheduleEnabled}
             id="backup-auto-enabled"
             onCheckedChange={setScheduleEnabled}
           />
-          <span>{copy.autoEnabled}</span>
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <label
-              className="text-muted-foreground text-sm"
+              className="text-sm font-medium"
               htmlFor="backup-auto-interval"
             >
               {copy.autoIntervalDays}
             </label>
             <Input
-              className="h-9"
+              className="bg-card h-9"
               id="backup-auto-interval"
               inputMode="numeric"
               max={BACKUP_AUTO_INTERVAL_DAYS_MAX}
@@ -438,14 +522,11 @@ export function BackupWorkspace({
             />
           </div>
           <div className="grid gap-1.5">
-            <label
-              className="text-muted-foreground text-sm"
-              htmlFor="backup-auto-time"
-            >
+            <label className="text-sm font-medium" htmlFor="backup-auto-time">
               {copy.autoTime}
             </label>
             <Input
-              className="h-9"
+              className="bg-card h-9"
               id="backup-auto-time"
               type="time"
               value={scheduleTime}
@@ -453,147 +534,59 @@ export function BackupWorkspace({
             />
           </div>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {copy.autoTimezone.replace("{timezone}", scheduleTimezone)}
-        </p>
-        <Button
-          className="rounded-full"
-          disabled={savingSchedule}
-          type="button"
-          variant="outline"
-          onClick={() => void handleSaveSchedule()}
-        >
-          {savingSchedule ? copy.autoSaving : copy.autoSave}
-        </Button>
-      </div>
-
-      {/* History */}
-      <div className="bg-muted/20 border-border rounded-xl border p-4">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium">{copy.historyTitle}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-xs">
+            {copy.autoTimezone.replace("{timezone}", scheduleTimezone)}
+          </p>
           <Button
-            size="sm"
+            disabled={savingSchedule}
             type="button"
-            variant="ghost"
-            onClick={() => void refreshSnapshots()}
+            variant="outline"
+            onClick={() => void handleSaveSchedule()}
           >
-            {copy.refresh}
+            {savingSchedule ? copy.autoSaving : copy.autoSave}
           </Button>
         </div>
-        {snapshots.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{copy.historyEmpty}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {snapshots.map((snap) => (
-              <li
-                key={snap.id}
-                className="border-border flex flex-col gap-2 border-b py-3 last:border-0 sm:flex-row sm:items-center sm:gap-3"
-              >
-                <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[0.7rem]">
-                  Type: &quot;{RESTORE_CONFIRMATION_PHRASE}&quot;
-                </span>
-                <Button
-                  className="rounded-full"
-                  disabled={restoringId === snap.id}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPendingRestoreId(snap.id)}
-                >
-                  {restoringId === snap.id ? copy.restoreWorking : copy.restore}
-                </Button>
-                <a
-                  aria-label={copy.download}
-                  className={buttonVariants({
-                    size: "icon-sm",
-                    variant: "ghost",
-                  })}
-                  href={`/api/admin/backup/snapshots/${snap.id}`}
-                >
-                  <Download className="size-4" />
-                </a>
-                <div className="min-w-0 flex-1 text-sm">
-                  <div className="flex flex-wrap items-center gap-2 font-medium">
-                    <span>{snap.siteTitle || snap.id}</span>
-                    {snap.safety ? (
-                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-800 dark:text-amber-200">
-                        {copy.recoveryBadge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-muted-foreground text-xs">
-                    {new Date(snap.createdAt).toLocaleString()} ·{" "}
-                    {(snap.sizeBytes / 1024).toFixed(1)} KB · v
-                    {snap.kastirVersion} · {snap.origin}
-                  </p>
-                </div>
-                <Button
-                  className="rounded-full"
-                  disabled={restoringId === snap.id}
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                  onClick={() => void handleDelete(snap.id)}
-                >
-                  {copy.delete}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
-      {/* Import package — confirmação inline (mockup). */}
-      <div className="bg-muted/20 border-border space-y-4 rounded-xl border p-4">
-        <h2 className="text-sm font-medium">{copy.importTitle}</h2>
-        <div className="grid gap-3 md:grid-cols-[auto_1fr_auto] md:items-center">
-          <label
-            className="text-muted-foreground text-sm"
-            htmlFor="backup-file"
-          >
+      {/* Importar: conferir o arquivo primeiro; a frase escrita libera a substituição. */}
+      <div className="border-border grid gap-4 border-t pt-6">
+        <div>
+          <h3 className="font-medium">{copy.importTitle}</h3>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {copy.importDescription}
+          </p>
+        </div>
+        <div className="grid gap-1.5">
+          <label className="text-sm font-medium" htmlFor="backup-file">
             {copy.importChooseFile}
           </label>
           <Input
             accept=".kastir,.zip,application/zip"
-            className="h-9"
+            className="bg-card h-9"
             id="backup-file"
             type="file"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
-          <Button
-            className="rounded-full"
-            type="button"
-            variant="outline"
-            onClick={() => document.getElementById("backup-file")?.click()}
-          >
-            <Plus className="size-4" />
-            {copy.selectArchive}
-          </Button>
         </div>
-        <div className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
-          <label
-            className="text-muted-foreground text-sm"
-            htmlFor="target-origin"
-          >
+        <div className="grid gap-1.5">
+          <label className="text-sm font-medium" htmlFor="target-origin">
             {copy.targetOrigin}
           </label>
           <Input
-            className="h-9"
+            className="bg-card h-9"
             id="target-origin"
             value={targetOrigin}
             onChange={(event) => setTargetOrigin(event.target.value)}
           />
         </div>
-        <div className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
-          <label
-            className="text-muted-foreground text-sm"
-            htmlFor="confirm-import"
-          >
+        <div className="grid gap-1.5">
+          <label className="text-sm font-medium" htmlFor="confirm-import">
             {copy.confirmationLabel}
           </label>
           <Input
             autoComplete="off"
-            className="h-9"
+            className="bg-card h-9"
             id="confirm-import"
             placeholder={copy.restoreConfirmPlaceholder}
             value={importConfirmation}
@@ -602,7 +595,6 @@ export function BackupWorkspace({
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
-            className="rounded-full"
             disabled={!file || importing}
             type="button"
             variant="outline"
@@ -611,7 +603,6 @@ export function BackupWorkspace({
             {importing ? copy.importWorking : copy.importStage}
           </Button>
           <Button
-            className="rounded-full"
             disabled={
               !job ||
               job.kind !== "import" ||
@@ -635,13 +626,13 @@ export function BackupWorkspace({
         cancelLabel={copy.cancel}
         closeLabel={copy.close}
         confirmLabel={copy.restore}
-        description={copy.confirmationHint}
+        description={copy.restoreDescription}
         destructive
         expectedText={RESTORE_CONFIRMATION_PHRASE}
         expectedTextLabel={copy.confirmationLabel}
         expectedTextPlaceholder={copy.restoreConfirmPlaceholder}
         open={pendingRestoreId !== null}
-        title={copy.restore}
+        title={copy.restoreTitle}
         onConfirm={async () => {
           if (!pendingRestoreId) return;
           // ConfirmDialog só habilita com frase exata — reenvia a frase canônica.
@@ -649,6 +640,24 @@ export function BackupWorkspace({
         }}
         onOpenChange={(open) => {
           if (!open && restoringId === null) setPendingRestoreId(null);
+        }}
+      />
+
+      <ConfirmDialog
+        busy={deleting}
+        busyLabel={copy.deleting}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
+        confirmLabel={copy.delete}
+        description={copy.deleteDescription}
+        destructive
+        open={pendingDeleteId !== null}
+        title={copy.deleteTitle}
+        onConfirm={async () => {
+          if (pendingDeleteId) await handleDelete(pendingDeleteId);
+        }}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDeleteId(null);
         }}
       />
 
@@ -677,6 +686,6 @@ export function BackupWorkspace({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </div>
   );
 }

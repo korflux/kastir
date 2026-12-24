@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { RevisionsDomainError } from "@/lib/Modules/Revisions/Types";
+import {
+  updateMcpScript,
+  listMcpScriptRevisions,
+  getMcpScriptRevision,
+  diffMcpScriptRevisions,
+  restoreMcpScriptRevision,
+  publishMcpScript,
+  unpublishMcpScript,
+} from "@/lib/Modules/Mcp/Tools/Scripts";
+import { runMcpScopedTool } from "@/lib/Modules/Mcp/Tools/Shared";
 
 const updateSnippet = vi.hoisted(() => vi.fn());
 const getSnippet = vi.hoisted(() => vi.fn());
@@ -108,7 +118,6 @@ const revision = {
 describe("MCP Scripts revisions and draft-only update", () => {
   it("saves a script draft without publishing and reports dirty/published state", async () => {
     updateSnippet.mockResolvedValueOnce(script);
-    const { updateMcpScript } = await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     const result = await updateMcpScript(writeContext, {
       id: "script-1",
@@ -154,8 +163,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
       pageSize: 20,
     });
     getSnippetRevisionForSnippet.mockResolvedValueOnce(revision);
-    const { listMcpScriptRevisions, getMcpScriptRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     const listed = await listMcpScriptRevisions(readContext, {
       scriptId: "script-1",
@@ -197,14 +204,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
       ...script,
       hasUnpublishedChanges: false,
     });
-    const {
-      updateMcpScript,
-      listMcpScriptRevisions,
-      getMcpScriptRevision,
-      diffMcpScriptRevisions,
-      restoreMcpScriptRevision,
-      publishMcpScript,
-    } = await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     await updateMcpScript(writeContext, { id: "script-1", name: "Analytics" });
     await listMcpScriptRevisions(writeContext, { scriptId: "script-1" });
@@ -246,8 +245,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
     getSnippetRevisionForSnippet.mockRejectedValueOnce(
       new RevisionsDomainError("NOT_FOUND", "Revision was not found"),
     );
-    const { restoreMcpScriptRevision, getMcpScriptRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     await expect(
       restoreMcpScriptRevision(readContext, {
@@ -266,8 +263,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
 
   it("rejects extra control fields and oversize list pages", async () => {
     restoreSnippetRevision.mockClear();
-    const { restoreMcpScriptRevision, listMcpScriptRevisions } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     await expect(
       restoreMcpScriptRevision(writeContext, {
@@ -292,8 +287,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
       status: "DRAFT",
       activated: false,
     });
-    const { unpublishMcpScript } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     const result = await unpublishMcpScript(writeContext, {
       scriptId: "script-1",
@@ -311,9 +304,6 @@ describe("MCP Scripts revisions and draft-only update", () => {
     restoreSnippetRevision.mockRejectedValueOnce(
       new Error("<script>token=sk-secret</script>"),
     );
-    const { restoreMcpScriptRevision } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
-    const { runMcpScopedTool } = await import("@/lib/Modules/Mcp/Tools/Shared");
 
     const result = await runMcpScopedTool(
       writeContext,

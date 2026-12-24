@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ListHeader } from "@/components/Shared/ListHeader";
 import { Button } from "@/components/ui/button";
 import {
   LogFilters,
@@ -64,6 +65,7 @@ function queryForLogs(page: number, filters: LogFilterValues): string {
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.objectType) params.set("objectType", filters.objectType);
+  if (filters.source) params.set("source", filters.source);
   return params.toString();
 }
 
@@ -88,6 +90,7 @@ async function loadAllUserOptions(): Promise<LogUserOption[]> {
   return collected;
 }
 
+/** Registro: quem mudou o quê e quando, em páginas de 50, só para administradores. */
 export function LogsWorkspace({
   copy,
   initialData,
@@ -106,20 +109,24 @@ export function LogsWorkspace({
   const [filters, setFilters] = useState<LogFilterValues>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Pedido mais recente: a resposta de um filtro anterior que chegar depois é ignorada. */
+  const requestRef = useRef(0);
 
   const load = useCallback(
     async (page: number, nextFilters: LogFilterValues) => {
+      const request = ++requestRef.current;
       setLoading(true);
       setError(null);
       try {
         const result = await requestJson<LogsResultDto>(
           `/api/admin/logs?${queryForLogs(page, nextFilters)}`,
         );
-        setData(result);
+        if (request === requestRef.current) setData(result);
       } catch (loadError) {
+        if (request !== requestRef.current) return;
         setError((loadError as ApiError).message || copy.error);
       } finally {
-        setLoading(false);
+        if (request === requestRef.current) setLoading(false);
       }
     },
     [copy.error],
@@ -157,20 +164,12 @@ export function LogsWorkspace({
 
   const retry = () => void load(data.page, filters);
 
-  // Shell Figma Logs: título grande + filtros inline + tabela (sem Card).
   return (
     <section
-      className="flex w-full flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8 xl:px-10"
+      className="flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6 md:px-8"
       data-testid="setup-logs"
     >
-      <header>
-        <h1 className="text-foreground text-4xl font-semibold tracking-tight md:text-5xl">
-          {copy.title}
-        </h1>
-        <p className="text-muted-foreground mt-2 max-w-2xl text-base">
-          {copy.description}
-        </p>
-      </header>
+      <ListHeader subtitle={copy.description} title={copy.title} />
 
       {error ? (
         <div
@@ -186,12 +185,7 @@ export function LogsWorkspace({
         </div>
       ) : null}
 
-      <LogFilters
-        copy={copy}
-        users={users}
-        onApply={applyFilters}
-        onClear={() => applyFilters({})}
-      />
+      <LogFilters copy={copy} users={users} onApply={applyFilters} />
 
       <div
         className={
@@ -200,9 +194,9 @@ export function LogsWorkspace({
         aria-busy={loading}
       >
         {loading ? (
-          <div className="text-muted-foreground mb-3 text-sm" role="status">
+          <span className="sr-only" role="status">
             {copy.loading}
-          </div>
+          </span>
         ) : null}
         <LogTable
           copy={copy}
@@ -212,7 +206,7 @@ export function LogsWorkspace({
         />
       </div>
 
-      <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           className="text-muted-foreground flex flex-col gap-0.5 text-sm"
           aria-live="polite"

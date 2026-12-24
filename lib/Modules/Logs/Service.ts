@@ -75,6 +75,7 @@ function buildObjectTypeCondition(
 export function buildLogsWhere(filters: LogsFilter): LogWhere {
   const conditions: LogWhere[] = [];
   if (filters.userId) conditions.push({ userId: filters.userId });
+  if (filters.source) conditions.push({ source: filters.source });
   if (filters.from || filters.to) {
     conditions.push({
       createdAt: {

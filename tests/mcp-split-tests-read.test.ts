@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  listMcpSplitTests,
+  getMcpSplitTest,
+} from "@/lib/Modules/Mcp/Tools/SplitTests";
 
 const listCampaigns = vi.hoisted(() => vi.fn());
 const getCampaign = vi.hoisted(() => vi.fn());
@@ -31,6 +35,7 @@ describe("MCP Split Tests read tools", () => {
           authorId: "user-1",
           activeDestinationCount: 2,
           totalHits: 42,
+          destinationHits: [30, 12],
           createdAt: new Date("2026-07-01T00:00:00.000Z"),
           updatedAt: new Date("2026-07-20T00:00:00.000Z"),
         },
@@ -40,8 +45,6 @@ describe("MCP Split Tests read tools", () => {
       pageSize: 20,
     });
 
-    const { listMcpSplitTests } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     const result = await listMcpSplitTests(context, {});
 
     expect(result.items).toEqual([
@@ -49,6 +52,7 @@ describe("MCP Split Tests read tools", () => {
         id: "c1",
         name: "Homepage CTA",
         activeDestinationCount: 2,
+        destinationHits: [30, 12],
       }),
     ]);
     expect(result.pagination).toMatchObject({
@@ -85,8 +89,6 @@ describe("MCP Split Tests read tools", () => {
       updatedAt: new Date(),
     });
 
-    const { getMcpSplitTest } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     const result = await getMcpSplitTest(context, { campaignId: "c1" });
 
     expect(getCampaign).toHaveBeenCalledWith("c1");
@@ -97,8 +99,6 @@ describe("MCP Split Tests read tools", () => {
   });
 
   it("requires cms:read for every read tool", async () => {
-    const { listMcpSplitTests, getMcpSplitTest } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
     const noRead = { ...context, scopes: [] as const };
 
     await expect(listMcpSplitTests(noRead, {})).rejects.toMatchObject({

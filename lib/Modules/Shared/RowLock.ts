@@ -1,6 +1,6 @@
 /**
- * Trava de linha comum aos saves de páginas e scripts (`Pages/lifecycle.ts`,
- * `CustomCode/lifecycle.ts`): "ler, conferir a versão e gravar" sobre a mesma
+ * Trava de linha comum a saves e restores de páginas e scripts
+ * (`Pages/lifecycle.ts`, `CustomCode/lifecycle.ts`): "ler, conferir a versão e gravar" sobre a mesma
  * linha precisa ser atômico no banco (regra 24 do usuário), não decidido em
  * memória nem em cache.
  *

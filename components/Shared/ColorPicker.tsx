@@ -31,6 +31,7 @@ export function ColorPicker({
         <label className="text-muted-foreground flex items-center gap-2 text-xs">
           Custom
           <input
+            name="folder-color"
             aria-label="Custom folder color"
             className="border-border size-8 cursor-pointer rounded border bg-transparent p-0"
             type="color"

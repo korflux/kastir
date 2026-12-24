@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { logsService } from "@/lib/Modules/Logs/Service";
-import { LOG_OBJECT_TYPES } from "@/lib/Modules/Logs/Types";
+import { LOG_OBJECT_TYPES, LOG_SOURCES } from "@/lib/Modules/Logs/Types";
 import type { LogListItem } from "@/lib/Modules/Logs/Types";
 import {
   normalizeMcpPagination,
@@ -24,6 +24,7 @@ const auditLogsListInputSchema = z
     from: z.iso.datetime().optional(),
     to: z.iso.datetime().optional(),
     objectType: z.enum(LOG_OBJECT_TYPES).optional(),
+    source: z.enum(LOG_SOURCES).optional(),
   })
   .strict();
 
@@ -62,6 +63,7 @@ export async function listMcpAuditLogs(
     from: input.from ? new Date(input.from) : undefined,
     to: input.to ? new Date(input.to) : undefined,
     objectType: input.objectType,
+    source: input.source,
   });
   return toMcpPageResult(result.items.map(auditLogListItem), result.total, {
     page: result.page,
@@ -80,7 +82,7 @@ export function registerLogsTools(
     {
       title: "List Audit Logs",
       description:
-        "List audit log (who/what/when). Admin role. Read-only; no purge/export via MCP.",
+        "List audit log (who/what/when). Filter by source: PANEL or MCP. Admin role. Read-only; no purge/export via MCP.",
       inputSchema: auditLogsListInputSchema,
       annotations: {
         readOnlyHint: true,

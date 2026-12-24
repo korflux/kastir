@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  uploadMcpMedia,
+  replaceMcpMedia,
+  registerMediaTools,
+} from "@/lib/Modules/Mcp/Tools/Media";
 
 const upload = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
@@ -44,7 +49,6 @@ const media = {
 describe("MCP media mutation tools", () => {
   it("uploads decoded bytes with audit and returns only allowlisted fields", async () => {
     upload.mockResolvedValueOnce(media);
-    const { uploadMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
 
     const result = await uploadMcpMedia(context, {
       folderId: "folder-1",
@@ -85,7 +89,6 @@ describe("MCP media mutation tools", () => {
 
   it("requires the replace confirmation before calling the service", async () => {
     replace.mockClear();
-    const { replaceMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
 
     await expect(
       replaceMcpMedia(context, {
@@ -99,7 +102,6 @@ describe("MCP media mutation tools", () => {
 
   it("replaces decoded bytes with audit and a minimal response", async () => {
     replace.mockResolvedValueOnce(media);
-    const { replaceMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
 
     const result = await replaceMcpMedia(context, {
       mediaId: "media-1",
@@ -130,7 +132,6 @@ describe("MCP media mutation tools", () => {
     { fileName: "asset.pdf", contentBase64: "%%%%" },
   ])("rejects unsafe input before the upload service", async (input) => {
     upload.mockClear();
-    const { uploadMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
 
     await expect(
       uploadMcpMedia(context, { folderId: "folder-1", ...input }),
@@ -140,7 +141,6 @@ describe("MCP media mutation tools", () => {
 
   it("rejects encoded overflow before decoding and decoded overflow after it", async () => {
     upload.mockClear();
-    const { uploadMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
     const maxEncodedLength = 4 * Math.ceil((20 * 1024 * 1024) / 3);
     const from = vi.spyOn(Buffer, "from");
 
@@ -167,8 +167,6 @@ describe("MCP media mutation tools", () => {
 
   it("registers upload/replace as strict mutations and no media delete", async () => {
     const server = { registerTool: vi.fn() };
-    const { registerMediaTools } =
-      await import("@/lib/Modules/Mcp/Tools/Media");
 
     registerMediaTools(server as never, context);
     const registrations = new Map(

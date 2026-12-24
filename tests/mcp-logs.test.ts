@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  listMcpAuditLogs,
+  registerLogsTools,
+} from "@/lib/Modules/Mcp/Tools/Logs";
 
 const listLogs = vi.hoisted(() => vi.fn());
 
@@ -48,10 +52,10 @@ describe("MCP kastir_audit_logs_list", () => {
       page: 1,
       pageSize: 20,
     });
-    const { listMcpAuditLogs } = await import("@/lib/Modules/Mcp/Tools/Logs");
 
     const result = await listMcpAuditLogs(adminContext, {
       objectType: "SPLIT_TEST",
+      source: "MCP",
       from: "2026-07-01T00:00:00.000Z",
       to: "2026-07-31T23:59:59.000Z",
     });
@@ -63,6 +67,7 @@ describe("MCP kastir_audit_logs_list", () => {
       from: new Date("2026-07-01T00:00:00.000Z"),
       to: new Date("2026-07-31T23:59:59.000Z"),
       objectType: "SPLIT_TEST",
+      source: "MCP",
     });
     expect(result.items).toEqual([
       expect.objectContaining({ id: "log-1", source: "MCP" }),
@@ -76,7 +81,6 @@ describe("MCP kastir_audit_logs_list", () => {
 
   it("rejects EDITOR even with cms:logs:read on the token", async () => {
     const editorWithScope = { ...adminContext, role: "EDITOR" as const };
-    const { listMcpAuditLogs } = await import("@/lib/Modules/Mcp/Tools/Logs");
 
     await expect(listMcpAuditLogs(editorWithScope, {})).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -86,7 +90,6 @@ describe("MCP kastir_audit_logs_list", () => {
 
   it("rejects an administrator whose token lacks the scope", async () => {
     const adminNoScope = { ...adminContext, scopes: ["cms:read"] as const };
-    const { listMcpAuditLogs } = await import("@/lib/Modules/Mcp/Tools/Logs");
 
     await expect(listMcpAuditLogs(adminNoScope, {})).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -95,7 +98,6 @@ describe("MCP kastir_audit_logs_list", () => {
 
   it("registers only the read-only list tool", async () => {
     const server = { registerTool: vi.fn() };
-    const { registerLogsTools } = await import("@/lib/Modules/Mcp/Tools/Logs");
 
     registerLogsTools(server as never, adminContext);
 

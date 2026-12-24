@@ -1,27 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Folder as FolderIcon, Plus } from "lucide-react";
+import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import {
-  collectFolderSubtreeIds,
-  FolderTree,
-  type FolderTreeHandle,
-} from "@/components/Shared/FolderTree";
+import { FolderFilter } from "@/components/Shared/FolderFilter";
+import { collectFolderSubtreeIds } from "@/components/Shared/FolderTree";
 import { SelectChevron } from "@/components/Shared/SelectChevron";
 import { useFolderCrud } from "@/components/Shared/useFolderCrud";
-import { Button } from "@/components/ui/button";
 import type {
   FolderCopy,
   FolderDto,
   MediaCopy,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import { mediaFolderPath } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
-import { cn } from "@/lib/utils";
 
-/** Exibe e opera a árvore de pastas reutilizando o CRUD e os diálogos compartilhados. */
-export function MediaFolderPanel({
+/** Filtro de pasta da Mídia, com o CRUD de pastas e a confirmação de exclusão com realocação. */
+export function MediaFolderFilter({
   busyAction,
   dictionary,
   folderDictionary,
@@ -46,7 +40,6 @@ export function MediaFolderPanel({
   onRefresh: () => Promise<void>;
   onSelect: (folderId: string | null) => void;
 }) {
-  const folderTreeRef = useRef<FolderTreeHandle>(null);
   const [deleteDraft, setDeleteDraft] = useState<{
     id: string;
     reassignToFolderId: string;
@@ -93,56 +86,23 @@ export function MediaFolderPanel({
 
   return (
     <>
-      <aside className="bg-card/80 border-border flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border p-3">
-        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <div className="text-foreground flex items-center gap-2">
-            <FolderIcon aria-hidden className="size-4 opacity-80" />
-            <span className="text-sm font-medium">{dictionary.folders}</span>
-          </div>
-          <Button
-            aria-label={folderDictionary.create}
-            className="size-8"
-            disabled={Boolean(busyAction)}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-            onClick={() => folderTreeRef.current?.openCreate()}
-          >
-            <Plus className="size-4" />
-          </Button>
-        </div>
-
-        <button
-          className={cn(
-            "mb-2 w-full rounded-lg px-2 py-1.5 text-left text-sm transition-colors",
-            !selectedFolderId
-              ? "text-foreground bg-white/10 font-medium"
-              : "text-muted-foreground hover:text-foreground hover:bg-white/5",
-          )}
-          disabled={Boolean(busyAction)}
-          type="button"
-          onClick={() => selectFolder(null)}
-        >
-          {dictionary.allMedia}
-        </button>
-
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <FolderTree
-            ref={folderTreeRef}
-            busy={Boolean(busyAction)}
-            createMode="sub-or-root"
-            folders={folders}
-            hideChrome
-            labels={folderDictionary}
-            selectedFolderId={selectedFolderId}
-            onCreate={createFolder}
-            onDelete={requestDeleteFolder}
-            onMove={moveFolder}
-            onSelect={selectFolder}
-            onUpdate={updateFolder}
-          />
-        </div>
-      </aside>
+      <FolderFilter
+        allLabel={dictionary.allFolders}
+        busy={Boolean(busyAction)}
+        createMode="sub-or-root"
+        currentPath={
+          selectedFolderId ? mediaFolderPath(selectedFolderId, folders) : ""
+        }
+        folders={folders}
+        labels={folderDictionary}
+        selectedFolderId={selectedFolderId}
+        title={dictionary.folders}
+        onCreate={createFolder}
+        onDelete={requestDeleteFolder}
+        onMove={moveFolder}
+        onSelect={selectFolder}
+        onUpdate={updateFolder}
+      />
 
       <ConfirmDialog
         busy={Boolean(busyAction)}
@@ -168,6 +128,7 @@ export function MediaFolderPanel({
             <span>{folderDictionary.reassignTo}</span>
             <div className="relative">
               <select
+                name="reassign-folder"
                 className="border-input bg-background w-full appearance-none rounded-lg border py-2 pr-8 pl-3 text-sm"
                 value={deleteDraft.reassignToFolderId}
                 onChange={(event) =>

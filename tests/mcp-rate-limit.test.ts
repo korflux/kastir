@@ -15,6 +15,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assertMcpBatchSize,
   assertMcpRateLimit,
+  assertMcpRateLimitForPair,
+  buildMcpRateLimitPairKey,
   getMcpRateLimitKind,
   MCP_MAX_BATCH_ITEMS,
 } from "@/lib/Modules/Mcp/RateLimit";
@@ -99,6 +101,21 @@ describe("MCP rate limit classification", () => {
     expect(kindOf("kastir_scripts_patch")).toBe("mutation");
   });
 
+  // Passo 2b: pull e push de conteúdo. O pull é leitura (120/60 s); o push segue mutação (30/60 s).
+  it("counts pull tools as reads and push tools as mutations", async () => {
+    const kindOf = (name: string) =>
+      getMcpRateLimitKind({
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { name },
+      });
+
+    expect(kindOf("kastir_pages_pull")).toBe("read");
+    expect(kindOf("kastir_scripts_pull")).toBe("read");
+    expect(kindOf("kastir_pages_push")).toBe("mutation");
+    expect(kindOf("kastir_scripts_push")).toBe("mutation");
+  });
+
   function mcpRequest(ip: string) {
     return new Request("http://localhost:3000/api/mcp", {
       method: "POST",
@@ -179,5 +196,53 @@ describe("MCP rate limit classification", () => {
     expect(() =>
       assertMcpBatchSize(batch.slice(0, MCP_MAX_BATCH_ITEMS)),
     ).not.toThrow();
+  });
+
+  // A10 (mecanismo): limite por par userId + clientId para as rotas HTTP de pull e push.
+  describe("pair rate limit", () => {
+    it("builds a sha256 pair key without personal data in clear text", () => {
+      const key = buildMcpRateLimitPairKey("user-123", "client-abc");
+
+      expect(key).toMatch(/^[0-9a-f]{64}$/);
+      expect(key).not.toContain("user-123");
+      expect(key).not.toContain("client-abc");
+      expect(buildMcpRateLimitPairKey("user-123", "client-abc")).toBe(key);
+      expect(buildMcpRateLimitPairKey("user-123", "client-xyz")).not.toBe(key);
+      // Fronteira entre os campos: ("a:b","c") não pode colidir com ("a","b:c").
+      expect(buildMcpRateLimitPairKey("a:b", "c")).not.toBe(
+        buildMcpRateLimitPairKey("a", "b:c"),
+      );
+    });
+
+    it("limits by the pair bucket only and resolves when Redis accepts", async () => {
+      limit.mockResolvedValue({ success: true });
+
+      await expect(
+        assertMcpRateLimitForPair("user-123", "client-abc", "read"),
+      ).resolves.toBeUndefined();
+      expect(limit).toHaveBeenCalledTimes(1);
+      expect(limit).toHaveBeenCalledWith(
+        "pair:" + buildMcpRateLimitPairKey("user-123", "client-abc"),
+      );
+    });
+
+    it("returns a stable 429 when the pair bucket is exhausted", async () => {
+      limit.mockResolvedValueOnce({ success: false });
+
+      await expect(
+        assertMcpRateLimitForPair("user-123", "client-abc", "mutation"),
+      ).rejects.toMatchObject({ code: "RATE_LIMITED", status: 429 });
+    });
+
+    it("fails closed with a stable 503 when Redis cannot evaluate the limit", async () => {
+      limit.mockRejectedValueOnce(new Error("redis unavailable"));
+
+      await expect(
+        assertMcpRateLimitForPair("user-123", "client-abc", "read"),
+      ).rejects.toMatchObject({
+        code: "MCP_RATE_LIMIT_UNAVAILABLE",
+        status: 503,
+      });
+    });
   });
 });

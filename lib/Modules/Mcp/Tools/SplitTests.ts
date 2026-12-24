@@ -116,6 +116,7 @@ function splitTestListItem(
     status: campaign.status,
     activeDestinationCount: campaign.activeDestinationCount,
     totalHits: campaign.totalHits,
+    destinationHits: campaign.destinationHits,
   };
 }
 

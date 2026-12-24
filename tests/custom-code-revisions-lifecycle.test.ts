@@ -536,7 +536,38 @@ describe("CustomCodeService Restore and pin", () => {
     );
   });
 
-  it("rejects a concurrent snippet restore without losing the newer draft", async () => {
+  it("locks the Snippet row before reading it inside the restore transaction", async () => {
+    const { database, revisions, queue } = createLifecycleDatabase([
+      createSnippet("snip-1"),
+    ]);
+    const service = new CustomCodeService(database as never, queue as never);
+    await service.publishSnippet("user-1", "snip-1");
+    const { updatedAt } = (await database.snippet.findUnique({
+      where: { id: "snip-1" },
+    }))!;
+    database.$queryRaw.mockClear();
+    database.snippet.findUnique.mockClear();
+
+    await service.restoreSnippetRevision(
+      "user-1",
+      "snip-1",
+      revisions[0]!.id,
+      updatedAt,
+    );
+
+    expect(database.$queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = database.$queryRaw.mock
+      .calls[0] as unknown as [TemplateStringsArray, ...unknown[]];
+    expect(strings.join("$")).toContain('FROM "Snippet"');
+    expect(strings.join("$")).toContain("FOR UPDATE");
+    expect(values).toEqual(["snip-1"]);
+    // A última leitura da linha, a que decide o conflito, vem depois da trava.
+    expect(
+      database.snippet.findUnique.mock.invocationCallOrder.at(-1)!,
+    ).toBeGreaterThan(database.$queryRaw.mock.invocationCallOrder[0]!);
+  });
+
+  it("rejects a stale snippet restore without losing the newer draft", async () => {
     const { database, snippets, revisions, queue } = createLifecycleDatabase([
       createSnippet("snip-1"),
     ]);

@@ -328,6 +328,7 @@ export function SplitTestDestinations({
                   <div className="min-w-0" role="cell">
                     {isEditing ? (
                       <Input
+                        name="destination-label"
                         aria-label={dictionary.destinationLabel}
                         className="h-8 rounded-lg"
                         value={editLabel}
@@ -343,6 +344,7 @@ export function SplitTestDestinations({
                   <div className="min-w-0" role="cell">
                     {isEditing ? (
                       <Input
+                        name="destination-url"
                         aria-label={dictionary.destinationUrl}
                         className="h-8 rounded-lg"
                         value={editUrl}

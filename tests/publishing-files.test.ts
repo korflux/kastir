@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -6,15 +6,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { compilePage } from "@/lib/Publishing/compile";
 import { createPageFileStore } from "@/lib/Publishing/fileStore";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 describe("static publishing file store", () => {
   const directories: string[] = [];
 
   afterEach(async () => {
     await Promise.all(
-      directories
-        .splice(0)
-        .map((directory) => rm(directory, { recursive: true, force: true })),
+      directories.splice(0).map((directory) => removeTempDir(directory)),
     );
   });
 

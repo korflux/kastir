@@ -1,6 +1,6 @@
 /**
  * HTML servido em `/` quando não há home publicada (`public/index.html` ausente).
- * Visual alinhado à login/BrandRail — CSS inline (página estática, sem app shell).
+ * Visual alinhado à tela de login — CSS inline (página estática, sem app shell).
  * Sem número de versão: fingerprint público; a versão mora no painel autenticado.
  */
 export function buildInstallationFallbackHtml(): string {
@@ -15,25 +15,24 @@ export function buildInstallationFallbackHtml(): string {
     <style>
       :root {
         color-scheme: light dark;
-        --canvas: #f5f5f5;
-        --ink: #0a0a0a;
-        --muted: #737373;
+        --canvas: #f1f4f0;
+        --ink: #0a0b0a;
+        --muted: #5b625d;
         --card: #ffffff;
-        --border: #e5e5e5;
-        --green: #15cb18;
-        --button: #0a0a0a;
-        --button-ink: #fafafa;
+        --border: #d9ddd8;
+        --green: #0e7a35;
+        --button: #2ce36b;
+        --button-ink: #0a0b0a;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --canvas: #0a0a0a;
-          --ink: #fafafa;
-          --muted: #a3a3a3;
-          --card: #141414;
-          --border: #262626;
-          --button: #fafafa;
-          --button-ink: #0a0a0a;
-        }
+          --canvas: #0a0b0a;
+          --ink: #f1f4f0;
+          --muted: #8c948e;
+          --card: #111311;
+          --border: #232724;
+          --green: #2ce36b;
+                  }
       }
       * { box-sizing: border-box; }
       body {

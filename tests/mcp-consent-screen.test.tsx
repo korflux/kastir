@@ -40,6 +40,20 @@ describe("ConsentScreen unverified client", () => {
     expect(html).toContain(dictionary.redirectUri);
   });
 
+  it("separates what is allowed, what the role denies and what no agent can do", () => {
+    const html = render({
+      requestedScopes: ["cms:read", "cms:settings:write"],
+      roleLabel: "Editor",
+    });
+    const [allowed, rest] = html.split(dictionary.deniedTitle);
+
+    expect(allowed).toContain(dictionary.scopes["cms:read"]);
+    expect(allowed).not.toContain(dictionary.scopes["cms:settings:write"]);
+    expect(rest).toContain(dictionary.scopes["cms:settings:write"]);
+    expect(rest).toContain(dictionary.neverDelete);
+    expect(html).toContain("Access follows your role: Editor.");
+  });
+
   it("omits the unverified warning when the client is server-verified", () => {
     const html = render({
       client: {

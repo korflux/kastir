@@ -51,16 +51,9 @@ Múltiplos snippets podem apontar para o **mesmo** local de injeção (ex: GTM e
 
 ## Listagem de Scripts
 
-| Coluna | Conteúdo |
-|---|---|
-| Nome | Nome do snippet |
-| Local de Injeção | Header / Body Início / Body Fim |
-| Prioridade | Número definido (ou "—" se não definido, com desempate por data de criação) |
-| Escopo | "Todas as páginas" ou "N páginas específicas" |
-| Estado | Switch **No ar** / **Fora do ar** / **Fora do ar · nunca publicado** direto na linha (ver Estados abaixo) |
-| Última atualização | Data da última edição |
+A lista segue o padrão comum do painel (abas, estados, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)). Em Scripts, cada linha mostra o nome (que abre o editor), o local de injeção com a prioridade, se definida, o escopo, o estado e a última mudança.
 
-Ações rápidas: **Editar**, **Duplicar** (copia conteúdo, local de injeção, prioridade e escopo, com sufixo `-copia` no nome, sempre como Rascunho — mesmo padrão de [`PAGES.md`](./PAGES.md)), **Excluir**.
+Ações do menu `⋯`: **Editar**, **Edição rápida**, **Duplicar** (copia conteúdo, local de injeção, prioridade e escopo, com sufixo `-copia` no nome, sempre como Rascunho, mesmo padrão de [`PAGES.md`](./PAGES.md)), publicar ou tirar do ar e, por último, **Mover para a lixeira**.
 
 ## Estados: No ar e Fora do ar
 
@@ -114,6 +107,16 @@ aplicadas ao snippet. A guarda de versão é comum a Páginas e Scripts
   escopo e gatilho seguem pelo update, e o patch nunca publica. Argumento inválido
   chega como `VALIDATION_ERROR` "Invalid arguments for tool kastir_scripts_patch",
   sem o campo nem o valor.
+- **Pull e push do rascunho (MCP).** Para quem tem shell: `kastir_scripts_pull` e
+  `kastir_scripts_push` (`scriptId`; o push exige `expectedContentSha256`) devolvem
+  uma URL assinada de 300 s e o cabeçalho `X-Kastir-Signature`; o agente baixa o
+  código com `curl`, edita o arquivo local e o devolve com `curl -X PUT
+  --data-binary @arquivo`. O `PUT` grava só o rascunho do código pelo mesmo serviço
+  do update (`customCodeService.updateSnippet`) e nunca publica;
+  `kastir_scripts_publish` continua sendo a ativação. `kastir_scripts_create` devolve
+  `contentSha256` e `contentBytes`, a versão esperada do primeiro push. O mesmo fluxo
+  vale para páginas, com `kastir_pages_pull` e `kastir_pages_push` (ver `PAGES.md`). Detalhes em
+  [`mcp-cms-catalogo.md`](../mcp-cms-catalogo.md#pull-e-push-por-url-assinada).
 - **Hash e tamanhos.** `kastir_scripts_get`, update e patch devolvem
   `contentSha256` e `contentBytes` do conteúdo inteiro; `contentTotal` é em
   unidades UTF-16 (CRLF conta 2, caractere fora do BMP conta 2), inclusive em
@@ -240,7 +243,7 @@ Se uma página que fazia parte do escopo "Páginas específicas" de um snippet �
 
 - ✅ Prioridade numérica (1, 2, 3...) para ordem de concatenação; desempate por data de criação (mais antigo primeiro) quando não definida ou conflitante.
 - ✅ Limite de 2MB por snippet, igual página.
-- ✅ Switch No ar / Fora do ar direto na listagem, sem precisar abrir o editor, com a mesma regra de ligar do editor. Mesmo comportamento adotado em `PAGES.md`.
+- ✅ Publicar e tirar do ar direto na listagem, pelo menu `⋯`, sem precisar abrir o editor, com a mesma regra de ligar do editor. Mesmo comportamento adotado em `PAGES.md`.
 - ✅ Escopo por página (Display Conditions): snippet pode se aplicar a "Todas as páginas" ou a um conjunto de "Páginas específicas".
 - ✅ Excluir uma página do escopo de um snippet, esvaziando-o, desativa o snippet automaticamente e notifica o Administrador (ver `NOTIFICATIONS.md`).
 - ✅ A listagem de páginas (`PAGES.md`) mostra quando há scripts ativos naquela página.

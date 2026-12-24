@@ -75,6 +75,9 @@ const READ_TOOL_SUFFIXES = [
   "_download",
   "_context",
   "_stats",
+  // kastir_pages_pull / kastir_scripts_pull só emitem a URL de leitura do rascunho; o push
+  // (`_push`) grava conteúdo e fica de propósito no bucket de mutação.
+  "_pull",
 ];
 
 function isReadToolName(name: string): boolean {
@@ -140,6 +143,47 @@ export async function assertMcpRateLimit(
     ]);
 
     if (!tokenResult.success || !ipResult.success) {
+      throw new McpRateLimitError();
+    }
+  } catch (error) {
+    if (error instanceof McpRateLimitError) {
+      throw error;
+    }
+
+    throw new McpRateLimitUnavailableError();
+  }
+}
+
+/**
+ * Bucket por par userId + clientId (conexão OAuth), para as rotas HTTP de pull e push de
+ * conteúdo, que não carregam o token no cabeçalho. O sha256 sobre JSON do par evita dado
+ * pessoal em claro no Redis e colisão entre campos ("a:b","c" vs "a","b:c").
+ */
+export function buildMcpRateLimitPairKey(
+  userId: string,
+  clientId: string,
+): string {
+  return createHash("sha256")
+    .update(JSON.stringify([userId, clientId]), "utf8")
+    .digest("hex");
+}
+
+/**
+ * Limite por par userId + clientId, com a mesma instância, prefixo e tetos de
+ * `MCP_RATE_LIMITS` (o chamador escolhe `read` para pull e `mutation` para push) e a mesma
+ * falha fechada de `assertMcpRateLimit`: 429 se estourou, 503 se o Redis não avaliou.
+ */
+export async function assertMcpRateLimitForPair(
+  userId: string,
+  clientId: string,
+  kind: McpRateLimitKind,
+): Promise<void> {
+  try {
+    const result = await getMcpRateLimiter(kind).limit(
+      "pair:" + buildMcpRateLimitPairKey(userId, clientId),
+    );
+
+    if (!result.success) {
       throw new McpRateLimitError();
     }
   } catch (error) {

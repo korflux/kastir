@@ -29,11 +29,11 @@ O painel administrativo vive em **`/admin`** — uma rota fixa e reservada, sepa
 
 ## Onboarding — Tour Guiado (Popups), opcional
 
-Depois do primeiro login, um **tour de popups** aponta e explica, tela por tela, o que cada parte do painel faz: Páginas, Mídia, Scripts e Usuários, nessa ordem. Pode ser pulado ou dispensado a qualquer momento pelo usuário e não bloqueia o uso do painel. Logs não tem passo próprio, porque saiu do menu de topo. Os passos e suas âncoras (`tour-pages`, `tour-media`, `tour-custom-code`, `tour-users`) são definidos em `lib/Modules/Onboarding/Components/GuidedTour.tsx`. Abaixo de `lg`, o passo de um item que mora no overflow da BottomNav (ex.: Usuários) aponta para o botão "Mais" (atributo `data-tour-anchor-proxy`), e os itens primários apontam para o link visível da BottomNav; de `lg` em diante, o passo aponta para o link da nav superior.
+Depois do primeiro login, um **tour de popups** aponta e explica, tela por tela, o que cada parte do painel faz: Páginas, Mídia, Scripts e Usuários, nessa ordem. Pode ser pulado ou dispensado a qualquer momento pelo usuário e não bloqueia o uso do painel. Logs não tem passo próprio, porque é consulta, não uma etapa de trabalho. Os passos e suas âncoras (`tour-pages`, `tour-media`, `tour-custom-code`, `tour-users`) são definidos em `lib/Modules/Onboarding/Components/GuidedTour.tsx`. Abaixo de `lg`, o passo de um item que mora no overflow da BottomNav (ex.: Usuários) aponta para o botão "Mais" (atributo `data-tour-anchor-proxy`), e os itens primários apontam para o link visível da BottomNav; de `lg` em diante, o passo aponta para o link do menu lateral.
 
 ## Página Inicial
 
-A tela que aparece após o login (primeiro acesso ou login normal) não é um Dashboard de métricas — ver [`HOME.md`](./HOME.md) para o conteúdo atual e o que está planejado para o futuro.
+A tela que aparece após o login (primeiro acesso ou login normal) mostra o que espera publicação e a situação do site; ver [`HOME.md`](./HOME.md).
 
 ## Decisões Fechadas
 

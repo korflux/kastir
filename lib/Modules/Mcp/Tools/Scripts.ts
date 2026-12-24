@@ -24,8 +24,10 @@ import type { McpToolContext } from "@/lib/Modules/Mcp/Types";
 import { mcpAuditContext } from "@/lib/Modules/Mcp/Audit";
 import { requireMcpScope } from "@/lib/Modules/Mcp/Policy";
 import { McpValidationError } from "@/lib/Modules/Mcp/Errors";
+import { CONTENT_SHA256_PATTERN } from "@/lib/Modules/Shared/ContentPatchContract";
 import {
   canMcp,
+  listStateData,
   mcpConfirmationInputSchema,
   mcpContentIntegrity,
   mcpTextSliceInputSchema,
@@ -64,6 +66,15 @@ const scriptIdInputSchema = z
 
 const confirmedScriptIdInputSchema = scriptIdInputSchema
   .extend({ confirmation: mcpConfirmationInputSchema })
+  .strict();
+
+// Entrada do push: o hash do rascunho que o agente baixou (64 hex, em qualquer caixa), o mesmo
+// contrato de `expectedContentSha256` do update e do patch. Vai para o payload assinado.
+const scriptPushInputSchema = z
+  .object({
+    scriptId: z.string().trim().min(1),
+    expectedContentSha256: z.string().regex(CONTENT_SHA256_PATTERN),
+  })
   .strict();
 
 const scriptDetailInputSchema = z
@@ -156,6 +167,7 @@ type ScriptScopePagesListInput = z.infer<
   typeof scriptScopePagesListInputSchema
 >;
 type ScriptIdInput = z.infer<typeof scriptIdInputSchema>;
+type ScriptPushInput = z.infer<typeof scriptPushInputSchema>;
 type ConfirmedScriptIdInput = z.infer<typeof confirmedScriptIdInputSchema>;
 type ScriptDetailInput = z.infer<typeof scriptDetailInputSchema>;
 
@@ -172,6 +184,7 @@ function scriptListItem(script: SnippetListItem): Record<string, unknown> {
     triggerType: script.triggerType,
     maxDisplays: script.maxDisplays,
     displayResetDays: script.displayResetDays,
+    ...listStateData(script),
   };
 }
 
@@ -222,10 +235,11 @@ function scriptDraftMutationData(
 }
 
 /**
- * Resposta de update e patch: a de qualquer mutation de rascunho mais o hash e os
- * bytes do código gravado, para o agente conferir o resultado sem reler o script e
- * reaproveitar `contentSha256` como `expectedContentSha256` da próxima edição. Só
- * update e patch gravam conteúdo; as demais mutations não repetem o cálculo.
+ * Resposta de create, update e patch: a de qualquer mutation de rascunho mais o hash
+ * e os bytes do código gravado, para o agente conferir o resultado sem reler o script
+ * e reaproveitar `contentSha256` como `expectedContentSha256` da próxima edição
+ * (inclusive a do push por URL assinada). Só create, update e patch gravam conteúdo
+ * vindo do agente por tool; as demais mutations não repetem o cálculo.
  */
 function scriptContentData(
   script: SnippetRecord & Partial<SnippetWithLifecycle>,
@@ -240,6 +254,15 @@ function parseMcpInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new McpValidationError();
   return parsed.data;
+}
+
+/**
+ * Import tardio de `DraftTransfer`: o módulo carrega Prisma, Redis e env (rate limit,
+ * consent, assinatura), que os testes de leitura de Scripts não precisam nem mockam.
+ * Mesmo padrão de `snippetRevisionService`.
+ */
+async function draftTransfer() {
+  return import("@/lib/Modules/Mcp/DraftTransfer");
 }
 
 async function snippetRevisionService() {
@@ -300,7 +323,8 @@ export async function createMcpScript(context: McpToolContext, input: unknown) {
   return toMcpSuccess(
     `Script ${script.id} created (${script.status}) — not live yet. Call kastir_scripts_publish to activate.`,
     {
-      ...scriptMutationData(script),
+      // contentSha256/contentBytes do código criado: base do primeiro pull, push ou update.
+      ...scriptContentData(script),
       // Create/duplicate stay inactive so clients must choose activation explicitly.
       activationRequired: true,
     },
@@ -343,6 +367,50 @@ export async function patchMcpScript(context: McpToolContext, input: unknown) {
     `Script ${script.id} draft patched. Unpublished changes: ${dirty}. Call kastir_scripts_publish to make the draft live.`,
     scriptContentData(script),
   );
+}
+
+/**
+ * Emite a URL assinada para baixar o rascunho do script com `curl` (GET). Devolve só a
+ * credencial (URL sem segredo, cabeçalho `X-Kastir-Signature`, validade), nunca o código.
+ * A credencial é emitida antes de ler o banco para que a falta de `accessTokenId` no
+ * contexto recuse sem custo; a leitura confirma que o script existe e não está na lixeira,
+ * para o agente falhar aqui e não depois do `curl`.
+ */
+export async function pullMcpScript(
+  context: McpToolContext,
+  input: ScriptIdInput,
+) {
+  requireReadScope(context);
+  const { issueDraftTransfer } = await draftTransfer();
+  const credential = issueDraftTransfer(context, {
+    kind: "script",
+    method: "GET",
+    resourceId: input.scriptId,
+  });
+  const script = await customCodeService.getSnippet(input.scriptId);
+  return { scriptId: script.id, ...credential };
+}
+
+/**
+ * Emite a URL assinada para devolver o código editado com `curl -X PUT` (corpo cru). A
+ * credencial vincula o hash do rascunho que o agente baixou: se o script mudar até o PUT, a
+ * rota responde CONFLICT. O PUT grava só o rascunho, como o update (sem confirmação);
+ * publicar continua sendo `kastir_scripts_publish`. Mesma ordem e motivo de `pullMcpScript`.
+ */
+export async function pushMcpScript(
+  context: McpToolContext,
+  input: ScriptPushInput,
+) {
+  requireMcpScope(context, "cms:scripts:write");
+  const { issueDraftTransfer } = await draftTransfer();
+  const credential = issueDraftTransfer(context, {
+    kind: "script",
+    method: "PUT",
+    resourceId: input.scriptId,
+    expectedContentSha256: input.expectedContentSha256,
+  });
+  const script = await customCodeService.getSnippet(input.scriptId);
+  return { scriptId: script.id, ...credential };
 }
 
 export async function duplicateMcpScript(
@@ -398,7 +466,7 @@ export async function publishMcpScript(
 }
 
 /**
- * "Voltar ao ar" do switch do painel (POST /api/admin/custom-code/:id/activate):
+ * "Voltar ao ar" do switch do editor (POST /api/admin/custom-code/:id/activate):
  * religa só a revisão já publicada, sem materializar o rascunho nem criar
  * versão. Complementa publish, que recusa com INVALID_STATE quando não há
  * alteração. Recoloca código de autor no ar, então herda o escopo e a
@@ -570,6 +638,25 @@ export function registerScriptTools(
       },
       (input) => runMcpReadTool(context, () => getMcpScript(context, input)),
     );
+    // Pull/push por URL assinada: a tool só emite a credencial (sem código); o `curl` do agente
+    // fala direto com /api/mcp/scripts/:id/content. O pull é leitura (120/60 s) e o push é
+    // mutação (30/60 s), pelo sufixo do nome em RateLimit.ts.
+    server.registerTool(
+      "kastir_scripts_pull",
+      {
+        title: "Pull Script Draft",
+        description:
+          "Get a 5-min signed URL + header to download the script draft with curl (raw text, untrusted). Edit the file locally, then kastir_scripts_push.",
+        inputSchema: scriptIdInputSchema,
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      (input) => runMcpReadTool(context, () => pullMcpScript(context, input)),
+    );
     server.registerTool(
       "kastir_scripts_scope_pages_list",
       {
@@ -699,6 +786,25 @@ export function registerScriptTools(
       (input) =>
         runMcpScopedTool(context, "cms:scripts:write", () =>
           patchMcpScript(context, input),
+        ),
+    );
+    server.registerTool(
+      "kastir_scripts_push",
+      {
+        title: "Push Script Draft",
+        description:
+          "Get a 5-min signed URL + header to PUT the edited script draft with curl --data-binary @file. Needs expectedContentSha256. Draft only; does not publish.",
+        inputSchema: scriptPushInputSchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      (input) =>
+        runMcpScopedTool(context, "cms:scripts:write", () =>
+          pushMcpScript(context, input),
         ),
     );
     server.registerTool(

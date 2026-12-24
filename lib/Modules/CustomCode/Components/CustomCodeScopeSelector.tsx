@@ -95,6 +95,7 @@ export function CustomCodeSelectorPicker({
       </PopoverTrigger>
       <PopoverContent className="w-64 space-y-2 p-2">
         <Input
+          name="scope-page-search"
           aria-label={dictionary.searchSelectors}
           placeholder={dictionary.searchSelectors}
           value={query}
@@ -275,6 +276,7 @@ export function CustomCodeScopeSelector({
               key={`selected-${pageItem.id}`}
             >
               <input
+                name="scope-page"
                 checked
                 disabled={disabled}
                 type="checkbox"
@@ -300,6 +302,7 @@ export function CustomCodeScopeSelector({
         {pages.map((pageItem) => (
           <label className="flex items-start gap-2 text-sm" key={pageItem.id}>
             <input
+              name="scope-page"
               checked={pageIds.includes(pageItem.id)}
               disabled={disabled}
               type="checkbox"

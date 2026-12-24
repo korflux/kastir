@@ -33,7 +33,7 @@ export function canPermanentlyDelete(
 export const PANEL_PATHS_WITHOUT_MENU = ["/admin/forbidden"] as const;
 
 /**
- * Rotas de Setup (engrenagem → /admin/settings/*). Fora do MENU_ITEMS.
+ * Rotas do grupo Sistema (/admin/settings/*). Fora do MENU_ITEMS.
  * connections herda os papéis da antiga /admin/mcp (inclui EDITOR).
  * Match por prefixo mais longo — connections antes de settings genérico.
  */
@@ -96,7 +96,7 @@ export function authorizePanelPath(
     return { status: "forbidden", role };
   }
 
-  // Setup fora do MENU_ITEMS — autoriza por role, não por presença no menu.
+  // Grupo Sistema fora do MENU_ITEMS: autoriza por role, não por presença no menu.
   const setupPath = findSetupPathAccess(normalizedPath);
   if (setupPath) {
     if (setupPath.roles.some((allowed) => allowed === role)) {

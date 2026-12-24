@@ -241,7 +241,7 @@ export type SnippetDatabase = {
       select: { id: true; name: true };
     }): Promise<Array<{ id: string; name: string }>>;
   };
-  /** Consulta crua da trava de linha do Save (`lockRowForUpdate`); só vale dentro da transação. */
+  /** Consulta crua da trava de linha de Save e restore (`lockRowForUpdate`); só vale dentro da transação. */
   $queryRaw: PrismaClient["$queryRaw"];
   $transaction<T>(
     callback: (tx: SnippetDatabase) => Promise<T>,
@@ -753,6 +753,10 @@ export class CustomCodeLifecycle {
     assertSnippetExpectedUpdatedAt(expectedUpdatedAt, existing.updatedAt);
 
     return this.transaction(async (tx) => {
+      // Trava antes de ler, como no Save: um restore que esperou um Save em
+      // andamento confere a versão já confirmada e recebe CONFLICT, em vez de
+      // sobrescrever o rascunho que acabou de ser gravado.
+      await lockRowForUpdate(tx, "Snippet", existing.id);
       const current = await tx.snippet.findUnique({
         where: { id: existing.id },
         include: snippetInclude,

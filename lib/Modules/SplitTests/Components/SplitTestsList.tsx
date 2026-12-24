@@ -3,20 +3,39 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  GitBranch,
+  Link as LinkIcon,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  Zap,
+} from "lucide-react";
 
 import { BulkActionBar } from "@/components/Shared/BulkActionBar";
+import {
+  ContentRow,
+  ContentRows,
+  ListToolbar,
+  RowAuthor,
+  RowMedia,
+  RowMenu,
+  StatePill,
+  TrashRow,
+  useListCopy,
+  type RowMenuItem,
+  type RowSelection,
+} from "@/components/Shared/ContentList";
+import {
+  countTabs,
+  matchesTab,
+  type ListTab,
+} from "@/components/Shared/listTabs";
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
 import { ListHeader } from "@/components/Shared/ListHeader";
-import {
-  NameSortHeader,
-  nameSortAriaValue,
-} from "@/components/Shared/NameSortHeader";
-import {
-  ListEmptyState,
-  ListViewport,
-} from "@/components/Shared/ResponsiveList";
-import { StatusToggle } from "@/components/Shared/StatusToggle";
+import { ListEmptyState } from "@/components/Shared/ResponsiveList";
 import { useMutationLock } from "@/components/Shared/mutationLock";
 import { useRowSelection } from "@/components/Shared/useRowSelection";
 import { Button } from "@/components/ui/button";
@@ -33,7 +52,6 @@ import type {
 import type { BulkResult } from "@/lib/Modules/Shared/Bulk";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import { requestJson, type ApiError } from "@/lib/requestJson";
-import { cn } from "@/lib/utils";
 import { compareByName, type NameSortDir } from "@/lib/utils/nameSort";
 
 /** Formata datas vindas da API e evita exibir uma data inválida na listagem. */
@@ -53,9 +71,41 @@ function formatBulkCopy(
   );
 }
 
-/** Chrome compartilhado pelas ações compactas de uma linha. */
-const iconBtn =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-40";
+/** Abas da lista, na ordem da tela. */
+const TABS = ["all", "active", "paused", "trash"] as const;
+
+const rowState = (item: CampaignListItem) => ({
+  live: item.status === "ACTIVE",
+});
+
+/** Divisão de tráfego medida: barra e texto. O teste mede acessos, não conversões. */
+function TrafficSplit({ hits }: { hits: readonly number[] }) {
+  const copy = useListCopy();
+  const total = hits.reduce((sum, count) => sum + count, 0);
+  if (total === 0) return <span>{copy.noHits}</span>;
+  const shares = hits.map((count) => Math.round((count / total) * 100));
+  return (
+    <span className="grid min-w-0 gap-1.5">
+      <span
+        aria-hidden
+        className="bg-muted flex h-1.5 w-full max-w-40 gap-0.5 overflow-hidden rounded-full"
+      >
+        {hits.map((count, index) => (
+          <span
+            className="bg-brand"
+            key={index}
+            style={{ flexGrow: count, opacity: Math.max(0.3, 1 - index * 0.3) }}
+          />
+        ))}
+      </span>
+      <span className="text-xs">
+        {copy.traffic
+          .replace("{shares}", shares.map((share) => `${share}%`).join(" / "))
+          .replace("{count}", total.toLocaleString())}
+      </span>
+    </span>
+  );
+}
 
 /** Mantém busca, ordenação e lixeira da listagem de Split Tests no mesmo fluxo. */
 export function SplitTestsList({
@@ -74,7 +124,14 @@ export function SplitTestsList({
   const [search, setSearch] = useState("");
   // Sort de apresentação só na UI — destinos do editor não usam isso.
   const [sortDir, setSortDir] = useState<NameSortDir>("asc");
-  const [trashMode, setTrashMode] = useState(false);
+  const [tab, setTab] = useState<ListTab>("all");
+  const trashMode = tab === "trash";
+  const listCopy = useListCopy();
+  /** Edição rápida aberta pelo menu da linha, presa ao botão `⋯` que a abriu. */
+  const [quickEdit, setQuickEdit] = useState<{
+    id: string;
+    anchor: HTMLElement | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,15 +149,19 @@ export function SplitTestsList({
   } = useMutationLock();
 
   const sortedItems = useMemo(
-    () => [...items].sort((a, b) => compareByName(a.name, b.name, sortDir)),
-    [items, sortDir],
+    () =>
+      items
+        .filter((item) => matchesTab(rowState(item), tab))
+        .sort((a, b) => compareByName(a.name, b.name, sortDir)),
+    [items, sortDir, tab],
   );
+  const counts = countTabs(items.map(rowState), TABS, tab);
   const visibleIds = useMemo(
     () => sortedItems.map((item) => item.id),
     [sortedItems],
   );
   const selection = useRowSelection({
-    resetKey: `${search}:${trashMode}`,
+    resetKey: `${search}:${tab}`,
     visibleIds,
   });
 
@@ -110,12 +171,12 @@ export function SplitTestsList({
     setError(null);
     setNotice(null);
     try {
-      const params = new URLSearchParams();
+      // ponytail: uma página de 100 (teto da API); paginar quando um site passar de 100 testes.
+      const params = new URLSearchParams({ pageSize: "100" });
       if (search.trim()) params.set("search", search.trim());
       if (trashMode) params.set("trash", "1");
-      const query = params.size ? `?${params.toString()}` : "";
       const result = await requestJson<{ items: CampaignListItem[] }>(
-        `/api/admin/split-tests${query}`,
+        `/api/admin/split-tests?${params.toString()}`,
       );
       setItems(result.items);
     } catch (loadError) {
@@ -315,7 +376,162 @@ export function SplitTestsList({
     await navigator.clipboard.writeText(url);
   };
 
-  // Shell Figma SplitTests: ListHeader + tabela switch/edit/slug/…
+  /** Restaura uma campanha da lixeira. */
+  const restoreCampaign = async (id: string) => {
+    if (!beginMutation(id)) return;
+    try {
+      await requestJson(`/api/admin/split-tests/${id}/restore`, {
+        method: "POST",
+      });
+      // A ação individual muda o dataset atual; não deixe o ID órfão na barra.
+      selection.remove([id]);
+      await load();
+    } catch (restoreError) {
+      setError((restoreError as ApiError).message || dictionary.error);
+    } finally {
+      finishMutation();
+    }
+  };
+
+  const rowSelection = (item: CampaignListItem): RowSelection | undefined =>
+    canBulk
+      ? {
+          checked: selection.selectedIds.includes(item.id),
+          disabled:
+            mutationBusy ||
+            (selection.atLimit && !selection.selectedIds.includes(item.id)),
+          label: `${bulkDictionary.selectItem}: ${item.name}`,
+          name: "selected-split-tests",
+          onToggle: () => selection.toggle(item.id),
+        }
+      : undefined;
+
+  /** Itens do `⋯`, na ordem da tela; a lixeira é sempre o último. */
+  const rowMenuItems = (item: CampaignListItem): RowMenuItem[] => [
+    {
+      key: "edit",
+      label: dictionary.edit,
+      icon: Pencil,
+      onSelect: () => router.push(`/admin/split-tests/${item.id}`),
+    },
+    {
+      key: "quick-edit",
+      label: dictionary.quickEdit,
+      icon: Zap,
+      disabled: mutationBusy,
+      opensPopover: true,
+      onSelect: (anchor) => setQuickEdit({ id: item.id, anchor }),
+    },
+    {
+      key: "copy-url",
+      label: dictionary.copyUrl,
+      icon: LinkIcon,
+      onSelect: () => void copyPublicUrl(item.slug),
+    },
+    {
+      key: "status",
+      label:
+        item.status === "ACTIVE" ? dictionary.unpublish : dictionary.publish,
+      icon: item.status === "ACTIVE" ? Pause : Play,
+      disabled: mutationBusy,
+      onSelect: () => void toggleStatus(item),
+    },
+    {
+      key: "trash",
+      label: dictionary.moveToTrash,
+      icon: Trash2,
+      destructive: true,
+      disabled: mutationBusy,
+      onSelect: () => setTrashId(item.id),
+    },
+  ];
+
+  const renderRow = (item: CampaignListItem) => {
+    const publicPath = campaignPublicPath(item.slug);
+    if (trashMode) {
+      return (
+        <TrashRow
+          deleted={{
+            by: item.deletedBy?.name ?? "—",
+            at: formatDate(item.deletedAt ?? ""),
+          }}
+          detail={publicPath}
+          key={item.id}
+          remove={
+            canBulk
+              ? {
+                  label: dictionary.permanentlyDelete,
+                  disabled: mutationBusy,
+                  onClick: () => setPermanentId(item.id),
+                }
+              : undefined
+          }
+          restore={{
+            label: dictionary.restore,
+            disabled: mutationBusy,
+            onClick: () => void restoreCampaign(item.id),
+          }}
+          selection={rowSelection(item)}
+          title={item.name}
+        />
+      );
+    }
+    return (
+      <ContentRow
+        actions={
+          <>
+            <Button
+              aria-label={`${dictionary.copyUrl}: ${item.name}`}
+              size="icon"
+              title={dictionary.copyUrl}
+              type="button"
+              variant="ghost"
+              onClick={() => void copyPublicUrl(item.slug)}
+            >
+              <LinkIcon aria-hidden className="size-4" />
+            </Button>
+            <RowMenu items={rowMenuItems(item)} name={item.name} />
+            {quickEdit?.id === item.id ? (
+              <SplitTestQuickEditPopover
+                anchor={quickEdit.anchor}
+                campaign={item}
+                dictionary={dictionary}
+                onClose={() => setQuickEdit(null)}
+                onSave={(input) => saveQuickEdit(item.id, input)}
+              />
+            ) : null}
+          </>
+        }
+        detail={publicPath}
+        key={item.id}
+        media={<RowMedia icon={GitBranch} />}
+        meta={
+          <RowAuthor
+            fallback={{ by: item.author?.name, at: item.updatedAt }}
+            format={formatDate}
+          />
+        }
+        middle={<TrafficSplit hits={item.destinationHits ?? []} />}
+        selection={rowSelection(item)}
+        state={
+          <StatePill
+            busyLabel={busyId === item.id ? dictionary.working : undefined}
+            kind="split"
+            row={rowState(item)}
+          />
+        }
+        title={
+          <Link
+            className="hover:underline"
+            href={`/admin/split-tests/${item.id}`}
+          >
+            {item.name}
+          </Link>
+        }
+      />
+    );
+  };
+
   return (
     <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 md:gap-4 md:px-8 md:py-5 xl:px-10">
       <ListHeader
@@ -329,13 +545,13 @@ export function SplitTestsList({
         onSearchChange={setSearch}
       >
         <Button
-          className="border-border rounded-full bg-transparent px-4 hover:bg-white/5"
+          className="px-4"
           disabled={mutationBusy}
           type="button"
-          variant="outline"
+          variant="go"
           onClick={() => void createCampaign()}
         >
-          <Plus className="text-brand size-4" />
+          <Plus className="size-4" />
           {busyId === "create" ? dictionary.working : dictionary.newCampaign}
         </Button>
       </ListHeader>
@@ -360,401 +576,89 @@ export function SplitTestsList({
         </div>
       ) : null}
 
-      <div className="bg-card/80 border-border flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border p-3 md:p-4">
-        <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-          <h2 className="text-foreground truncate text-base font-medium tracking-tight md:text-lg">
-            {trashMode ? dictionary.deletedCampaigns : dictionary.title}
-          </h2>
-          <button
-            aria-pressed={trashMode}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors",
-              trashMode
-                ? "bg-destructive/15 text-destructive font-medium"
-                : "text-destructive/90 hover:bg-destructive/10",
-            )}
-            disabled={mutationBusy}
-            type="button"
-            onClick={() => {
-              setTrashMode((on) => !on);
-              selection.clear();
-            }}
-          >
-            <Trash2 aria-hidden className="size-4" />
-            {dictionary.deletedCampaigns}
-          </button>
+      <ListToolbar
+        active={tab}
+        counts={counts}
+        disabled={mutationBusy}
+        sortDir={sortDir}
+        tabs={TABS}
+        onChange={setTab}
+        onToggleSort={() =>
+          setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
+        }
+      />
+      {!canBulk ? (
+        <p className="text-muted-foreground text-xs" role="note">
+          {bulkDictionary.noPermission}
+        </p>
+      ) : null}
+      {canBulk ? (
+        <BulkActionBar
+          allSelected={selection.allSelected}
+          busy={mutationBusy}
+          clearLabel={bulkDictionary.clear}
+          onClear={selection.clear}
+          onToggleAll={() => selection.toggleAll(visibleIds)}
+          selectedCount={selection.selectedIds.length}
+          selectedLabel={bulkDictionary.selected}
+          selectAllLabel={bulkDictionary.selectAll}
+          selectionLimitLabel={bulkDictionary.selectionLimit}
+          someSelected={selection.someSelected}
+          visibleCount={visibleIds.length}
+          actions={
+            trashMode ? (
+              <Button
+                disabled={mutationBusy}
+                onClick={() =>
+                  void restoreCampaignsBulk([...selection.selectedIds])
+                }
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {dictionary.restore}
+              </Button>
+            ) : undefined
+          }
+          destructiveActions={
+            trashMode ? (
+              <Button
+                disabled={mutationBusy}
+                onClick={() => setBulkPermanentIds([...selection.selectedIds])}
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                {dictionary.permanentlyDelete}
+              </Button>
+            ) : (
+              <Button
+                disabled={mutationBusy}
+                onClick={() => setBulkTrashIds([...selection.selectedIds])}
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                {bulkDictionary.moveToTrash}
+              </Button>
+            )
+          }
+        />
+      ) : null}
+      {loading ? (
+        <div
+          className="text-muted-foreground py-12 text-center text-sm"
+          role="status"
+        >
+          {dictionary.loading}
         </div>
-        {!canBulk ? (
-          <p className="text-muted-foreground mb-3 text-xs" role="status">
-            {bulkDictionary.noPermission}
-          </p>
-        ) : null}
-        {canBulk ? (
-          <BulkActionBar
-            allSelected={selection.allSelected}
-            busy={mutationBusy}
-            clearLabel={bulkDictionary.clear}
-            onClear={selection.clear}
-            onToggleAll={() => selection.toggleAll(visibleIds)}
-            selectedCount={selection.selectedIds.length}
-            selectedLabel={bulkDictionary.selected}
-            selectAllLabel={bulkDictionary.selectAll}
-            selectionLimitLabel={bulkDictionary.selectionLimit}
-            someSelected={selection.someSelected}
-            visibleCount={visibleIds.length}
-            actions={
-              trashMode ? (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() =>
-                    void restoreCampaignsBulk([...selection.selectedIds])
-                  }
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {dictionary.restore}
-                </Button>
-              ) : undefined
-            }
-            destructiveActions={
-              trashMode ? (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() =>
-                    setBulkPermanentIds([...selection.selectedIds])
-                  }
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                >
-                  {dictionary.permanentlyDelete}
-                </Button>
-              ) : (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() => setBulkTrashIds([...selection.selectedIds])}
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                >
-                  {bulkDictionary.moveToTrash}
-                </Button>
-              )
-            }
-          />
-        ) : null}
-        <ListViewport>
-          {loading ? (
-            <div
-              className="text-muted-foreground py-12 text-center text-sm"
-              role="status"
-            >
-              {dictionary.loading}
-            </div>
-          ) : items.length === 0 ? (
-            <ListEmptyState>{dictionary.empty}</ListEmptyState>
-          ) : trashMode ? (
-            <div className="overflow-x-auto" role="table">
-              <div
-                className="text-muted-foreground mb-2 grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] gap-2 px-1 text-sm lg:min-w-[1000px] lg:grid-cols-[2.5rem_7.5rem_minmax(12rem,1fr)_9rem_9rem_8rem_11rem]"
-                role="row"
-              >
-                <div role="columnheader" />
-                <div role="columnheader" />
-                <div aria-sort={nameSortAriaValue(sortDir)} role="columnheader">
-                  <NameSortHeader
-                    label={dictionary.testsColumn}
-                    sortDir={sortDir}
-                    onToggle={() =>
-                      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
-                    }
-                  />
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.author}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.deletedBy}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.deleted}
-                </div>
-                <div role="columnheader" />
-              </div>
-              <div
-                className="divide-border divide-y lg:min-w-[1000px]"
-                role="rowgroup"
-              >
-                {sortedItems.map((item) => (
-                  <div
-                    className={cn(
-                      "grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-4 lg:grid-cols-[2.5rem_7.5rem_minmax(12rem,1fr)_9rem_9rem_8rem_11rem] lg:gap-3",
-                      selection.selectedIds.includes(item.id) && "bg-primary/5",
-                    )}
-                    key={item.id}
-                    role="row"
-                  >
-                    <div className="flex justify-center" role="cell">
-                      {canBulk ? (
-                        <input
-                          aria-label={`${bulkDictionary.selectItem}: ${item.name}`}
-                          checked={selection.selectedIds.includes(item.id)}
-                          className="accent-primary size-4"
-                          disabled={
-                            mutationBusy ||
-                            (selection.atLimit &&
-                              !selection.selectedIds.includes(item.id))
-                          }
-                          onChange={() => selection.toggle(item.id)}
-                          type="checkbox"
-                        />
-                      ) : null}
-                    </div>
-                    <div role="cell">
-                      <Button
-                        disabled={mutationBusy || busyId === item.id}
-                        size="sm"
-                        variant="outline"
-                        onClick={async () => {
-                          if (!beginMutation(item.id)) return;
-                          try {
-                            await requestJson(
-                              `/api/admin/split-tests/${item.id}/restore`,
-                              { method: "POST" },
-                            );
-                            // A ação individual muda o dataset atual; não deixe o ID órfão na barra.
-                            selection.remove([item.id]);
-                            await load();
-                          } catch (restoreError) {
-                            setError(
-                              (restoreError as ApiError).message ||
-                                dictionary.error,
-                            );
-                          } finally {
-                            finishMutation();
-                          }
-                        }}
-                      >
-                        {dictionary.restore}
-                      </Button>
-                    </div>
-                    <div className="min-w-0" role="cell">
-                      <span className="block truncate font-medium">
-                        {item.name}
-                      </span>
-                      <span className="text-muted-foreground block truncate font-mono text-xs">
-                        {campaignPublicPath(item.slug)}
-                      </span>
-                    </div>
-                    <div
-                      className="text-muted-foreground hidden truncate text-sm lg:block"
-                      role="cell"
-                    >
-                      {item.author?.name ?? "—"}
-                    </div>
-                    <div
-                      className="text-muted-foreground hidden truncate text-sm lg:block"
-                      role="cell"
-                    >
-                      {item.deletedBy?.name ?? "—"}
-                    </div>
-                    <div
-                      className="text-muted-foreground hidden text-sm lg:block"
-                      role="cell"
-                    >
-                      {formatDate(item.deletedAt ?? "")}
-                    </div>
-                    <div className="flex justify-end" role="cell">
-                      {canBulk ? (
-                        <Button
-                          disabled={mutationBusy || busyId === item.id}
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => setPermanentId(item.id)}
-                        >
-                          {dictionary.permanentlyDelete}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="overflow-x-auto" role="table">
-              <div
-                className="text-muted-foreground mb-1 grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] gap-2 px-1 text-sm lg:min-w-[1030px] lg:grid-cols-[2.5rem_minmax(11rem,13rem)_minmax(10rem,1.3fr)_minmax(10rem,1.1fr)_7rem_5rem_9rem_7rem_5rem]"
-                role="row"
-              >
-                <div role="columnheader" />
-                <div role="columnheader" />
-                <div aria-sort={nameSortAriaValue(sortDir)} role="columnheader">
-                  <NameSortHeader
-                    label={dictionary.testsColumn}
-                    sortDir={sortDir}
-                    onToggle={() =>
-                      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
-                    }
-                  />
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.slug}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.destinations}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.hits}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.author}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.created}
-                </div>
-                <div role="columnheader" />
-              </div>
-              <div
-                className="divide-border divide-y lg:min-w-[1030px]"
-                role="rowgroup"
-              >
-                {sortedItems.map((item) => {
-                  const published = item.status === "ACTIVE";
-                  const busy = busyId === item.id;
-                  const publicPath = campaignPublicPath(item.slug);
-                  return (
-                    <div
-                      className={cn(
-                        "grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-3.5 lg:grid-cols-[2.5rem_minmax(11rem,13rem)_minmax(10rem,1.3fr)_minmax(10rem,1.1fr)_7rem_5rem_9rem_7rem_5rem] lg:gap-3",
-                        selection.selectedIds.includes(item.id) &&
-                          "bg-primary/5",
-                      )}
-                      key={item.id}
-                      role="row"
-                    >
-                      <div
-                        className="flex items-center justify-center"
-                        role="cell"
-                      >
-                        {canBulk ? (
-                          <input
-                            aria-label={`${bulkDictionary.selectItem}: ${item.name}`}
-                            checked={selection.selectedIds.includes(item.id)}
-                            className="accent-primary size-4"
-                            disabled={
-                              mutationBusy ||
-                              (selection.atLimit &&
-                                !selection.selectedIds.includes(item.id))
-                            }
-                            type="checkbox"
-                            onChange={() => selection.toggle(item.id)}
-                          />
-                        ) : null}
-                      </div>
-                      {/* Cluster esquerdo: status + lápis + raio; copiar URL no slug; lixeira só à direita. */}
-                      <div
-                        className="flex min-w-0 flex-wrap items-center gap-1"
-                        role="cell"
-                      >
-                        <StatusToggle
-                          appearance="switch"
-                          busy={mutationBusy || busy}
-                          draftLabel={dictionary.draft}
-                          published={published}
-                          publishedLabel={dictionary.published}
-                          publishLabel={dictionary.publish}
-                          unpublishLabel={dictionary.unpublish}
-                          onToggle={() => void toggleStatus(item)}
-                        />
-                        <Link
-                          aria-label={`${dictionary.edit}: ${item.name}`}
-                          className={iconBtn}
-                          href={`/admin/split-tests/${item.id}`}
-                        >
-                          <Pencil aria-hidden className="size-[18px]" />
-                        </Link>
-                        <SplitTestQuickEditPopover
-                          campaign={item}
-                          dictionary={dictionary}
-                          onSave={(input) => saveQuickEdit(item.id, input)}
-                        />
-                      </div>
-                      <div className="min-w-0" role="cell">
-                        <div className="min-w-0">
-                          <span className="block min-w-0 truncate font-medium">
-                            {item.name}
-                          </span>
-                          <span className="text-muted-foreground block truncate font-mono text-xs lg:hidden">
-                            {publicPath}
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        className="hidden min-w-0 items-center gap-1 lg:flex"
-                        role="cell"
-                      >
-                        <button
-                          aria-label={dictionary.copyUrl}
-                          className={iconBtn}
-                          type="button"
-                          onClick={() => void copyPublicUrl(item.slug)}
-                        >
-                          <Copy className="size-4" />
-                        </button>
-                        <span className="text-muted-foreground truncate font-mono text-xs">
-                          {publicPath}
-                        </span>
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden text-sm lg:block"
-                        role="cell"
-                      >
-                        {dictionary.destinationsCount.replace(
-                          "{count}",
-                          String(item.activeDestinationCount),
-                        )}
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden text-sm tabular-nums lg:block"
-                        role="cell"
-                      >
-                        {item.totalHits.toLocaleString()}
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden truncate text-sm lg:block"
-                        role="cell"
-                      >
-                        {item.author?.name ?? "—"}
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden text-sm lg:block"
-                        role="cell"
-                      >
-                        {formatDate(item.createdAt)}
-                      </div>
-                      <div className="flex justify-end gap-1" role="cell">
-                        <button
-                          aria-label={dictionary.moveToTrash}
-                          className={cn(
-                            iconBtn,
-                            "text-destructive hover:text-destructive",
-                          )}
-                          disabled={mutationBusy || busy}
-                          type="button"
-                          onClick={() => setTrashId(item.id)}
-                        >
-                          <Trash2 className="size-[18px]" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </ListViewport>
-      </div>
+      ) : sortedItems.length === 0 ? (
+        <ListEmptyState>
+          {items.length ? listCopy.emptyFilter : dictionary.empty}
+        </ListEmptyState>
+      ) : (
+        <ContentRows>{sortedItems.map(renderRow)}</ContentRows>
+      )}
 
       <ConfirmDialog
         open={trashId !== null}

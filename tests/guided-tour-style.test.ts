@@ -250,7 +250,7 @@ describe("destaque do passo do tour (app/globals.css)", () => {
     expect(declared).toBeDefined();
     const { list, important } = parseTransitionProperty(declared as string);
 
-    // Vence o `transition-all` do Button (utilities) e vale em Topbar, BottomNav e "Mais".
+    // Vence o `transition-all` do Button (utilities) e vale em Sidebar, BottomNav e "Mais".
     expect(important).toBe(true);
     // O anel (box-shadow) fica fora da lista, então surge sem fade; `all`/`none` também ficam de fora.
     for (const forbidden of TRANSITION_FORBIDDEN) {

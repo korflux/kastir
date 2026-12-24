@@ -3,7 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { Zap } from "lucide-react";
 
-import { canChangeQuickEditOpen } from "@/components/Shared/quickEdit";
+import {
+  canChangeQuickEditOpen,
+  type QuickEditAnchorProps,
+} from "@/components/Shared/quickEdit";
 import { SlugField } from "@/components/Shared/SlugField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,24 +36,34 @@ export function canSubmitSplitTestQuickEdit(
 
 /** Popover de campanha que só edita identidade, preservando o editor de destinos. */
 export function SplitTestQuickEditPopover({
+  anchor,
   campaign,
   dictionary,
+  onClose,
   onSave,
 }: {
   campaign: SplitTestQuickEditCampaign;
   dictionary: SplitTestsCopy;
   onSave: (input: SplitTestQuickEditInput) => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
+} & QuickEditAnchorProps) {
+  const [open, setOpen] = useState(Boolean(anchor));
   const [name, setName] = useState(campaign.name);
   const [slug, setSlug] = useState(campaign.slug);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function close() {
+    setOpen(false);
+    onClose?.();
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (!canChangeQuickEditOpen(nextOpen, saving)) return;
-    setOpen(nextOpen);
-    if (!nextOpen) return;
+    if (!nextOpen) {
+      close();
+      return;
+    }
+    setOpen(true);
 
     // Reabre com a versão confirmada pela API e descarta somente tentativas antigas.
     setName(campaign.name);
@@ -69,7 +82,7 @@ export function SplitTestQuickEditPopover({
     setError(null);
     try {
       await onSave({ name: name.trim(), slug: normalizeSlug(slug) });
-      setOpen(false);
+      close();
     } catch (saveError) {
       setError((saveError as ApiError).message || dictionary.error);
     } finally {
@@ -79,19 +92,25 @@ export function SplitTestQuickEditPopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        aria-label={`${dictionary.quickEdit}: ${campaign.name}`}
-        className={cn(
-          "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
-          "focus-visible:ring-ring outline-none focus-visible:ring-2",
-        )}
-        disabled={saving}
-        type="button"
-      >
-        <Zap aria-hidden className="size-3.5" />
-      </PopoverTrigger>
+      {anchor ? null : (
+        <PopoverTrigger
+          aria-label={`${dictionary.quickEdit}: ${campaign.name}`}
+          className={cn(
+            "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
+            "focus-visible:ring-ring outline-none focus-visible:ring-2",
+          )}
+          disabled={saving}
+          type="button"
+        >
+          <Zap aria-hidden className="size-3.5" />
+        </PopoverTrigger>
+      )}
       {open ? (
-        <PopoverContent className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <PopoverContent
+          anchor={anchor}
+          finalFocus={anchor ? () => anchor : true}
+          className="flex min-h-0 flex-col gap-3 overflow-hidden"
+        >
           <div>
             <h3 className="text-foreground text-sm font-semibold">
               {dictionary.quickEdit}
@@ -141,7 +160,7 @@ export function SplitTestQuickEditPopover({
                 disabled={saving}
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => close()}
               >
                 {dictionary.cancel}
               </Button>

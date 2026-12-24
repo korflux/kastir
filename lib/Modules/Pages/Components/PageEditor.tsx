@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 
 import {
   autocompletion,
@@ -14,6 +13,8 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  isolateHistory,
+  undo,
 } from "@codemirror/commands";
 import { html } from "@codemirror/lang-html";
 import {
@@ -43,8 +44,6 @@ import {
 import { Compartment, EditorState } from "@codemirror/state";
 import {
   crosshairCursor,
-  Decoration,
-  type DecorationSet,
   drawSelection,
   dropCursor,
   EditorView,
@@ -56,18 +55,16 @@ import {
   placeholder as editorPlaceholder,
   rectangularSelection,
   runScopeHandlers,
-  ViewPlugin,
   type Panel,
-  type ViewUpdate,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
 import { MediaPickerDialog } from "@/components/Shared/MediaPickerDialog";
+import { usePanelCommonCopy } from "@/components/Shared/PanelCommonCopy";
+import { Button } from "@/components/ui/button";
 
-import {
-  findMediaReferenceRanges,
-  type MediaReferenceRange,
-} from "./mediaReferenceRanges";
+import { mediaReferenceGutter } from "./mediaReferenceGutter";
+import type { MediaReferenceRange } from "./mediaReferenceRanges";
 
 // VS Code Dark+ / One Dark inspired palette — same hex family in both panel
 // themes since the syntax highlight sits on top of the shared card background,
@@ -126,7 +123,7 @@ export function createPanelEditorTheme(dark: boolean, fill = false) {
       ".cm-scroller": {
         overflow: "auto",
         fontFamily:
-          "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+          "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
         lineHeight: "1.55",
         ...(fill ? { height: "100%", minHeight: "100%" } : {}),
       },
@@ -247,12 +244,6 @@ export function createPanelEditorTheme(dark: boolean, fill = false) {
         gap: "0.25rem",
         color: "var(--muted-foreground)",
         fontSize: "0.75rem",
-      },
-      ".kastir-media-ref": {
-        cursor: "pointer",
-        textDecoration: "underline",
-        textDecorationStyle: "dotted",
-        textUnderlineOffset: "2px",
       },
     },
     { dark },
@@ -471,80 +462,6 @@ function buildSearchPanel(view: EditorView): Panel {
   };
 }
 
-const mediaReferenceMark = Decoration.mark({
-  class: "kastir-media-ref",
-  attributes: { title: "Click to choose from the Media Library" },
-});
-
-function buildMediaReferenceDecorations(
-  doc: string,
-  ranges: MediaReferenceRange[],
-): DecorationSet {
-  return Decoration.set(
-    ranges
-      .filter((range) => range.from < range.to && range.to <= doc.length)
-      .map((range) => mediaReferenceMark.range(range.from, range.to)),
-  );
-}
-
-/**
- * Detects `<img src="...">` and CSS `url(...)` references and makes them
- * clickable — click opens the Media Library (via `onClick`) to swap just the
- * URL, leaving the rest of the tag untouched.
- */
-function mediaReferenceExtension(
-  onClick: (range: MediaReferenceRange) => void,
-) {
-  const plugin = ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
-      ranges: MediaReferenceRange[];
-
-      constructor(view: EditorView) {
-        this.ranges = findMediaReferenceRanges(view.state.doc.toString());
-        this.decorations = buildMediaReferenceDecorations(
-          view.state.doc.toString(),
-          this.ranges,
-        );
-      }
-
-      update(update: ViewUpdate) {
-        if (!update.docChanged) return;
-        const doc = update.state.doc.toString();
-        this.ranges = findMediaReferenceRanges(doc);
-        this.decorations = buildMediaReferenceDecorations(doc, this.ranges);
-      }
-    },
-    { decorations: (instance) => instance.decorations },
-  );
-
-  const clickHandler = EditorView.domEventHandlers({
-    mousedown(event, view) {
-      // Não depender de `.kastir-media-ref` no DOM: o highlight de sintaxe
-      // (spans ͼ*) fica por cima do mark e o target do clique não é o mark.
-      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if (pos == null) return false;
-      const ranges =
-        view.plugin(plugin)?.ranges ??
-        findMediaReferenceRanges(view.state.doc.toString());
-      const range = ranges.find((r) => pos >= r.from && pos <= r.to);
-      if (!range) return false;
-      event.preventDefault();
-      // mousedown abre o dialog; o `click` residual fecharia via outside-dismiss.
-      const swallow = (ev: Event) => {
-        ev.stopPropagation();
-        ev.preventDefault();
-        document.removeEventListener("click", swallow, true);
-      };
-      document.addEventListener("click", swallow, true);
-      onClick(range);
-      return true;
-    },
-  });
-
-  return [plugin, clickHandler];
-}
-
 function isDocumentDark(): boolean {
   if (typeof document === "undefined") return false;
   return document.documentElement.classList.contains("dark");
@@ -585,12 +502,15 @@ export function PageEditor({
   const ariaLabelRef = useRef(ariaLabel);
   const placeholderRef = useRef(placeholder);
   const fillRef = useRef(fill);
-  const [mediaRange, setMediaRange] = useState<MediaReferenceRange | null>(
-    null,
-  );
-  const mediaClickRef = useRef<(range: MediaReferenceRange) => void>(
-    () => undefined,
-  );
+  const copy = usePanelCommonCopy()?.mediaPicker;
+  const swapHintRef = useRef(copy?.swapHint ?? "Click to swap (Alt+Enter)");
+  /** Troca em andamento: as imagens da linha, com o endereço atual, e qual delas será trocada. */
+  const [swap, setSwap] = useState<{
+    targets: Array<MediaReferenceRange & { url: string }>;
+    index: number;
+  } | null>(null);
+  /** Aviso com Desfazer, só até a próxima edição: depois dela, desfazer reverteria outra coisa. */
+  const [swapped, setSwapped] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -599,12 +519,6 @@ export function PageEditor({
   useEffect(() => {
     fillRef.current = fill;
   }, [fill]);
-
-  useEffect(() => {
-    mediaClickRef.current = (range: MediaReferenceRange) => {
-      flushSync(() => setMediaRange(range));
-    };
-  });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -649,13 +563,24 @@ export function PageEditor({
         ]),
         html(),
         syntaxHighlighting(syntaxHighlightStyle),
-        mediaReferenceExtension((range) => mediaClickRef.current(range)),
+        mediaReferenceGutter((ranges, index) => {
+          const current = viewRef.current;
+          if (!current) return;
+          setSwap({
+            targets: ranges.map((range) => ({
+              ...range,
+              url: current.state.sliceDoc(range.from, range.to),
+            })),
+            index,
+          });
+        }, swapHintRef.current),
         keymap.of([indentWithTab]),
         editorPlaceholder(placeholderRef.current),
         themeCompartment.of(createPanelEditorTheme(isDocumentDark(), fillMode)),
         EditorView.lineWrapping,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
+            setSwapped(false);
             onChangeRef.current(update.state.doc.toString());
           }
         }),
@@ -719,28 +644,59 @@ export function PageEditor({
         />
       </div>
 
+      {swapped ? (
+        <div
+          className="border-border flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1 text-xs"
+          role="status"
+        >
+          {copy?.swapped ?? "Image swapped."}
+          <Button
+            size="xs"
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              const view = viewRef.current;
+              if (!view) return;
+              undo(view);
+              view.focus();
+            }}
+          >
+            {copy?.undo ?? "Undo"}
+          </Button>
+        </div>
+      ) : null}
+
       <MediaPickerDialog
         cancelLabel={mediaCancelLabel}
         closeLabel={mediaCloseLabel}
-        open={mediaRange !== null}
+        current={
+          swap
+            ? {
+                urls: swap.targets.map(({ url }) => url),
+                index: swap.index,
+                onIndexChange: (index) => setSwap({ ...swap, index }),
+              }
+            : undefined
+        }
+        open={swap !== null}
         selectedId=""
         selectLabel={mediaSelectLabel}
         title={mediaTitle}
         onOpenChange={(open) => {
-          if (!open) setMediaRange(null);
+          if (!open) setSwap(null);
         }}
         onSelect={(item) => {
           const view = viewRef.current;
-          if (view && mediaRange) {
+          if (view && swap) {
+            const { from, to } = swap.targets[swap.index];
             view.dispatch({
-              changes: {
-                from: mediaRange.from,
-                to: mediaRange.to,
-                insert: item.url,
-              },
+              changes: { from, to, insert: item.url },
+              // Passo próprio no histórico: Desfazer reverte só a troca.
+              annotations: isolateHistory.of("full"),
             });
+            setSwapped(true);
           }
-          setMediaRange(null);
+          setSwap(null);
         }}
       />
     </div>

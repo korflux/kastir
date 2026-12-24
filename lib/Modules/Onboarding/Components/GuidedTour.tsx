@@ -26,7 +26,7 @@ function isRendered(element: Element): boolean {
 /**
  * Resolve o elemento que o passo destaca a partir do `data-tour-anchor` do passo, em ordem:
  *
- * 1. Âncora de navegação visível: `[data-tour-anchor]` dentro de um `<nav>` (Topbar de `lg` em
+ * 1. Âncora de navegação visível: `[data-tour-anchor]` dentro de um `<nav>` (Sidebar de `lg` em
  *    diante, BottomNav abaixo). A nav que o breakpoint esconde é ignorada, senão o destaque
  *    cairia num link sem caixa. Os wrappers de rota (`<div data-tour-anchor>` das páginas) ficam
  *    de fora de propósito: marcam a página inteira, não o item de menu que o passo apresenta.
@@ -57,6 +57,35 @@ export function resolveTourTarget(anchor: string): HTMLElement | null {
   if (visibleOverflowTrigger) return visibleOverflowTrigger;
 
   return anchored[0] ?? null;
+}
+
+/**
+ * Mantém `data-tour-current` no alvo visível do passo. O alvo muda quando a viewport cruza `lg`
+ * (BottomNav abaixo, menu lateral acima), então a resolução se repete a cada mudança da media query.
+ * Devolve a limpeza do destaque e do listener.
+ */
+export function highlightTourTarget(
+  anchor: string,
+  breakpoint: Pick<MediaQueryList, "addEventListener" | "removeEventListener">,
+): () => void {
+  let current: HTMLElement | null = null;
+
+  function apply() {
+    const target = resolveTourTarget(anchor);
+    if (target === current) return;
+    if (current) delete current.dataset.tourCurrent;
+    current = target;
+    if (!target) return;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.dataset.tourCurrent = "true";
+  }
+
+  apply();
+  breakpoint.addEventListener("change", apply);
+  return () => {
+    breakpoint.removeEventListener("change", apply);
+    if (current) delete current.dataset.tourCurrent;
+  };
 }
 
 export function GuidedTour({ copy }: { copy: PanelDictionary["tour"] }) {
@@ -102,28 +131,21 @@ export function GuidedTour({ copy }: { copy: PanelDictionary["tour"] }) {
         href: "/admin/users",
         title: copy.usersTitle,
       },
-      // Logs saiu do menu de topo (Setup); passo removido pra não apontar âncora morta.
+      // O Registro não tem âncora de tour, por isso não há passo para ele.
     ],
     [copy],
   );
   const step = steps[stepIndex];
 
-  // Destaca o alvo do passo atual (ver `resolveTourTarget`). Roda ao abrir, trocar de passo ou de
-  // rota. ponytail: não re-resolve ao redimensionar durante o passo (girar o tablet entre as
-  // faixas de `lg` mantém o destaque no elemento anterior), tratar se o destaque ganhar estilo
-  // visual ou se o tour passar a ser usado em tablets com rotação.
+  // Destaca o alvo do passo atual ao abrir, trocar de passo ou de rota, e o reavalia quando a
+  // viewport cruza `lg` (1024 px, o breakpoint padrão do Tailwind usado pela navegação).
   useEffect(() => {
     if (!open || !step) return;
 
-    const target = resolveTourTarget(step.anchor);
-    if (!target) return;
-
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-    target.dataset.tourCurrent = "true";
-
-    return () => {
-      delete target.dataset.tourCurrent;
-    };
+    return highlightTourTarget(
+      step.anchor,
+      window.matchMedia("(min-width: 1024px)"),
+    );
   }, [open, pathname, step]);
 
   function close(status: "completed" | "dismissed") {
@@ -156,7 +178,7 @@ export function GuidedTour({ copy }: { copy: PanelDictionary["tour"] }) {
   const isLast = stepIndex === steps.length - 1;
 
   // Cartão flutuante: abaixo de `lg` fica acima da BottomNav (bottom-20 > h-16 da nav); de `lg`
-  // em diante a nav é a da Topbar e o cartão desce para o canto. Mesmo breakpoint da troca de
+  // em diante a nav é o menu lateral e o cartão desce para o canto. Mesmo breakpoint da troca de
   // navegação do painel (ver PanelLayout).
   return (
     <aside

@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,13 +8,19 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Com o opt-in desligado, nada usa o banco: o stub evita exigir o client gerado na coleta.
+vi.mock("@/lib/prisma", async (importOriginal) =>
+  process.env.PHASE_12_TEST === "1" ? await importOriginal() : { prisma: {} },
+);
 
-import { PrismaClient } from "@/app/generated/prisma/client";
+// Só o tipo no topo: o client entra no beforeAll, para o `skipIf` funcionar sem `prisma generate`.
+import type { PrismaClient } from "@/app/generated/prisma/client";
 import { expireTrashedPages } from "@/lib/Jobs/expireTrashedPages";
 import { pageSnapshotFingerprint } from "@/lib/Modules/Revisions/snapshot";
 import { PageService } from "@/lib/Modules/Pages/Service";
 import { createPageFileStore } from "@/lib/Publishing/fileStore";
 import { rebuildSettings } from "@/lib/Publishing/settingsRebuild";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 const integrationEnabled = process.env.PHASE_12_TEST === "1";
 const databaseUrl = process.env.DATABASE_URL;
@@ -36,7 +42,9 @@ describeIntegration("Fase 12 side effects against development Postgres", () => {
   beforeAll(async () => {
     publicDir = await mkdtemp(join(tmpdir(), "kastir-phase-12-"));
     process.env.PUBLIC_DIR = publicDir;
-    database = new PrismaClient({
+    const { PrismaClient: Client } =
+      await import("@/app/generated/prisma/client");
+    database = new Client({
       adapter: new PrismaPg({ connectionString: databaseUrl! }),
     });
 
@@ -88,7 +96,7 @@ describeIntegration("Fase 12 side effects against development Postgres", () => {
       });
     } finally {
       await database?.$disconnect();
-      if (publicDir) await rm(publicDir, { recursive: true, force: true });
+      if (publicDir) await removeTempDir(publicDir);
     }
   });
 

@@ -5,9 +5,11 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PanelDictionary } from "@/lib/i18n/panel";
+import { cn } from "@/lib/utils";
 import {
   LOG_OBJECT_TYPES,
   type LogObjectTypeValue,
+  type LogSourceValue,
 } from "@/lib/Modules/Logs/Types";
 
 type LogsCopy = PanelDictionary["logs"];
@@ -23,7 +25,15 @@ export type LogFilterValues = {
   from?: string;
   to?: string;
   objectType?: LogObjectTypeValue;
+  source?: LogSourceValue;
 };
+
+const PERIOD_DAYS = { day: 1, week: 7, month: 30 } as const;
+type Period = "all" | keyof typeof PERIOD_DAYS | "custom";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const selectClass =
+  "border-input bg-card focus-visible:border-ring focus-visible:ring-ring/50 h-8 min-w-0 rounded-lg border px-2 text-sm outline-none focus-visible:ring-3";
 
 function localDateTimeToUtc(
   value: string,
@@ -37,106 +47,183 @@ function localDateTimeToUtc(
   return date.toISOString();
 }
 
+/**
+ * Filtros do Registro; cada mudança vale na hora. Os períodos prontos contam para trás a partir de
+ * agora; "Escolher datas" abre os dois campos, que seguem o relógio do navegador.
+ */
 export function LogFilters({
   copy,
   users,
   onApply,
-  onClear,
 }: {
   copy: LogsCopy;
   users: LogUserOption[];
   onApply: (values: LogFilterValues) => void;
-  onClear: () => void;
 }) {
-  const [userId, setUserId] = React.useState("");
+  const [values, setValues] = React.useState<LogFilterValues>({});
+  const [period, setPeriod] = React.useState<Period>("all");
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
-  const [objectType, setObjectType] = React.useState<LogObjectTypeValue | "">(
-    "",
-  );
+
+  const apply = (next: LogFilterValues) => {
+    setValues(next);
+    onApply(next);
+  };
+  const changePeriod = (next: Period) => {
+    setPeriod(next);
+    setFrom("");
+    setTo("");
+    const days = next === "all" || next === "custom" ? null : PERIOD_DAYS[next];
+    apply({
+      ...values,
+      from: days
+        ? new Date(Date.now() - days * DAY_MS).toISOString()
+        : undefined,
+      to: undefined,
+    });
+  };
+  const filtered = period !== "all" || Object.values(values).some(Boolean);
 
   return (
-    <form
-      className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr_1.2fr_auto_auto] xl:items-end"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply({
-          userId: userId || undefined,
-          from: localDateTimeToUtc(from),
-          to: localDateTimeToUtc(to, true),
-          objectType: objectType || undefined,
-        });
-      }}
+    <div
+      className="flex flex-wrap items-center gap-2"
+      data-testid="log-filters"
     >
-      <label className="space-y-1 text-sm" htmlFor="logs-user-filter">
-        <span>{copy.user}</span>
-        <select
-          className="border-input bg-background h-8 w-full rounded-lg border px-2 text-sm"
-          id="logs-user-filter"
-          value={userId}
-          onChange={(event) => setUserId(event.target.value)}
-        >
-          <option value="">{copy.allUsers}</option>
-          {users.map((user) => (
-            <option key={user.id} value={user.id}>
-              {user.name} ({copy.roles[user.role] ?? user.role})
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="space-y-1 text-sm" htmlFor="logs-from-filter">
-        <span>{copy.from}</span>
-        <Input
-          id="logs-from-filter"
-          type="datetime-local"
-          value={from}
-          onChange={(event) => setFrom(event.target.value)}
-        />
-      </label>
-      <label className="space-y-1 text-sm" htmlFor="logs-to-filter">
-        <span>{copy.to}</span>
-        <Input
-          id="logs-to-filter"
-          type="datetime-local"
-          value={to}
-          onChange={(event) => setTo(event.target.value)}
-        />
-      </label>
-      <label className="space-y-1 text-sm" htmlFor="logs-object-filter">
-        <span>{copy.object}</span>
-        <select
-          className="border-input bg-background h-8 w-full rounded-lg border px-2 text-sm"
-          id="logs-object-filter"
-          value={objectType}
-          onChange={(event) =>
-            setObjectType(event.target.value as LogObjectTypeValue | "")
-          }
-        >
-          <option value="">{copy.allObjects}</option>
-          {LOG_OBJECT_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {copy.objectLabels[type] ?? type}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button className="rounded-full" type="submit">
-        {copy.apply}
-      </Button>
-      <Button
-        className="rounded-full"
-        type="button"
-        variant="destructive"
-        onClick={() => {
-          setUserId("");
-          setFrom("");
-          setTo("");
-          setObjectType("");
-          onClear();
-        }}
+      <div
+        aria-label={copy.source}
+        className="bg-muted flex rounded-lg p-0.5"
+        role="group"
       >
-        {copy.clear}
-      </Button>
-    </form>
+        {(
+          [
+            [undefined, copy.sources.all],
+            ["PANEL", copy.sources.panel],
+            ["MCP", copy.sources.mcp],
+          ] as const
+        ).map(([source, label]) => (
+          <button
+            aria-pressed={values.source === source}
+            className={cn(
+              "focus-visible:ring-ring/50 h-7 rounded-md px-2.5 text-sm outline-none focus-visible:ring-2",
+              values.source === source
+                ? "bg-card text-foreground font-medium"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            key={label}
+            type="button"
+            onClick={() => apply({ ...values, source })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <select
+        aria-label={copy.user}
+        className={cn(selectClass, "max-w-56")}
+        id="logs-user-filter"
+        value={values.userId ?? ""}
+        onChange={(event) =>
+          apply({ ...values, userId: event.target.value || undefined })
+        }
+      >
+        <option value="">{copy.allUsers}</option>
+        {users.map((user) => (
+          <option key={user.id} value={user.id}>
+            {user.name} ({copy.roles[user.role] ?? user.role})
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={copy.object}
+        className={selectClass}
+        id="logs-object-filter"
+        value={values.objectType ?? ""}
+        onChange={(event) =>
+          apply({
+            ...values,
+            objectType:
+              (event.target.value as LogObjectTypeValue | "") || undefined,
+          })
+        }
+      >
+        <option value="">{copy.allObjects}</option>
+        {LOG_OBJECT_TYPES.map((type) => (
+          <option key={type} value={type}>
+            {copy.objectLabels[type] ?? type}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={copy.period}
+        className={selectClass}
+        id="logs-period-filter"
+        value={period}
+        onChange={(event) => changePeriod(event.target.value as Period)}
+      >
+        {(["all", "day", "week", "month", "custom"] as const).map((key) => (
+          <option key={key} value={key}>
+            {copy.periods[key]}
+          </option>
+        ))}
+      </select>
+      {period === "custom" ? (
+        <>
+          <label
+            className="flex items-center gap-2 text-sm"
+            htmlFor="logs-from-filter"
+          >
+            {copy.from}
+            <Input
+              className="w-auto"
+              id="logs-from-filter"
+              max={to || undefined}
+              type="datetime-local"
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value);
+                apply({
+                  ...values,
+                  from: localDateTimeToUtc(event.target.value),
+                });
+              }}
+            />
+          </label>
+          <label
+            className="flex items-center gap-2 text-sm"
+            htmlFor="logs-to-filter"
+          >
+            {copy.to}
+            <Input
+              className="w-auto"
+              id="logs-to-filter"
+              min={from || undefined}
+              type="datetime-local"
+              value={to}
+              onChange={(event) => {
+                setTo(event.target.value);
+                apply({
+                  ...values,
+                  to: localDateTimeToUtc(event.target.value, true),
+                });
+              }}
+            />
+          </label>
+        </>
+      ) : null}
+      {filtered ? (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setPeriod("all");
+            setFrom("");
+            setTo("");
+            apply({});
+          }}
+        >
+          {copy.clear}
+        </Button>
+      ) : null}
+    </div>
   );
 }

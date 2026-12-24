@@ -4,7 +4,10 @@ import { useState, type FormEvent } from "react";
 import { Zap } from "lucide-react";
 
 import { SelectChevron } from "@/components/Shared/SelectChevron";
-import { canChangeQuickEditOpen } from "@/components/Shared/quickEdit";
+import {
+  canChangeQuickEditOpen,
+  type QuickEditAnchorProps,
+} from "@/components/Shared/quickEdit";
 import { CustomCodeScopeSelector } from "@/lib/Modules/CustomCode/Components/CustomCodeScopeSelector";
 import type {
   CustomCodeCopy,
@@ -56,8 +59,10 @@ export function canSubmitCustomCodeQuickEdit(
 
 /** Popover de Scripts: mantém escopo e configuração fora do editor de conteúdo. */
 export function CustomCodeQuickEditPopover({
+  anchor,
   disabled = false,
   dictionary,
+  onClose,
   onSave,
   page,
 }: {
@@ -65,8 +70,8 @@ export function CustomCodeQuickEditPopover({
   dictionary: CustomCodeCopy;
   onSave: (input: CustomCodeQuickEditInput) => Promise<void>;
   page: CustomCodeQuickEditPage;
-}) {
-  const [open, setOpen] = useState(false);
+} & QuickEditAnchorProps) {
+  const [open, setOpen] = useState(Boolean(anchor));
   const [name, setName] = useState(page.name);
   const [location, setLocation] = useState<SnippetDto["location"]>(
     page.location,
@@ -83,10 +88,18 @@ export function CustomCodeQuickEditPopover({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function close() {
+    setOpen(false);
+    onClose?.();
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (!canChangeQuickEditOpen(nextOpen, saving || disabled)) return;
-    setOpen(nextOpen);
-    if (!nextOpen) return;
+    if (!nextOpen) {
+      close();
+      return;
+    }
+    setOpen(true);
 
     // Descarta tentativas anteriores e relê a normalização exibida pela lista.
     setName(page.name);
@@ -115,7 +128,7 @@ export function CustomCodeQuickEditPopover({
         scopeType,
         pageIds: scopeType === "SPECIFIC_PAGES" ? pageIds : [],
       });
-      setOpen(false);
+      close();
     } catch (saveError) {
       setError((saveError as ApiError).message || dictionary.error);
     } finally {
@@ -125,19 +138,25 @@ export function CustomCodeQuickEditPopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        aria-label={`${dictionary.quickEdit}: ${page.name}`}
-        className={cn(
-          "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
-          "focus-visible:ring-ring outline-none focus-visible:ring-2",
-        )}
-        disabled={saving || disabled}
-        type="button"
-      >
-        <Zap aria-hidden className="size-3.5" />
-      </PopoverTrigger>
+      {anchor ? null : (
+        <PopoverTrigger
+          aria-label={`${dictionary.quickEdit}: ${page.name}`}
+          className={cn(
+            "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
+            "focus-visible:ring-ring outline-none focus-visible:ring-2",
+          )}
+          disabled={saving || disabled}
+          type="button"
+        >
+          <Zap aria-hidden className="size-3.5" />
+        </PopoverTrigger>
+      )}
       {open ? (
-        <PopoverContent className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <PopoverContent
+          anchor={anchor}
+          finalFocus={anchor ? () => anchor : true}
+          className="flex min-h-0 flex-col gap-3 overflow-hidden"
+        >
           <div>
             <h3 className="text-foreground text-sm font-semibold">
               {dictionary.quickEdit}
@@ -253,7 +272,7 @@ export function CustomCodeQuickEditPopover({
                 disabled={saving || disabled}
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => close()}
               >
                 {dictionary.cancel}
               </Button>

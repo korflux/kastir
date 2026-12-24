@@ -11,6 +11,10 @@
  * usuário Master (`isMaster`) e o escopo vem das linhas `SnippetPageScope`
  * (`scopedPages`). As formas de leitura abaixo espelham o que o Prisma devolve.
  *
+ * Falha em um recurso não impede os demais: fica registrada no log técnico e o
+ * próximo boot tenta de novo. Várias instâncias podem subir juntas, então a
+ * criação da revisão tolera perder a corrida na unique (`reuseOrCreateRevision`).
+ *
  * Este módulo só recebe o banco por injeção: não importa Prisma, fila nem
  * `server-only`, para que testes e o boot o carreguem sem efeito colateral.
  */
@@ -99,6 +103,27 @@ export type RevisionBackfillDatabase = {
 };
 
 /**
+ * Reaproveita a revisão do mesmo conteúdo ou cria uma. Reaproveitar cobre o boot
+ * interrompido entre criar a revisão e gravar o ponteiro. Reler depois de uma
+ * falha cobre a corrida entre instâncias: quem perde na unique usa a revisão da
+ * vencedora, e erro sem revisão correspondente continua sendo erro.
+ */
+async function reuseOrCreateRevision(
+  find: () => Promise<{ id: string } | null>,
+  create: () => Promise<{ id: string }>,
+): Promise<{ id: string }> {
+  const existing = await find();
+  if (existing) return existing;
+  try {
+    return await create();
+  } catch (error) {
+    const winner = await find();
+    if (winner) return winner;
+    throw error;
+  }
+}
+
+/**
  * Cria a revisão publicada inicial de cada Page e Snippet `PUBLISHED` ainda
  * sem ponteiro e devolve quantos recursos passaram a ter ponteiro. Se já
  * existir revisão com o mesmo fingerprint (unique por recurso), ela é
@@ -114,29 +139,38 @@ export async function backfillPublishedRevisions(
 
   for (const page of await database.page.findMany()) {
     if (page.status !== "PUBLISHED" || page.publishedRevisionId) continue;
-    const snapshot = toPageSnapshot(page);
-    const fingerprint = pageSnapshotFingerprint(snapshot);
-    // Reaproveita a revisão do mesmo conteúdo (create e update não são atômicos:
-    // um boot interrompido entre os dois deixa a revisão sem ponteiro, e criar
-    // de novo violaria a unique [pageId, fingerprint] em todo boot seguinte).
-    const revision =
-      (await database.pageRevision.findFirst({
-        where: { pageId: page.id, fingerprint },
-        select: { id: true },
-      })) ??
-      (await database.pageRevision.create({
-        data: {
-          pageId: page.id,
-          authorId: page.authorId,
-          fingerprint,
-          ...snapshot,
-        },
-      }));
-    await database.page.update({
-      where: { id: page.id },
-      data: { publishedRevisionId: revision.id },
-    });
-    pages += 1;
+    // Falha de uma página não impede as demais nem o resto do reconcile.
+    try {
+      const snapshot = toPageSnapshot(page);
+      const fingerprint = pageSnapshotFingerprint(snapshot);
+      const revision = await reuseOrCreateRevision(
+        () =>
+          database.pageRevision.findFirst({
+            where: { pageId: page.id, fingerprint },
+            select: { id: true },
+          }),
+        () =>
+          database.pageRevision.create({
+            data: {
+              pageId: page.id,
+              authorId: page.authorId,
+              fingerprint,
+              ...snapshot,
+            },
+          }),
+      );
+      await database.page.update({
+        where: { id: page.id },
+        data: { publishedRevisionId: revision.id },
+      });
+      pages += 1;
+    } catch (error) {
+      console.error(
+        "[Kastir] Page revision backfill failed",
+        page.id,
+        error instanceof Error ? error.name : "unknown error",
+      );
+    }
   }
 
   const legacySnippets = (
@@ -168,21 +202,22 @@ export async function backfillPublishedRevisions(
         try {
           const snapshot = toSnippetRevisionSnapshot(snippet);
           const fingerprint = snippetSnapshotFingerprint(snapshot);
-          // Mesmo reaproveitamento das páginas: revisão idêntica já existente
-          // só recebe o ponteiro, em vez de falhar na unique a cada boot.
-          const revision =
-            (await database.snippetRevision.findFirst({
-              where: { snippetId: snippet.id, fingerprint },
-              select: { id: true },
-            })) ??
-            (await database.snippetRevision.create({
-              data: {
-                snippetId: snippet.id,
-                authorId: master.id,
-                fingerprint,
-                ...snapshot,
-              },
-            }));
+          const revision = await reuseOrCreateRevision(
+            () =>
+              database.snippetRevision.findFirst({
+                where: { snippetId: snippet.id, fingerprint },
+                select: { id: true },
+              }),
+            () =>
+              database.snippetRevision.create({
+                data: {
+                  snippetId: snippet.id,
+                  authorId: master.id,
+                  fingerprint,
+                  ...snapshot,
+                },
+              }),
+          );
           await database.snippet.update({
             where: { id: snippet.id },
             data: { publishedRevisionId: revision.id },

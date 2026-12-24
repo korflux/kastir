@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { hasLatestMcpConsentScopes } from "@/lib/Modules/Mcp/Connections";
 import { McpAuthenticationError } from "@/lib/Modules/Mcp/Errors";
 import { getMcpIssuerUrl, getMcpResourceUrl } from "@/lib/Modules/Mcp/Scopes";
 
@@ -11,6 +12,8 @@ type McpAccessTokenClaims = {
   aud: string;
   client_id: string;
   sub: string;
+  /** `id` da linha do access token (não o token opaco): âncora do emissor. */
+  jti: string;
   sid?: string;
   exp: number;
   iat: number;
@@ -20,14 +23,6 @@ type McpAccessTokenClaims = {
 function hashStoredAccessToken(token: string): string {
   // Keep this aligned with Better Auth's default `storeTokens: "hashed"`.
   return createHash("sha256").update(token).digest("base64url");
-}
-
-function hasAllScopes(
-  grantedScopes: string[],
-  consentedScopes: string[],
-): boolean {
-  const consented = new Set(consentedScopes);
-  return grantedScopes.every((scope) => consented.has(scope));
 }
 
 /**
@@ -43,6 +38,7 @@ export async function introspectMcpAccessToken(
   const accessToken = await prisma.oauthAccessToken.findUnique({
     where: { token: hashStoredAccessToken(token) },
     select: {
+      id: true,
       clientId: true,
       sessionId: true,
       userId: true,
@@ -64,16 +60,13 @@ export async function introspectMcpAccessToken(
     throw new McpAuthenticationError();
   }
 
-  const consent = await prisma.oauthConsent.findFirst({
-    where: {
-      clientId: accessToken.clientId,
-      userId: accessToken.userId,
-    },
-    orderBy: { updatedAt: "desc" },
-    select: { scopes: true },
-  });
-
-  if (!consent || !hasAllScopes(accessToken.scopes, consent.scopes)) {
+  if (
+    !(await hasLatestMcpConsentScopes(
+      accessToken.clientId,
+      accessToken.userId,
+      accessToken.scopes,
+    ))
+  ) {
     throw new McpAuthenticationError();
   }
 
@@ -83,6 +76,7 @@ export async function introspectMcpAccessToken(
     aud: getMcpResourceUrl(env.BETTER_AUTH_URL),
     client_id: accessToken.clientId,
     sub: accessToken.userId,
+    jti: accessToken.id,
     ...(accessToken.sessionId ? { sid: accessToken.sessionId } : {}),
     exp: Math.floor(accessToken.expiresAt.getTime() / 1_000),
     iat: Math.floor(accessToken.createdAt.getTime() / 1_000),

@@ -4,16 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AuthShell } from "@/lib/Modules/Auth/Components/AuthShell";
 import type { PublicAuthCopy } from "@/lib/Modules/Users/Components/InviteAcceptForm";
 
+/** Nova senha por link de uso único; não abre sessão, a pessoa entra em seguida pelo login. */
 export function ResetPasswordForm({
   token,
   valid,
@@ -54,68 +49,60 @@ export function ResetPasswordForm({
   };
 
   return (
-    <main className="bg-background text-foreground flex min-h-screen items-center justify-center px-4 py-10">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>{copy.resetTitle}</CardTitle>
-          <CardDescription>
-            {valid ? copy.resetDescription : copy.invalidReset}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!valid ? (
-            <Link
-              className="text-sm underline underline-offset-4"
-              href="/admin/login"
-            >
-              {copy.login}
-            </Link>
-          ) : done ? (
-            <div className="space-y-4">
-              <p className="text-sm" role="status">
-                {copy.resetDone}
-              </p>
-              <Link
-                className="text-sm underline underline-offset-4"
-                href="/admin/login"
-              >
-                {copy.login}
-              </Link>
-            </div>
-          ) : (
-            <form
-              className="space-y-4"
-              onSubmit={(event) => void submit(event)}
-            >
-              <label
-                className="block space-y-1 text-sm"
-                htmlFor="reset-password"
-              >
-                <span>{copy.password}</span>
-                <Input
-                  id="reset-password"
-                  minLength={8}
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-                <span className="text-muted-foreground block text-xs">
-                  {copy.passwordHint}
-                </span>
-              </label>
-              {error ? (
-                <p className="text-destructive text-sm" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              <Button className="w-full" disabled={busy} type="submit">
-                {busy ? copy.accepting : copy.resetSubmit}
-              </Button>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-    </main>
+    <AuthShell
+      description={valid ? copy.resetDescription : copy.invalidReset}
+      title={copy.resetTitle}
+    >
+      {!valid ? (
+        <Link
+          className="text-sm underline underline-offset-4"
+          href="/admin/login"
+        >
+          {copy.login}
+        </Link>
+      ) : done ? (
+        <div className="space-y-4">
+          <p className="text-sm" role="status">
+            {copy.resetDone}
+          </p>
+          <Link
+            className="text-sm underline underline-offset-4"
+            href="/admin/login"
+          >
+            {copy.login}
+          </Link>
+        </div>
+      ) : (
+        <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+          <label className="block space-y-1 text-sm" htmlFor="reset-password">
+            <span>{copy.password}</span>
+            <Input
+              id="reset-password"
+              minLength={8}
+              required
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <span className="text-muted-foreground block text-xs">
+              {copy.passwordHint}
+            </span>
+          </label>
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <Button
+            className="h-10 w-full"
+            disabled={busy}
+            type="submit"
+            variant="go"
+          >
+            {busy ? copy.accepting : copy.resetSubmit}
+          </Button>
+        </form>
+      )}
+    </AuthShell>
   );
 }

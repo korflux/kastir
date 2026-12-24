@@ -10,7 +10,11 @@ import {
   type PageFileStore,
 } from "@/lib/Publishing/fileStore";
 import { rebuildSettings } from "@/lib/Publishing/settingsRebuild";
-import { backfillPublishedRevisions } from "@/lib/Modules/Revisions/backfill";
+import {
+  backfillPublishedRevisions,
+  type RevisionBackfillDatabase,
+} from "@/lib/Modules/Revisions/backfill";
+import type { TriggerConfig } from "@/lib/Modules/CustomCode/Types";
 
 export type PublishedSiteReconcileDatabase = {
   page: {
@@ -28,14 +32,45 @@ export type PublishedSiteReconcileDependencies = {
   backfill?: () => Promise<unknown>;
 };
 
+/**
+ * Liga o backfill ao client Prisma sem cast do banco inteiro: campo inexistente
+ * ou renomeado no schema acusa no typecheck. A única conversão é a de
+ * `triggerConfig`, `Json` no Prisma e `TriggerConfig` no snapshot; o valor só é
+ * gravado depois de validado pelo schema de Custom Code. Na escrita, `undefined`
+ * deixa a coluna NULL, porque o tipo `Json?` do Prisma não aceita `null` literal.
+ */
+const backfillDatabase: RevisionBackfillDatabase = {
+  page: {
+    findMany: () => prisma.page.findMany(),
+    update: (args) => prisma.page.update(args),
+  },
+  user: { findFirst: (args) => prisma.user.findFirst(args) },
+  snippet: {
+    findMany: async (args) =>
+      (await prisma.snippet.findMany(args)).map((snippet) => ({
+        ...snippet,
+        triggerConfig: snippet.triggerConfig as TriggerConfig | null,
+      })),
+    update: (args) => prisma.snippet.update(args),
+  },
+  pageRevision: {
+    findFirst: (args) => prisma.pageRevision.findFirst(args),
+    create: (args) => prisma.pageRevision.create(args),
+  },
+  snippetRevision: {
+    findFirst: (args) => prisma.snippetRevision.findFirst(args),
+    create: ({ data }) =>
+      prisma.snippetRevision.create({
+        data: { ...data, triggerConfig: data.triggerConfig ?? undefined },
+      }),
+  },
+};
+
 const defaultDependencies: PublishedSiteReconcileDependencies = {
   database: prisma as unknown as PublishedSiteReconcileDatabase,
   fileStore: createPageFileStore(),
   rebuildGlobal: () => rebuildSettings("GLOBAL"),
-  backfill: () =>
-    backfillPublishedRevisions(
-      prisma as unknown as Parameters<typeof backfillPublishedRevisions>[0],
-    ),
+  backfill: () => backfillPublishedRevisions(backfillDatabase),
 };
 
 export type PublishedSiteReconcileResult = {
@@ -56,7 +91,16 @@ export type PublishedSiteReconcileResult = {
 export async function reconcilePublishedSite(
   dependencies: PublishedSiteReconcileDependencies = defaultDependencies,
 ): Promise<PublishedSiteReconcileResult> {
-  if (dependencies.backfill) await dependencies.backfill();
+  // O backfill não pode impedir a recuperação do HTML publicado, que é o motivo
+  // deste passo existir: se falhar, registra e segue, e o próximo boot tenta de novo.
+  try {
+    await dependencies.backfill?.();
+  } catch (error) {
+    console.error(
+      "[Kastir] Revision backfill failed",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   const pages = await dependencies.database.page.findMany({
     where: { status: "PUBLISHED", deletedAt: null },
     include: { publishedRevision: true },

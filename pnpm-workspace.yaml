@@ -11,26 +11,32 @@ allowBuilds:
 # quality.yml). Revisar e remover o pin quando o pai passar a exigir a versão
 # corrigida por conta própria.
 overrides:
-  "@hono/node-server": 2.0.12
+  "@hono/node-server": 2.1.6 # advisory moderate (<2.1.6), via @modelcontextprotocol/sdk
   baseline-browser-mapping: 2.11.10 # advisory moderate (<2.11.0); alinha com a cópia que o next já resolve
-  body-parser: 2.4.0 # advisory high (>=2.0.0 <2.4.0), via express do @modelcontextprotocol/sdk
-  brace-expansion@1.1.16: 1.1.18
-  brace-expansion@5.0.8: 5.0.9
+  body-parser: 2.4.0 # advisory high (<2.4.0), via express do @modelcontextprotocol/sdk
+  brace-expansion@1.1.16: 1.1.22 # advisory high (<1.1.20, recursão sem limite), via minimatch do eslint
+  brace-expansion@5.0.8: 5.0.13 # advisory high (<5.0.11), via minimatch do typescript-estree
   browserslist: 4.28.7 # advisory high (<=4.28.6), via @babel/core do styled-jsx
+  cross-spawn@7.0.6: 7.1.2 # advisory critical/high (<7.1.1), via foreground-child do @prisma/dev
   deepmerge-ts: 8.0.2 # advisory high (<8.0.0), via @prisma/config; só o `deepmerge` simples é usado (o prisma 7.10.1+ já adota 8.0.2)
-  dompurify: 3.4.17 # advisory critical/high (<=3.4.16), via isomorphic-dompurify
-  fast-uri: 3.1.8 # advisory high/moderate (<3.1.8), via ajv
-  hono: 4.13.7 # advisory moderate (<4.13.7), via @modelcontextprotocol/sdk
-  ip-address: 10.7.1 # advisory moderate (<=10.7.0), via express-rate-limit
-  js-yaml@4.3.0: 4.3.1
-  mysql2: 3.23.1 # advisory high/moderate (<=3.23.0), via prisma e better-auth
+  dompurify: 3.5.1 # advisory high (<3.5.0, SAFE_FOR_TEMPLATES), via isomorphic-dompurify
+  domutils: 4.1.2 # advisory high/moderate (<=4.0.2, DoS com HTML muito aninhado), via htmlparser2
+  effect@3.20.0: 3.22.6 # advisory high (<=3.22.0, ReDoS), via @prisma/config
+  fast-uri: 3.1.9 # advisory moderate/low (<3.1.9), via ajv
+  hono: 4.13.26 # advisory moderate/low (<4.13.26), via @modelcontextprotocol/sdk
+  ip-address: 10.7.4 # advisory moderate (<=10.7.3), via express-rate-limit
+  js-yaml@4.3.0: 4.3.2 # advisory high (<4.3.2, merge keys), via @eslint/eslintrc
+  mysql2: 3.25.0 # advisory high (<=3.24.6), via prisma e better-auth
   nanoid: 3.3.18 # advisory high (<3.3.18), via postcss
+  parse5: 8.1.1 # advisory high (<8.1.1), via jsdom do isomorphic-dompurify
   postcss: 8.5.23
   proxy-addr: 2.0.8 # advisory critical (<2.0.8), via express do @modelcontextprotocol/sdk
-  qs: 6.16.0 # advisory moderate (<6.16.0), via body-parser/express
+  qs: 6.16.1 # advisory moderate (<=6.16.0), via body-parser/express
+  semver@6.3.1: 6.3.2 # advisory moderate (<6.3.2, ReDoS), via @babel/core do styled-jsx
+  semver@7.8.5: 7.8.6 # advisory moderate (<7.8.6, ReDoS), via sharp
   sharp: 0.35.5 # advisory high (<0.35.5, librsvg), também puxado como opcional pelo next
+  systeminformation: 5.33.31 # advisory high (<5.33.16, injeção de comando no Windows), via @dotenvx/dotenvx do shadcn
   source-map-js: 1.2.2 # advisory high (<1.2.2), via magicast do prisma
-  undici: 7.30.2 # advisory high (<7.30.1), via jsdom
+  undici: 7.30.1 # advisory high/moderate (<7.30.1), via jsdom
   valibot: 1.4.2
-  vite: 8.3.5 # advisory high (<8.1.6, launch-editor), via vitest como peer do better-auth
-  zod: 4.6.7 # advisory high (<4.6.6), via @better-auth/core e better-call; alinha com a dependência direta
+  vite: 8.3.7 # advisory critical (<8.3.7, servidor de desenvolvimento exposto na rede), via vitest como peer do better-auth

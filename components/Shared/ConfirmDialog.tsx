@@ -105,6 +105,7 @@ export function ConfirmDialog({
           <label className="grid gap-1.5 text-sm font-medium">
             {expectedTextLabel ?? `Type ${expectedText} to confirm`}
             <Input
+              name="confirmation-text"
               autoComplete="off"
               disabled={busy}
               onChange={(event) => setTyped(event.target.value)}

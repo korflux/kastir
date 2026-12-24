@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  listMcpMedia,
+  getMcpMedia,
+  downloadMcpMedia,
+  listMcpMediaFolders,
+} from "@/lib/Modules/Mcp/Tools/Media";
 
 const listMediaPaginated = vi.hoisted(() => vi.fn());
 const getMedia = vi.hoisted(() => vi.fn());
@@ -54,7 +60,6 @@ describe("MCP Media read tools", () => {
       page: 1,
       pageSize: 2,
     });
-    const { listMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
     const result = await listMcpMedia(context, {
       page: 1,
       pageSize: 2,
@@ -82,7 +87,6 @@ describe("MCP Media read tools", () => {
 
   it("keeps timestamps on the media detail even though the list drops them", async () => {
     getMedia.mockResolvedValueOnce(media);
-    const { getMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
     const result = await getMcpMedia(context, { mediaId: "media-1" });
 
     expect(result).toMatchObject({
@@ -96,7 +100,6 @@ describe("MCP Media read tools", () => {
   it("returns a short-lived signed download URL only for available bytes", async () => {
     getMedia.mockResolvedValueOnce(media);
     hasPublicBytes.mockResolvedValueOnce(true);
-    const { downloadMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
     const result = await downloadMcpMedia(context, { mediaId: "media-1" });
 
     expect(result.mediaId).toBe("media-1");
@@ -109,7 +112,6 @@ describe("MCP Media read tools", () => {
 
   it("requires cms:read before touching Media", async () => {
     listMediaPaginated.mockClear();
-    const { listMcpMedia } = await import("@/lib/Modules/Mcp/Tools/Media");
     await expect(
       listMcpMedia({ ...context, scopes: [] }, {}),
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
@@ -129,8 +131,6 @@ describe("MCP Media read tools", () => {
       ],
       total: 1,
     });
-    const { listMcpMediaFolders } =
-      await import("@/lib/Modules/Mcp/Tools/Media");
     await expect(
       listMcpMediaFolders(context, { parentId: "base" }),
     ).resolves.toMatchObject({

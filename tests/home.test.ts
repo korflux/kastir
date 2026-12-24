@@ -34,7 +34,7 @@ describe("Home greeting helpers", () => {
 
   it("fills overview detail templates", () => {
     expect(
-      fillTemplate(getPanelDictionary("en").home.pagesDetail, { count: 8 }),
-    ).toBe("Published 8 new pages this week");
+      fillTemplate(getPanelDictionary("en").home.pendingMore, { count: 8 }),
+    ).toBe("And 8 more");
   });
 });

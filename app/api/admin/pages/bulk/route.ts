@@ -72,6 +72,9 @@ export async function POST(request: Request) {
     parsed.data.ids,
     async (id) => {
       if (parsed.data.action === "move-folder") {
+        // Sem versão esperada de propósito: o lote só conhece os ids e grava só a
+        // pasta, sob a trava do Save. A mudança de `updatedAt` também é intencional:
+        // o editor aberto envia a pasta no Save e, sem o CONFLICT, desfaria a mudança.
         await pageService.updatePage(context.userId, {
           id,
           folderId: parsed.data.folderId,

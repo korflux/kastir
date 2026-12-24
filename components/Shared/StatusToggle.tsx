@@ -19,7 +19,6 @@ export function StatusToggle({
   disabled = false,
   publishedLabel = "Published",
   draftLabel = "Draft",
-  draftShortLabel,
   publishLabel = "Publish page",
   unpublishLabel = "Unpublish page",
   busyLabel = "Saving…",
@@ -32,12 +31,6 @@ export function StatusToggle({
   disabled?: boolean;
   publishedLabel?: string;
   draftLabel?: string;
-  /**
-   * Rótulo curto do estado "fora do ar" para telas estreitas (`switch` apenas): abaixo do
-   * breakpoint `sm` mostra este texto no lugar de `draftLabel`. O nome acessível do
-   * controle é `publishLabel`/`unpublishLabel` (aria-label) e não muda com a largura.
-   */
-  draftShortLabel?: string;
   publishLabel?: string;
   unpublishLabel?: string;
   busyLabel?: string;
@@ -52,7 +45,8 @@ export function StatusToggle({
         aria-disabled={inert}
         aria-label={published ? unpublishLabel : publishLabel}
         className={cn(
-          "focus-visible:ring-ring/50 inline-flex items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2",
+          // min-h-8: o trilho tem 19px; a altura mínima dá 32px de área de toque sem mudar o visual.
+          "focus-visible:ring-ring/50 inline-flex min-h-8 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2",
           inert && "opacity-60",
         )}
         disabled={inert}
@@ -80,18 +74,7 @@ export function StatusToggle({
             published ? "text-foreground" : "text-muted-foreground",
           )}
         >
-          {busy ? (
-            busyLabel
-          ) : published ? (
-            publishedLabel
-          ) : draftShortLabel ? (
-            <>
-              <span className="hidden sm:inline">{draftLabel}</span>
-              <span className="sm:hidden">{draftShortLabel}</span>
-            </>
-          ) : (
-            draftLabel
-          )}
+          {busy ? busyLabel : published ? publishedLabel : draftLabel}
         </span>
       </button>
     );

@@ -1,7 +1,8 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 
-import { PrismaClient } from "@/app/generated/prisma/client";
+// Só o tipo no topo: o client entra no beforeAll, para o `skipIf` funcionar sem `prisma generate`.
+import type { PrismaClient } from "@/app/generated/prisma/client";
 import type { LogsDatabase } from "@/lib/Modules/Logs/Types";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
@@ -20,7 +21,9 @@ describeIntegration("LogsService with Postgres", () => {
   beforeAll(async () => {
     if (!databaseUrl) return;
 
-    database = new PrismaClient({
+    const { PrismaClient: Client } =
+      await import("@/app/generated/prisma/client");
+    database = new Client({
       adapter: new PrismaPg({ connectionString: databaseUrl }),
     });
     const actor = await database.user.findFirst({

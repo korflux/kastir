@@ -5,7 +5,24 @@ import { MCP_DOMAIN_CAPABILITY_SCOPES } from "@/lib/Modules/Mcp/Scopes";
 import type { McpScope } from "@/lib/Modules/Mcp/Scopes";
 import type { McpToolContext } from "@/lib/Modules/Mcp/Types";
 import { McpConfirmationRequiredError } from "@/lib/Modules/Mcp/Errors";
+import type { ListLastChange } from "@/lib/Modules/Revisions/listState";
 import { contentBytes, contentSha256 } from "@/lib/Modules/Shared/ContentPatch";
+
+/**
+ * Pendência de publicação e última mudança de uma página ou script, como a lista do painel mostra.
+ * Vazio fora das listagens (detalhe e mutações), onde o serviço não calcula esses campos.
+ */
+export function listStateData(item: {
+  hasUnpublishedChanges?: boolean;
+  lastChange?: ListLastChange | null;
+}): Record<string, unknown> {
+  return item.hasUnpublishedChanges === undefined
+    ? {}
+    : {
+        hasUnpublishedChanges: item.hasUnpublishedChanges,
+        lastChange: item.lastChange ?? null,
+      };
+}
 
 export function requireReadScope(context: McpToolContext): void {
   requireMcpScope(context, "cms:read");
@@ -102,10 +119,10 @@ export function readMcpTextSlice(
 
 /**
  * Prova de integridade do conteúdo INTEIRO de uma página ou script, devolvida
- * por get, update e patch: `contentSha256` (SHA-256 hexadecimal minúsculo dos
- * bytes UTF-8, o valor que o agente reenvia como `expectedContentSha256`) e
- * `contentBytes` (bytes UTF-8, a unidade do limite de 2 MiB). Fica fora de
- * `readMcpTextSlice` de propósito: aquele helper conhece só o texto do bloco
+ * por get, create, update e patch: `contentSha256` (SHA-256 hexadecimal
+ * minúsculo dos bytes UTF-8, o valor que o agente reenvia como
+ * `expectedContentSha256`) e `contentBytes` (bytes UTF-8, a unidade do limite
+ * de 2 MiB). Fica fora de `readMcpTextSlice` de propósito: aquele helper conhece só o texto do bloco
  * pedido e o seu contrato (`contentTotal` em unidades UTF-16) não muda; hash e
  * bytes valem sempre para o conteúdo inteiro, mesmo quando o get devolve só
  * um bloco. Calculado na hora, sem coluna nem migration (decisão 4 da spec).

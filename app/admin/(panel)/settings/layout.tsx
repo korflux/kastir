@@ -1,31 +1,26 @@
 import type { ReactNode } from "react";
 
-import { SetupNav } from "@/lib/Modules/Settings/Components/SetupNav";
 import { requirePanelSession } from "@/lib/Modules/Panel/Authorization";
-import { toEffectiveRole } from "@/lib/Modules/Panel/Permissions";
-import { getPanelDictionary } from "@/lib/i18n/panel";
-import { env } from "@/lib/env";
 
 /**
- * Shell do Setup: menu interno (General/Settings/Connections/Logs/Backup)
- * + conteúdo da aba à direita. Sub-rotas em settings/{aba}/page.tsx.
+ * Rolagem comum das telas do grupo Sistema sob `/admin/settings`. Conexões MCP e Registro são itens
+ * do menu lateral; o menu de seções de Configurações vem de `SettingsFrame`. O papel é conferido em
+ * cada página.
  */
 export default async function SetupLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const session = await requirePanelSession();
-  const role = toEffectiveRole(session.user);
-  const dictionary = getPanelDictionary(env.PANEL_LANGUAGE);
+  await requirePanelSession();
 
   return (
+    // `relative` prende aqui os textos `sr-only` dos campos; sem ele, criam uma segunda rolagem na página.
     <div
-      className="flex min-h-0 flex-1 overflow-hidden"
+      className="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
       data-testid="setup-shell"
     >
-      <SetupNav labels={dictionary.setup.nav} role={role} />
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
+      {children}
     </div>
   );
 }

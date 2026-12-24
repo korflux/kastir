@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +18,7 @@ import {
 } from "@/lib/Modules/Media/Service";
 import type { MediaFileRecord } from "@/lib/Modules/Media/Types";
 import { createMediaStorage } from "@/lib/Processing/mediaStorage";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 const PNG_BUFFER = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -114,9 +115,7 @@ describe("MediaService library operations", () => {
   });
 
   afterEach(async () => {
-    await Promise.all(
-      roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-    );
+    await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
   });
 
   it("updates metadata without changing the public file identity", async () => {

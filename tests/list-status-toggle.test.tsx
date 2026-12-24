@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
 /**
- * Fase 2, T5: o switch das listagens de Pages e Scripts segue a mesma regra do editor
+ * Fase 2, T5: pôr no ar e tirar do ar pelo menu `⋯` das listagens de Pages e Scripts segue a mesma regra do editor
  * (spec A12, C1, F9). Jornadas observáveis no DOM, com o servidor mockado em `requestJson`:
  * ligar publica o rascunho salvo; ativar só entra na recusa "sem alteração não publicada";
  * item nunca publicado é ligável; desligar pede confirmação e só então chama unpublish;
- * o rótulo curto do mobile mantém o nome acessível completo; o StatusToggle sem a prop
- * nova renderiza como antes (Split tests e editores dependem disso).
+ * o StatusToggle, que segue nos editores, mantém a marcação.
  */
 
 import {
@@ -92,7 +91,10 @@ vi.mock(
 import { StatusToggle } from "@/components/Shared/StatusToggle";
 import { CustomCodeList } from "@/lib/Modules/CustomCode/Components/CustomCodeList";
 import { PagesWorkspace } from "@/lib/Modules/Pages/Components/PagesWorkspace";
+import { listCopyEn } from "@/lib/i18n/listCopy";
 import { getPanelDictionary, type PublishingCopy } from "@/lib/i18n/panel";
+
+import { chooseRowAction, contentRows, openRowMenu } from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 const pagesCopy = dictionary.pages;
@@ -113,16 +115,15 @@ describe("StatusToggle", () => {
     onToggle: () => undefined,
   };
 
-  // Marcação capturada do componente ANTES da prop `draftShortLabel` existir: sem a prop, a
-  // saída precisa ser idêntica (Split tests e editores consomem o switch sem mudança).
+  // Marcação de referência: os editores consomem o switch e não devem mudar por causa das listas.
   const TRACK_ON =
     '<span aria-hidden="true" class="relative inline-flex h-[19px] w-10 shrink-0 items-center rounded-full transition-colors bg-brand"><span class="absolute top-1/2 size-[17px] -translate-y-1/2 rounded-full bg-white shadow transition-all left-[21px]"></span></span>';
   const TRACK_OFF =
     '<span aria-hidden="true" class="relative inline-flex h-[19px] w-10 shrink-0 items-center rounded-full transition-colors bg-muted"><span class="absolute top-1/2 size-[17px] -translate-y-1/2 rounded-full bg-white shadow transition-all left-0.5"></span></span>';
   const BUTTON_CLASS =
-    "focus-visible:ring-ring/50 inline-flex items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2";
+    "focus-visible:ring-ring/50 inline-flex min-h-8 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2";
 
-  it("sem a prop nova renderiza exatamente a marcação anterior", () => {
+  it("renderiza a marcação de sempre nos três estados", () => {
     expect(
       renderToStaticMarkup(
         createElement(StatusToggle, { ...base, published: true }),
@@ -155,54 +156,6 @@ describe("StatusToggle", () => {
     ).toBe(
       `<button aria-checked="false" aria-disabled="true" aria-label="Put live" class="${BUTTON_CLASS} opacity-60" disabled="" role="switch" type="button">${TRACK_OFF}<span class="text-sm text-muted-foreground">Offline</span></button>`,
     );
-  });
-
-  it("rótulo curto só troca o texto visível fora do ar; o nome acessível segue completo", () => {
-    const off = renderToStaticMarkup(
-      createElement(StatusToggle, {
-        ...base,
-        published: false,
-        draftShortLabel: "Off",
-      }),
-    );
-    // Texto longo a partir de `sm`, curto abaixo; o aria-label não depende da largura.
-    expect(off).toContain('<span class="hidden sm:inline">Offline</span>');
-    expect(off).toContain('<span class="sm:hidden">Off</span>');
-    expect(off).toContain('aria-label="Put live"');
-
-    // No ar e ocupado ignoram o rótulo curto ("No ar" já é curto; o ocupado é transitório).
-    const on = renderToStaticMarkup(
-      createElement(StatusToggle, {
-        ...base,
-        published: true,
-        draftShortLabel: "Off",
-      }),
-    );
-    expect(on).toContain(">Live</span>");
-    expect(on).not.toContain("sm:hidden");
-    const busy = renderToStaticMarkup(
-      createElement(StatusToggle, {
-        ...base,
-        published: false,
-        busy: true,
-        draftShortLabel: "Off",
-      }),
-    );
-    expect(busy).toContain(">Working</span>");
-    expect(busy).not.toContain("sm:hidden");
-  });
-
-  it("a aparência botão ignora o rótulo curto", () => {
-    const props = {
-      published: false,
-      draftLabel: "Draft",
-      onToggle: () => undefined,
-    };
-    expect(
-      renderToStaticMarkup(
-        createElement(StatusToggle, { ...props, draftShortLabel: "Off" }),
-      ),
-    ).toBe(renderToStaticMarkup(createElement(StatusToggle, props)));
   });
 });
 
@@ -238,6 +191,8 @@ const ROWS: Row[] = [
     publishedRevisionId: "rev-2",
   },
 ];
+
+const states = listCopyEn.states;
 
 /** Erro como o `requestJson` real o devolve: mensagem do servidor + `code`. */
 function apiError(code: string, message: string) {
@@ -330,16 +285,17 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-/** Switch da n-ésima linha (ordem alfabética de `ROWS`). */
-function switchAt(container: HTMLElement, index: number): HTMLButtonElement {
-  const actions = container.querySelectorAll<HTMLElement>(
-    '[data-testid="page-row-actions"], [data-testid="script-row-actions"]',
-  );
-  const toggle =
-    actions[index]?.querySelector<HTMLButtonElement>('[role="switch"]');
-  if (!toggle) throw new Error(`switch da linha ${index} não encontrado`);
-  return toggle;
+/** n-ésima linha (ordem alfabética de `ROWS`). */
+function rowAt(container: HTMLElement, index: number): HTMLElement {
+  const row = contentRows(container)[index];
+  if (!row) throw new Error(`linha ${index} não encontrada`);
+  return row;
 }
+
+/** Selo de estado da n-ésima linha. */
+const stateAt = (container: HTMLElement, index: number) =>
+  rowAt(container, index).querySelector('[data-testid="row-state"]')
+    ?.textContent;
 
 async function click(element: Element) {
   await act(async () => {
@@ -447,163 +403,163 @@ const scenarios: Scenario[] = [
 const nothingToPublish = (kind: string) =>
   apiError("INVALID_STATE", `${kind} has no unpublished changes`);
 
-describe.each(scenarios)("switch da listagem de $name", (scenario) => {
-  const { copy } = scenario;
-  const noticeText = (container: HTMLElement) =>
-    container.querySelector('[role="status"]')?.textContent ?? "";
+describe.each(scenarios)(
+  "no ar e fora do ar na listagem de $name",
+  (scenario) => {
+    const { copy } = scenario;
+    const noticeText = (container: HTMLElement) =>
+      container.querySelector('[role="status"]')?.textContent ?? "";
 
-  it("mostra No ar, Fora do ar e Fora do ar · nunca publicada, com rótulo curto no mobile", async () => {
-    scenario.install();
-    const container = await mount(scenario.render());
+    it("o selo mostra o estado e o menu oferece só a ação que cabe a cada linha", async () => {
+      scenario.install();
+      const container = await mount(scenario.render());
 
-    const [out, never, live] = [0, 1, 2].map((i) => switchAt(container, i));
-    // Fora do ar com versão guardada: texto completo + curto (CSS escolhe pela largura).
-    expect(out.getAttribute("aria-checked")).toBe("false");
-    expect(out.textContent).toContain(copy.switchOff);
-    expect(out.textContent).toContain(copy.switchOffShort);
-    // Nome acessível é a ação completa, independente do rótulo curto.
-    expect(out.getAttribute("aria-label")).toBe(copy.switchTurnOn);
-    // Nunca publicado: texto próprio do módulo.
-    expect(never.textContent).toContain(copy.switchNeverPublished);
-    expect(never.textContent).toContain(copy.switchOffShort);
-    // No ar: "No ar"/"Live" e o nome acessível de desligar.
-    expect(live.getAttribute("aria-checked")).toBe("true");
-    expect(live.textContent).toBe(copy.switchLive);
-    expect(live.getAttribute("aria-label")).toBe(copy.switchTurnOff);
-  });
-
-  it("ligar um item fora do ar publica o rascunho salvo, sem salvar nem ativar", async () => {
-    const api = scenario.install();
-    const container = await mount(scenario.render());
-
-    await click(switchAt(container, 0));
-
-    expect(api.actions()).toEqual([`POST /r-out/publish`]);
-    expect(noticeText(container)).toBe(copy.noticePublished);
-    // A lista foi recarregada e o switch agora está ligado.
-    expect(switchAt(container, 0).getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("quando o servidor recusa 'sem alteração não publicada', ativa a versão publicada", async () => {
-    const api = scenario.install((id) =>
-      id === "r-out" ? nothingToPublish("Item") : null,
-    );
-    const container = await mount(scenario.render());
-
-    await click(switchAt(container, 0));
-
-    expect(api.actions()).toEqual([
-      `POST /r-out/publish`,
-      `POST /r-out/activate`,
-    ]);
-    expect(noticeText(container)).toBe(copy.noticeBackLive);
-    expect(switchAt(container, 0).getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("item nunca publicado fica habilitado e liga publicando", async () => {
-    const api = scenario.install();
-    const container = await mount(scenario.render());
-
-    const never = switchAt(container, 1);
-    expect(never.disabled).toBe(false);
-    expect(never.getAttribute("aria-disabled")).toBe("false");
-
-    await click(never);
-
-    expect(api.actions()).toEqual([`POST /r-never/publish`]);
-    expect(noticeText(container)).toBe(copy.noticePublished);
-    expect(switchAt(container, 1).getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("outro erro do publish (ex.: mídia não pronta) é mostrado, não ativa e mantém o switch fora", async () => {
-    const mediaError = apiError(
-      "VALIDATION_ERROR",
-      "Referenced media is not ready to publish",
-    );
-    const api = scenario.install((id) => (id === "r-out" ? mediaError : null));
-    const container = await mount(scenario.render());
-
-    await click(switchAt(container, 0));
-
-    expect(api.actions()).toEqual([`POST /r-out/publish`]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Referenced media is not ready to publish",
-    );
-    expect(switchAt(container, 0).getAttribute("aria-checked")).toBe("false");
-    expect(switchAt(container, 0).disabled).toBe(false);
-  });
-
-  it("desligar abre a confirmação e só chama unpublish ao confirmar", async () => {
-    const api = scenario.install();
-    const container = await mount(scenario.render());
-
-    await click(switchAt(container, 2));
-
-    // Confirmação com o texto do módulo; nada foi chamado ainda.
-    const dialog =
-      byTestId(container, "confirm") ?? byTestId(document.body, "confirm");
-    expect(dialog?.textContent).toContain(copy.unpublishTitle);
-    expect(dialog?.textContent).toContain(copy.unpublishDescription);
-    expect(byTestId(container, "confirm-yes")?.textContent).toBe(
-      copy.unpublishConfirm,
-    );
-    expect(api.actions()).toEqual([]);
-
-    // Cancelar não muda nada.
-    await click(byTestId(container, "confirm-no")!);
-    expect(api.actions()).toEqual([]);
-    expect(byTestId(container, "confirm")).toBeNull();
-    expect(switchAt(container, 2).getAttribute("aria-checked")).toBe("true");
-
-    // Confirmar tira do ar, avisa e fecha o diálogo.
-    await click(switchAt(container, 2));
-    await click(byTestId(container, "confirm-yes")!);
-    expect(api.actions()).toEqual([`POST /r-live/unpublish`]);
-    expect(noticeText(container)).toBe(copy.noticeTakenOffline);
-    expect(byTestId(container, "confirm")).toBeNull();
-    expect(switchAt(container, 2).getAttribute("aria-checked")).toBe("false");
-    // Item tirado do ar guarda a versão publicada: texto "Fora do ar", não "nunca publicada".
-    expect(switchAt(container, 2).textContent).toContain(copy.switchOff);
-    expect(switchAt(container, 2).textContent).not.toContain(
-      copy.switchNeverPublished,
-    );
-  });
-
-  it("ocupado aparece só na linha em curso; as demais ficam inertes", async () => {
-    let releasePublish: () => void = () => undefined;
-    const api = scenario.install();
-    const baseImpl = requestJsonMock.getMockImplementation()!;
-    requestJsonMock.mockImplementation(
-      async (url: string, init?: RequestInit) => {
-        if (url.endsWith("/r-out/publish")) {
-          await new Promise<void>((resolve) => {
-            releasePublish = resolve;
-          });
-        }
-        return baseImpl(url, init);
-      },
-    );
-    const container = await mount(scenario.render());
-
-    await act(async () => {
-      switchAt(container, 0).click();
+      expect([0, 1, 2].map((index) => stateAt(container, index))).toEqual([
+        states.draft,
+        states.draft,
+        states.live,
+      ]);
+      const labels = async (index: number) => {
+        const items = await openRowMenu(rowAt(container, index));
+        const texts = items.map((item) => item.textContent);
+        // Fecha antes de abrir o da próxima linha.
+        await act(async () => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+        });
+        await settle();
+        return texts;
+      };
+      const offline = await labels(0);
+      expect(offline).toContain(copy.switchTurnOn);
+      expect(offline).not.toContain(copy.switchTurnOff);
+      const live = await labels(2);
+      expect(live).toContain(copy.switchTurnOff);
+      expect(live).not.toContain(copy.switchTurnOn);
     });
-    expect(switchAt(container, 0).textContent).toBe(copy.buttonPublishing);
-    expect(switchAt(container, 0).disabled).toBe(true);
-    // Outra linha: sem rótulo de ocupado, só inerte.
-    expect(switchAt(container, 1).textContent).not.toContain(
-      copy.buttonPublishing,
-    );
-    expect(switchAt(container, 1).disabled).toBe(true);
 
-    await act(async () => {
-      releasePublish();
+    it("pôr no ar um item fora do ar publica o rascunho salvo, sem salvar nem ativar", async () => {
+      const api = scenario.install();
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 0), copy.switchTurnOn);
+
+      expect(api.actions()).toEqual([`POST /r-out/publish`]);
+      expect(noticeText(container)).toBe(copy.noticePublished);
+      // A lista foi recarregada e a linha agora está no ar.
+      expect(stateAt(container, 0)).toBe(states.live);
     });
-    await settle();
-    expect(api.actions()).toEqual([`POST /r-out/publish`]);
-    expect(switchAt(container, 1).disabled).toBe(false);
-  });
-});
+
+    it("quando o servidor recusa 'sem alteração não publicada', ativa a versão publicada", async () => {
+      const api = scenario.install((id) =>
+        id === "r-out" ? nothingToPublish("Item") : null,
+      );
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 0), copy.switchTurnOn);
+
+      expect(api.actions()).toEqual([
+        `POST /r-out/publish`,
+        `POST /r-out/activate`,
+      ]);
+      expect(noticeText(container)).toBe(copy.noticeBackLive);
+      expect(stateAt(container, 0)).toBe(states.live);
+    });
+
+    it("item nunca publicado entra no ar publicando", async () => {
+      const api = scenario.install();
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 1), copy.switchTurnOn);
+
+      expect(api.actions()).toEqual([`POST /r-never/publish`]);
+      expect(noticeText(container)).toBe(copy.noticePublished);
+      expect(stateAt(container, 1)).toBe(states.live);
+    });
+
+    it("outro erro do publish (ex.: mídia não pronta) é mostrado, não ativa e mantém a linha fora do ar", async () => {
+      const mediaError = apiError(
+        "VALIDATION_ERROR",
+        "Referenced media is not ready to publish",
+      );
+      const api = scenario.install((id) =>
+        id === "r-out" ? mediaError : null,
+      );
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 0), copy.switchTurnOn);
+
+      expect(api.actions()).toEqual([`POST /r-out/publish`]);
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+        "Referenced media is not ready to publish",
+      );
+      expect(stateAt(container, 0)).toBe(states.draft);
+    });
+
+    it("tirar do ar abre a confirmação e só chama unpublish ao confirmar", async () => {
+      const api = scenario.install();
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 2), copy.switchTurnOff);
+
+      // Confirmação com o texto do módulo; nada foi chamado ainda.
+      const dialog = byTestId(container, "confirm");
+      expect(dialog?.textContent).toContain(copy.unpublishTitle);
+      expect(dialog?.textContent).toContain(copy.unpublishDescription);
+      expect(byTestId(container, "confirm-yes")?.textContent).toBe(
+        copy.unpublishConfirm,
+      );
+      expect(api.actions()).toEqual([]);
+
+      // Cancelar não muda nada.
+      await click(byTestId(container, "confirm-no")!);
+      expect(api.actions()).toEqual([]);
+      expect(byTestId(container, "confirm")).toBeNull();
+      expect(stateAt(container, 2)).toBe(states.live);
+
+      // Confirmar tira do ar, avisa e fecha o diálogo.
+      await chooseRowAction(rowAt(container, 2), copy.switchTurnOff);
+      await click(byTestId(container, "confirm-yes")!);
+      expect(api.actions()).toEqual([`POST /r-live/unpublish`]);
+      expect(noticeText(container)).toBe(copy.noticeTakenOffline);
+      expect(byTestId(container, "confirm")).toBeNull();
+      expect(stateAt(container, 2)).toBe(states.draft);
+    });
+
+    it("ocupado aparece só na linha em curso; nas demais as mutações ficam inertes", async () => {
+      let releasePublish: () => void = () => undefined;
+      const api = scenario.install();
+      const baseImpl = requestJsonMock.getMockImplementation()!;
+      requestJsonMock.mockImplementation(
+        async (url: string, init?: RequestInit) => {
+          if (url.endsWith("/r-out/publish")) {
+            await new Promise<void>((resolve) => {
+              releasePublish = resolve;
+            });
+          }
+          return baseImpl(url, init);
+        },
+      );
+      const container = await mount(scenario.render());
+
+      await chooseRowAction(rowAt(container, 0), copy.switchTurnOn);
+      expect(stateAt(container, 0)).toBe(copy.buttonPublishing);
+      expect(stateAt(container, 1)).toBe(states.draft);
+      const other = (await openRowMenu(rowAt(container, 1))).find(
+        (item) => item.textContent === copy.switchTurnOn,
+      )!;
+      expect(other.getAttribute("aria-disabled")).toBe("true");
+
+      await act(async () => {
+        releasePublish();
+      });
+      await settle();
+      expect(api.actions()).toEqual([`POST /r-out/publish`]);
+      expect(stateAt(container, 0)).toBe(states.live);
+    });
+  },
+);
 
 /* -------------------------------------------------------------------------- */
 /* Scripts: rótulo de cancelar das confirmações unitárias                      */
@@ -660,11 +616,7 @@ describe.each(["en", "pt-BR"] as const)(
       installList();
       const container = await mountList();
 
-      const trash = container.querySelector<HTMLButtonElement>(
-        `button[aria-label="${copy.moveToTrash}"]`,
-      );
-      expect(trash).not.toBeNull();
-      await click(trash!);
+      await chooseRowAction(rowAt(container, 0), copy.moveToTrash);
 
       expect(byTestId(container, "confirm")).not.toBeNull();
       expect(byTestId(container, "confirm-no")?.textContent).toBe(copy.cancel);
@@ -677,10 +629,9 @@ describe.each(["en", "pt-BR"] as const)(
       installList();
       const container = await mountList();
 
-      // Entra na lixeira (botão alternador identificado por aria-pressed).
-      const toggle = container.querySelector<HTMLButtonElement>(
-        "button[aria-pressed]",
-      );
+      // Entra na lixeira pela aba.
+      const toggle =
+        container.querySelector<HTMLButtonElement>('[data-tab="trash"]');
       expect(toggle).not.toBeNull();
       await click(toggle!);
       await act(async () => {

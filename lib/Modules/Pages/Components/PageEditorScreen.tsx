@@ -12,7 +12,8 @@
  *   4. Ciclo de vida: ligar (`turnOnPage`), Salvar e publicar (`saveAndPublish`), tirar do ar
  *      (`takeOffline`), Pré-visualizar (`openPreview`) e excluir (`trashPage`).
  *   5. Versões: restaurar com Desfazer (`restoreVersion`, `undoRestore`) e campos da comparação.
- *   6. Render: Details (formulário + bloco Versões), cabeçalho, área de código ou comparação.
+ *   6. Render: Details (formulário + bloco Versões), cabeçalho e a área principal, que alterna
+ *      entre Código e Página (`mode`) ou dá lugar à comparação de versão.
  *
  * Regra que atravessa tudo (spec C1): nada vai ao ar além do que está no editor. Por isso ligar
  * o switch com edição não salva SEMPRE salva antes de publicar, e a escolha entre publicar e
@@ -40,6 +41,11 @@ import {
   type SeoValues,
 } from "@/lib/Modules/Pages/Components/SeoFields";
 import { PageEditor } from "@/lib/Modules/Pages/Components/PageEditor";
+import {
+  PagePreview,
+  PreviewDeviceToggle,
+  type PreviewDevice,
+} from "@/lib/Modules/Pages/Components/PagePreview";
 import { normalizeSlug } from "@/lib/Modules/Pages/slug";
 import {
   EditorFeedback,
@@ -207,6 +213,9 @@ export function PageEditorScreen({
   const [folders, setFolders] = useState<FolderDto[]>([]);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  /** Área principal: o código, ou a página como ele a renderiza agora (salvo ou não). */
+  const [mode, setMode] = useState<"code" | "page">("code");
+  const [device, setDevice] = useState<PreviewDevice>("computer");
   const [content, setContent] = useState("");
   const [folderId, setFolderId] = useState(initialFolderId ?? "");
   const [seo, setSeo] = useState<SeoValues>({
@@ -1105,24 +1114,71 @@ export function PageEditorScreen({
             // Abaixo de lg o código tem altura própria (28rem, a mesma do PageEditor sem `fill`);
             // de lg em diante preenche a coluna.
             <div className="flex h-[28rem] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
-              <PageEditor
-                ariaLabel={dictionary.content}
-                fill
-                mediaCancelLabel={dictionary.cancel}
-                mediaCloseLabel={dictionary.close}
-                mediaSelectLabel={dictionary.selectImage}
-                mediaTitle={dictionary.chooseImage}
-                placeholder={dictionary.contentPlaceholder}
-                value={content}
-                onChange={(value) => {
-                  // O editor de código reemite onChange quando o conteúdo é trocado por fora
-                  // (restaurar, desfazer): o valor já é o do estado e não é edição do usuário,
-                  // então não pode apagar o aviso (que traz o Desfazer).
-                  if (value === content) return;
-                  setContent(value);
-                  clearNotice();
-                }}
-              />
+              <div className="border-border flex h-10 shrink-0 items-center justify-between border-b px-2">
+                <div
+                  aria-label={dictionary.viewer.modeLabel}
+                  className="flex gap-0.5"
+                  role="group"
+                >
+                  {(["code", "page"] as const).map((key) => (
+                    <Button
+                      aria-pressed={mode === key}
+                      className={
+                        mode === key ? "bg-muted text-foreground" : undefined
+                      }
+                      data-testid={`editor-mode-${key}`}
+                      key={key}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setMode(key)}
+                    >
+                      {dictionary.viewer[key]}
+                    </Button>
+                  ))}
+                </div>
+                {mode === "page" ? (
+                  <PreviewDeviceToggle
+                    copy={dictionary.viewer}
+                    device={device}
+                    onChange={setDevice}
+                  />
+                ) : null}
+              </div>
+              {mode === "page" ? (
+                <PagePreview
+                  content={content}
+                  copy={dictionary.viewer}
+                  device={device}
+                  pageId={page?.id}
+                  title={title || dictionary.title}
+                />
+              ) : null}
+              {/* Escondido, não desmontado: preserva desfazer, seleção e rolagem do código. */}
+              <div
+                className={
+                  mode === "code" ? "flex min-h-0 flex-1 flex-col" : "hidden"
+                }
+              >
+                <PageEditor
+                  ariaLabel={dictionary.content}
+                  fill
+                  mediaCancelLabel={dictionary.cancel}
+                  mediaCloseLabel={dictionary.close}
+                  mediaSelectLabel={dictionary.selectImage}
+                  mediaTitle={dictionary.chooseImage}
+                  placeholder={dictionary.contentPlaceholder}
+                  value={content}
+                  onChange={(value) => {
+                    // O editor de código reemite onChange quando o conteúdo é trocado por fora
+                    // (restaurar, desfazer): o valor já é o do estado e não é edição do usuário,
+                    // então não pode apagar o aviso (que traz o Desfazer).
+                    if (value === content) return;
+                    setContent(value);
+                    clearNotice();
+                  }}
+                />
+              </div>
             </div>
           )}
           <div className="text-muted-foreground border-border shrink-0 border-t px-3 py-1.5 text-[11px]">

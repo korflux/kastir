@@ -86,13 +86,52 @@ function contentEditingRules(resource: "pages" | "scripts"): string {
         : "name, location, content, priority, scope, trigger"
     }), not of the content: never use them to check content. ` +
     `Before publishing, compare the draft with the published revision (content only): ${diff} with ` +
-    `from=publishedRevisionId (from ${get}) and to="draft".`
+    `from=publishedRevisionId (from ${get}) and to="draft". ` +
+    transferRules(resource)
+  );
+}
+
+/**
+ * Fluxo de pull e push do rascunho por URL assinada, igual para páginas e scripts. Fonte
+ * única do parágrafo servido nos tópicos "pages" e "scripts" (via contentEditingRules); o
+ * "publishing" resume o ciclo. Os 300 s repetem DRAFT_TRANSFER_TTL_SECONDS e os nomes
+ * de cabeçalho repetem DraftTransfer.ts, não importado aqui porque este módulo não
+ * carrega serviços.
+ */
+function transferRules(resource: "pages" | "scripts"): string {
+  const pull = `kastir_${resource}_pull`;
+  const push = `kastir_${resource}_push`;
+  const create = `kastir_${resource}_create`;
+  const id = resource === "pages" ? "pageId" : "scriptId";
+  const file = resource === "pages" ? "page.html" : "script.html";
+
+  return (
+    `With a shell, move the whole draft through a file instead of the model: call ${pull} (${id}) ` +
+    `for a signed URL, then GET it with curl, sending the returned header X-Kastir-Signature, ` +
+    `and save the response as a local file; edit that file; call ${push} (${id}, ` +
+    "expectedContentSha256) and PUT the file as the raw body with the returned header. " +
+    `Example: curl -sS --fail-with-body -D headers.txt -H "X-Kastir-Signature: <value>" ` +
+    `-o ${file} "<url>"; then curl -sS --fail-with-body -X PUT ` +
+    `-H "X-Kastir-Signature: <value>" --data-binary @${file} "<url>". ` +
+    "The pull response carries X-Content-Sha256 (read it from headers.txt), which is also " +
+    "the SHA-256 of the downloaded bytes; the hash for the first push is that value " +
+    `(pull or create: ${create} also returns contentSha256). The push response returns ` +
+    "contentSha256, contentBytes and hasUnpublishedChanges: use the new contentSha256 for " +
+    "the next push. The URL is valid for 300 s and the header is the credential: a 404 means " +
+    "it expired or was revoked, so call the tool again. 409 CONFLICT means the draft " +
+    "changed after your pull: pull again and redo the edit. 413 means over 2 MiB, 400 " +
+    "invalid UTF-8, 429 slow down. A push saves the draft only and does not publish. " +
+    "Never write a local file and then send the same content inline through " +
+    `${resource === "pages" ? "kastir_pages_update" : "kastir_scripts_update"} or patch: use ${push}. ` +
+    "With no local copy and small changes, prefer patch to update."
   );
 }
 
 export const GUIDE_TOPICS = {
   "getting-started":
     "Kastir is draft-first: creating a page, script, or split test never activates it. " +
+    "In kastir_pages_list and kastir_scripts_list, hasUnpublishedChanges marks what the panel " +
+    "shows under 'Para publicar', and lastChange tells whether a person or an agent edited last. " +
     "Every creation needs a second call when it is ready: use kastir_pages_publish " +
     "for pages, kastir_scripts_publish for scripts, or kastir_split_tests_update " +
     "with status ACTIVE for split tests. Use kastir_site_get_context for this site's " +
@@ -104,7 +143,7 @@ export const GUIDE_TOPICS = {
     "history with kastir_pages_revisions_*; restore copies into the draft and never " +
     "publishes. Unpublish deactivates the live revision without clearing the pointer. " +
     "Panel vocabulary: 'No ar' = live, 'Fora do ar' = deactivated. To turn a page on " +
-    "like the panel switch, call kastir_pages_publish when there are unpublished " +
+    "like the editor switch, call kastir_pages_publish when there are unpublished " +
     "changes; if it refuses with INVALID_STATE 'no unpublished changes', call " +
     "kastir_pages_activate, which puts the last published revision back live without " +
     "creating a version. kastir_pages_unpublish turns it off (Fora do ar). Activate " +
@@ -117,7 +156,7 @@ export const GUIDE_TOPICS = {
     `${contentEditingRules("scripts")} ` +
     "kastir_scripts_publish with confirmation PUBLISH_SCRIPT puts the current draft " +
     "live. Panel vocabulary: 'No ar' = live, 'Fora do ar' = deactivated. To turn a " +
-    "script on like the panel switch, publish when there are unpublished changes; if " +
+    "script on like the editor switch, publish when there are unpublished changes; if " +
     "it refuses with INVALID_STATE 'no unpublished changes', call " +
     "kastir_scripts_activate (also PUBLISH_SCRIPT), which puts the last published " +
     "revision back live without creating a version and refuses a script that was " +
@@ -143,11 +182,15 @@ export const GUIDE_TOPICS = {
     "Publishing is the activation boundary for pages and scripts: it validates and " +
     "compiles public artifacts. kastir_pages_update and kastir_scripts_update never " +
     "deploy — the live call is kastir_pages_publish / kastir_scripts_publish. " +
-    "Edit drafts with kastir_pages_patch / kastir_scripts_patch (exact search/replace " +
+    "With a shell, edit drafts as local files: kastir_pages_pull / kastir_scripts_pull, edit, " +
+    "kastir_pages_push / kastir_scripts_push (signed URL, curl, 300 s; never resend a local " +
+    "file inline), then publish. kastir_pages_create / kastir_scripts_create return " +
+    "contentSha256 for the first push. Without a local copy, edit with " +
+    "kastir_pages_patch / kastir_scripts_patch (exact search/replace " +
     "guarded by expectedContentSha256) and, before publishing, compare the draft with " +
     "the published revision (content only): kastir_pages_revisions_diff / kastir_scripts_revisions_diff with " +
     'from=publishedRevisionId and to="draft". ' +
-    "Mirror the panel switch ('No ar' / 'Fora do ar'): turn on = publish when the " +
+    "Mirror the editor switch ('No ar' / 'Fora do ar'): turn on = publish when the " +
     "draft has unpublished changes, otherwise kastir_pages_activate / " +
     "kastir_scripts_activate (publish refuses with INVALID_STATE when nothing " +
     "changed; activate restores the last published revision without a new version " +
@@ -161,20 +204,23 @@ export const GUIDE_TOPICS = {
     "Settings describe the site's public identity, locale, timezone, navigation, and " +
     "indexing policy. Read with kastir_settings_get or kastir_site_get_context. " +
     "After a settings mutation, read the settings again because the handshake snapshot " +
-    "is from connection time; credentials are never exposed by these reads.",
+    "is from connection time; credentials are never exposed by these reads. The panel edits " +
+    "the same values in one form with a single Save, so send related changes in one " +
+    "kastir_settings_update instead of one call per field. Administrators can review past " +
+    "changes with kastir_audit_logs_list; source tells the panel (PANEL) from agents (MCP).",
 } satisfies Record<GuideTopic, string>;
 
 const GUIDE_SUMMARIES: Record<GuideTopic, string> = {
   "getting-started": "Draft-first workflow and activation tools.",
   pages:
-    "Draft update, patch, content hash, revisions, publish, activate, deactivate, and trash.",
+    "Draft update, patch, pull/push by signed URL, content hash, revisions, publish, activate, deactivate, and trash.",
   scripts:
-    "Draft update, patch, content hash, revisions, publish/activate, scopes, triggers, and untrusted content.",
+    "Draft update, patch, pull/push by signed URL, content hash, revisions, publish/activate, scopes, triggers, and untrusted content.",
   popups: "Popup compile/runtime behavior and accessible author UI.",
   "split-tests": "Campaign states, destinations, redirects, and stats.",
   media: "Media ids, folders, and queued conversion operations.",
   publishing:
-    "The boundary between saved drafts and public artifacts; patch and diff the draft, publish vs activate.",
+    "The boundary between saved drafts and public artifacts; pull/push, patch and diff the draft, publish vs activate.",
   settings: "Public settings, snapshots, locale, and credentials boundary.",
 };
 

@@ -365,7 +365,7 @@ describe("MCP tools/list", () => {
       [...EXPECTED_FULL_TOOL_NAMES].sort(),
     );
     const fullBytes = Buffer.byteLength(JSON.stringify(fullTools), "utf8");
-    // Phase 45 added 8 revision tools; measured full tools/list ≈ 41.9 kB.
+    // Measured full tools/list: 47,835 bytes with 63 tools (pull and push of page and script drafts included).
     expect(fullBytes).toBeGreaterThan(25_000);
     expect(fullBytes).toBeLessThan(50_000);
 
@@ -390,7 +390,7 @@ describe("MCP tools/list", () => {
     // Mutation names must not appear for read-only tokens (inclui upload/replace da fase 39).
     for (const name of readNames) {
       expect(name).not.toMatch(
-        /_(create|update|patch|publish|unpublish|activate|trash|restore|duplicate|convert|reorder|upload|replace)$/,
+        /_(create|update|patch|push|publish|unpublish|activate|trash|restore|duplicate|convert|reorder|upload|replace)$/,
       );
     }
 
@@ -412,6 +412,89 @@ describe("MCP tools/list", () => {
     await forgedEditor.client.close();
     await forgedEditor.server.close();
   });
+
+  // phase-6:A12: o pull é leitura (cms:read) e o push é escrita do domínio (cms:pages:write ou
+  // cms:scripts:write). Quem só lê descobre as duas tools de pull e nenhuma de push; o EDITOR,
+  // que lê e escreve páginas e scripts, vê as quatro.
+  it("phase-6:A12: lists the four pull and push tools by scope and role", async () => {
+    const pullTools = ["kastir_pages_pull", "kastir_scripts_pull"];
+    const pushTools = ["kastir_pages_push", "kastir_scripts_push"];
+    async function transferToolNames(
+      scopes: readonly string[],
+      role: "ADMIN" | "EDITOR",
+    ) {
+      const connection = await connectedClient(scopes, role);
+      const { tools } = await connection.client.listTools();
+      await connection.client.close();
+      await connection.server.close();
+      return tools
+        .map((tool) => tool.name)
+        .filter((name) => /_(pull|push)$/.test(name))
+        .sort();
+    }
+
+    expect(await transferToolNames(fullScopes, "ADMIN")).toEqual(
+      [...pullTools, ...pushTools].sort(),
+    );
+    expect(await transferToolNames(["cms:read"], "ADMIN")).toEqual(pullTools);
+    expect(await transferToolNames(fullScopes, "EDITOR")).toEqual(
+      [...pullTools, ...pushTools].sort(),
+    );
+    // Cada push exige o escopo de escrita do próprio domínio.
+    expect(
+      await transferToolNames(["cms:read", "cms:scripts:write"], "ADMIN"),
+    ).toEqual([...pullTools, "kastir_scripts_push"].sort());
+    expect(
+      await transferToolNames(["cms:read", "cms:pages:write"], "ADMIN"),
+    ).toEqual([...pullTools, "kastir_pages_push"].sort());
+  });
+
+  it.each([
+    ["pages", "pageId"],
+    ["scripts", "scriptId"],
+  ] as const)(
+    "phase-6:A12: advertises the %s pull and push input contract and the no-publish promise",
+    async (domain, idField) => {
+      const { client, server } = await connectedClient();
+      const { tools } = await client.listTools();
+      const tool = (name: string) => {
+        const found = tools.find((candidate) => candidate.name === name);
+        expect(found, `expected ${name} to be registered`).toBeDefined();
+        return found!;
+      };
+
+      const pull = tool(`kastir_${domain}_pull`);
+      expect(pull.annotations).toMatchObject({
+        readOnlyHint: true,
+        destructiveHint: false,
+      });
+      expect(pull.description).toContain("curl");
+      expect(pull.inputSchema.additionalProperties).toBe(false);
+      expect(pull.inputSchema.required).toEqual([idField]);
+
+      const push = tool(`kastir_${domain}_push`);
+      expect(push.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false,
+      });
+      expect(push.description).toContain("--data-binary");
+      expect(push.description).toContain("expectedContentSha256");
+      expect(push.description).toContain("does not publish");
+      expect(push.inputSchema.additionalProperties).toBe(false);
+      expect([...(push.inputSchema.required ?? [])].sort()).toEqual(
+        ["expectedContentSha256", idField].sort(),
+      );
+      expect(push.inputSchema.properties).toMatchObject({
+        expectedContentSha256: {
+          type: "string",
+          pattern: "^[0-9a-fA-F]{64}$",
+        },
+      });
+
+      await client.close();
+      await server.close();
+    },
+  );
 
   it("rejects unknown arguments instead of silently ignoring them", async () => {
     const { client, server } = await connectedClient();
@@ -484,7 +567,7 @@ describe("MCP tools/list", () => {
     // Serialize tools/list payload to track discovery cost (T14 / phase 36).
     const serializedBytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
     expect(serializedBytes).toBeGreaterThan(0);
-    // Ceiling with ~20% headroom over the measured payload after T11–T12 (~41.9 kB).
+    // Ceiling of 50,000 bytes, ~4.5% above the measured payload (47,835 bytes with 63 tools).
     expect(serializedBytes).toBeLessThan(50_000);
 
     await client.close();

@@ -43,7 +43,8 @@ Snapshots imutáveis e completos de Pages e Custom Code. A política mora em
   `updatedAt` sem mudar o conteúdo); sem ele vale `expectedUpdatedAt`. A
   divergência é `CONFLICT` "… was updated by another request", com o hash
   atual na mensagem quando a conferência é por hash. Restore continua
-  exigindo `expectedUpdatedAt`.
+  exigindo `expectedUpdatedAt` e usa a mesma trava de linha do Save: um restore
+  que esperou um Save em andamento recebe `CONFLICT`.
 
 ## Leitura pública
 

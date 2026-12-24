@@ -17,12 +17,14 @@ Mapa canônico do repo. Leia no início da sessão. **Se uma estrutura, módulo 
 - `lib/Modules/Mcp/Tools/`: superfície das tools MCP, um arquivo por domínio, registradas por `ToolRegistry.ts`; ler antes de criar, renomear ou alterar tool MCP.
 - `lib/Modules/Mcp/Policy.ts`: allowlist de escopos MCP por papel (EDITOR sem `cms:settings:write` e `cms:logs:read`), escopos concedidos no consent OAuth e os guards `requireMcpScope` e `requireMcpAdministrator` que as tools chamam; ler antes de criar tool MCP, mudar o escopo que uma tool exige ou o acesso de um papel ao MCP.
 - `lib/Modules/Mcp/Instructions.ts`: texto `initialize` enviado ao agente, com orçamento de 3000 bytes testado; ler antes de mudar conceitos do produto ou settings expostos ao agente.
+- `lib/Modules/Mcp/DraftTransfer.ts`: pull e push do rascunho de páginas e scripts por URL assinada (emissão, verificação, reautorização a cada uso e as rotas), com `Signature.ts` (HMAC com rótulo de finalidade) e `lib/Modules/Shared/BoundedBody.ts` (corpo com teto); ler antes de mudar `kastir_pages_pull`, `kastir_pages_push`, `kastir_scripts_pull`, `kastir_scripts_push` ou as rotas `app/api/mcp/pages/[pageId]/content` e `app/api/mcp/scripts/[scriptId]/content`.
 - `lib/Modules/Mcp/Guide.ts`: manual `kastir_guide_get`, com tópicos em inglês; ler antes de mudar regra de uso, fluxo ou vocabulário do produto.
 - `docs/reference/mcp-cms-catalogo.md`: catálogo das tools MCP e denylist de exclusão permanente; ler junto com qualquer tool MCP criada ou alterada.
 - `docs/reference/features/`: spec viva por módulo; ler a feature da área antes de mudar comportamento.
 - `lib/Publishing/`: compilação, fila, rebuild e reconcile dos artefatos públicos; ler antes de mudar publicação, rascunho ou publicado.
 - `prisma/schema/`: schema Prisma por domínio; ler antes de qualquer alteração de modelo, que exige parada e aprovação.
-- `lib/i18n/panel.ts`: dicionário do painel com blocos `en` e `pt-BR`; ler antes de alterar texto de UI.
+- `components/Shared/ContentList.tsx`: linha, abas, estado e menu `⋯` das listagens de conteúdo, com as regras de filtro em `listTabs.ts` e a pendência e a última mudança vindas de `lib/Modules/Revisions/listState.ts`; ler antes de mexer em qualquer listagem do CMS.
+- `lib/i18n/panel.ts`: dicionário do painel com blocos `en` e `pt-BR`; a seção `common` chega aos componentes compartilhados (Details, marca de obrigatório, seletor de mídia) por `components/Shared/PanelCommonCopy.tsx`, injetado no layout do painel; ler antes de alterar texto de UI.
 
 ## Ambiente
 
@@ -56,7 +58,7 @@ Migration em produção é irreversível no sentido prático. Não gerar, não a
 
 Autorizado: sim
 Decidido em: 2026-11-03
-Observação: `.github/workflows/quality.yml` roda lint, testes, build, format, audit e gitleaks em push e PR para `main` e `homolog`; os gates de segurança bloqueiam a integração.
+Observação: `.github/workflows/quality.yml` roda lint, testes, build, format, audit e gitleaks em push e PR para `main`; os gates de segurança bloqueiam a integração.
 
 ## Padrões de Código e Engenharia
 
@@ -79,25 +81,25 @@ Observação: `.github/workflows/quality.yml` roda lint, testes, build, format, 
 
 ### Código
 
-| Caminho                                       | Responsabilidade                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------------- |
-| `app/admin/`                                  | Painel admin (auth + panel)                                                 |
-| `app/api/`                                    | Route handlers HTTP — finos; lógica em `lib/Modules/*/Service.ts`           |
-| `app/api/mcp/`, `app/.well-known/`            | Endpoint MCP remoto + metadata OAuth 2.1                                    |
-| `app/p/[slug]`                                | Preview privado de rascunho (autenticado)                                   |
-| `lib/Modules/<Feature>/`                      | Lógica + UI de cada módulo (Pages, Media, Users, Backup…)                   |
-| `lib/Modules/Revisions/`                      | Snapshots, ponteiro publicado e política de histórico (Pages + Custom Code) |
-| `lib/Modules/Mcp/`                            | Servidor MCP — exceção ao padrão dos módulos (ver Arquitetura)              |
-| `lib/Publishing/`                             | Compilação, fila, rebuild, artefatos públicos                               |
-| `lib/Jobs/`                                   | Jobs periódicos (retenção, notificações)                                    |
-| `lib/SideEffects/`                            | Efeitos colaterais entre módulos                                            |
-| `lib/Processing/`, `lib/Cdn/`, `lib/Logging/` | Helpers de baixo nível (mídia, purge de CDN, log)                           |
-| `lib/i18n/panel.ts`                           | `PanelDictionary` — blocos `en`/`pt-BR` sempre atualizados juntos           |
-| `components/Shared/`                          | Shell do painel                                                             |
-| `components/ui/`                              | Primitivos shadcn — sem lógica de domínio                                   |
-| `prisma/schema/`                              | Schema Prisma por domínio                                                   |
-| `public-scripts/admin-bar.ts`                 | Fonte da barra no site publicado                                            |
-| `scripts/bundle-bootstrap.mjs`                | Gera `bootstrap-runtime.mjs` no builder do Docker                           |
+| Caminho                                       | Responsabilidade                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `app/admin/`                                  | Painel admin (auth + panel)                                                  |
+| `app/api/`                                    | Route handlers HTTP — finos; lógica em `lib/Modules/*/Service.ts`            |
+| `app/api/mcp/`, `app/.well-known/`            | Endpoint MCP remoto + metadata OAuth 2.1                                     |
+| `app/p/[slug]`                                | Preview privado de rascunho (autenticado)                                    |
+| `lib/Modules/<Feature>/`                      | Lógica + UI de cada módulo (Pages, Media, Users, Backup…)                    |
+| `lib/Modules/Revisions/`                      | Snapshots, ponteiro publicado e política de histórico (Pages + Custom Code)  |
+| `lib/Modules/Mcp/`                            | Servidor MCP — exceção ao padrão dos módulos (ver Arquitetura)               |
+| `lib/Publishing/`                             | Compilação, fila, rebuild, artefatos públicos                                |
+| `lib/Jobs/`                                   | Jobs periódicos (retenção, notificações)                                     |
+| `lib/SideEffects/`                            | Efeitos colaterais entre módulos                                             |
+| `lib/Processing/`, `lib/Cdn/`, `lib/Logging/` | Helpers de baixo nível (mídia, purge de CDN, log)                            |
+| `lib/i18n/panel.ts`                           | `PanelDictionary` — blocos `en`/`pt-BR` sempre atualizados juntos            |
+| `components/Shared/`                          | Casca do painel (`Sidebar`, `BottomNav`, `CommandSearch`) e peças das listas |
+| `components/ui/`                              | Primitivos shadcn — sem lógica de domínio                                    |
+| `prisma/schema/`                              | Schema Prisma por domínio                                                    |
+| `public-scripts/admin-bar.ts`                 | Fonte dos botões flutuantes no site publicado                                |
+| `scripts/bundle-bootstrap.mjs`                | Gera `bootstrap-runtime.mjs` no builder do Docker                            |
 
 `lib/Modules/X` ↔ `docs/reference/features/X.md` quando o doc existe, com o nome do módulo em maiúsculas (`CustomCode` usa `CUSTOM-CODE.md`). `Auth`, `Backup`, `Mcp`, `Shared` e `SplitTests` não têm doc de feature; o MCP é descrito em `docs/reference/mcp-cms-catalogo.md`.
 
@@ -110,14 +112,16 @@ Observação: `.github/workflows/quality.yml` roda lint, testes, build, format, 
 | `docs/STACK.md`            | Stack técnica e convenções                            |
 | `docs/DESIGN.md`           | Design system do painel                               |
 | `docs/DEPLOY.md`           | Deploy self-host com Docker                           |
+| `docs/assets/`             | Imagens do `README.md`, com dados fictícios           |
 
 - Pasta nova ou renomeada entra também em `docs/README.md`, no mesmo change.
 
 ## Decisões vigentes
 
-| ID       | Decisão vigente                                                                                                                                                                                                                                                                                                                                                    |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| DADOS-01 | O save de páginas e scripts (painel, update e patch MCP) trava a linha com `SELECT ... FOR UPDATE` na transação antes de ler, confere a versão e grava; com `expectedContentSha256` só o hash do conteúdo (SHA-256 dos bytes UTF-8, comparado em minúsculas) é conferido e `expectedUpdatedAt` é ignorado; sem ele vale `expectedUpdatedAt`; o patch exige o hash. |
+| ID       | Decisão vigente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DADOS-01 | O save de páginas e scripts (painel, update e patch MCP) trava a linha com `SELECT ... FOR UPDATE` na transação antes de ler, confere a versão e grava; com `expectedContentSha256` só o hash do conteúdo (SHA-256 dos bytes UTF-8, comparado em minúsculas) é conferido e `expectedUpdatedAt` é ignorado; sem ele vale `expectedUpdatedAt`; o patch exige o hash.                                                                                                                                                                                  |
+| MCP-01   | Credencial curta emitida pelo MCP (pull e push de rascunho por URL assinada) é HMAC-SHA256 de `lib/Modules/Mcp/Signature.ts` com rótulo de finalidade próprio por chave derivada (a mídia fica no modo legado), viaja no cabeçalho `X-Kastir-Signature` e nunca na URL, vincula tipo, método, id, usuário, cliente, token emissor, validade de 300 s e, no PUT, o hash esperado. A cada uso, o servidor reconfere usuário, papel efetivo, escopo, consent mais recente do par e token emissor ativo, e toda negação responde o mesmo 404 NOT_FOUND. |
 
 ## Regras deste repo
 
@@ -140,7 +144,7 @@ Observação: `.github/workflows/quality.yml` roda lint, testes, build, format, 
 - **Mídia**: arquivos em `public/uploads/{mediaId}/...`. `READY` no banco **não garante** que o arquivo existe — `MediaService.reconcilePublicReadiness` corrige órfãos.
 - **Backup**: restore/import é replace total numa transação que **apaga a tabela `Session` inteira**, inclusive a sessão de quem disparou. Um 401 no polling logo depois costuma significar sucesso, não falha.
 - **Jobs vs. fila**: `lib/Jobs/` = manutenção agendada; `lib/Publishing/queue.ts` = fila de publicação; `lib/SideEffects/` = reação entre módulos (evita import circular com o `Service.ts` dono).
-- **MCP** (exceção ao padrão de módulo): OAuth 2.1 próprio (`TokenIntrospection.ts`, `TokenVerification.ts`, `Consent.ts`), tools em `Tools/` (`ToolRegistry.ts` + um arquivo por domínio: Pages, Media, Logs, SplitTests, Settings, Scripts, Site; mais `Shared.ts`, com guards de escopo e helpers comuns, e `publicSiteSettings.ts`, com a allowlist de settings não sensíveis expostos pelo MCP), manual sob demanda em `Guide.ts` (servido pelo MCP; o painel não exibe), audit em `Audit.ts`. Contrato de exclusão: regra inviolável 3 (MCP nunca expõe exclusão permanente).
+- **MCP** (exceção ao padrão de módulo): OAuth 2.1 próprio (`TokenIntrospection.ts`, `TokenVerification.ts`, `Consent.ts`), tools em `Tools/` (`ToolRegistry.ts` + um arquivo por domínio: Pages, Media, Logs, SplitTests, Settings, Scripts, Site; mais `Shared.ts`, com guards de escopo e helpers comuns, e `publicSiteSettings.ts`, com a allowlist de settings não sensíveis expostos pelo MCP), manual sob demanda em `Guide.ts` (servido pelo MCP; o painel não exibe), audit em `Audit.ts`, transferência de rascunho por URL assinada em `DraftTransfer.ts` e `Signature.ts` (rotas `app/api/mcp/pages/[pageId]/content` e `app/api/mcp/scripts/[scriptId]/content`, que autenticam pelo cabeçalho `X-Kastir-Signature` e não pelo Bearer) com o corpo limitado por `lib/Modules/Shared/BoundedBody.ts`. Contrato de exclusão: regra inviolável 3 (MCP nunca expõe exclusão permanente).
 
 ### Comandos
 
@@ -188,15 +192,11 @@ Mapa de o quê verificar (não “printar tudo”):
 - Guard: o `.env` canônico **já deve** ser localhost — se o processo herdar URL remota, sobrescreva **só as variáveis do processo** para loopback.
 - Stack local: os serviços de `## Ambiente`; confirme que estão ativos antes de testar. Depois: `pnpm exec prisma migrate deploy` e boot do app (Master via instrumentation). URLs canônicas no `.env` = loopback.
 
-### Eixos de ações no CMS (lei E/D)
+### Ações nas listagens do CMS
 
-Layout global das listagens e da barra de seleção em massa:
+Ordem única em Páginas, Scripts e Split tests, sobre as peças de `components/Shared/ContentList.tsx` (reutilizar, não refazer linha própria):
 
-| Lado         | Papel                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------ |
-| **Esquerda** | Não-destrutivo: editar, alterar, duplicar, quick-edit (raio), mover, restaurar, status, abrir/preview, copiar URL… |
-| **Direita**  | **Só** destrutivo: lixeira / exclusão permanente / equivalentes                                                    |
-
-- **Linha (referência Pages):** no cluster esquerdo a ordem desejada é `duplicar → editar (lápis) → quick-edit (raio)` (peças ausentes em outros módulos são omitidas, não inventadas). Lixeira sozinha à direita.
-- **Bulk (`BulkActionBar`):** slots explícitos `actions` (E) e `destructiveActions` (D) — não misturar lixeira no mesmo grupo do mover.
-- Users e telas fora do padrão de lista/bulk **não** entram no mapa de estados só por completude; a lei ainda vale se a tela ganhar o mesmo padrão.
+- **Linha:** à direita ficam só os atalhos (publicar, quando há pendência, e ver ou editar) e o menu `⋯`, que tem todas as ações. A **lixeira é sempre a última opção do `⋯`**, em vermelho e depois de um separador; nunca um botão solto na linha. Ações que o módulo não tem são omitidas, não inventadas.
+- **Lixeira (aba):** restaurar e, por último, excluir permanentemente, só para quem o papel permite.
+- **Bulk (`BulkActionBar`):** não destrutivo à esquerda (`actions`), destrutivo à direita e em vermelho (`destructiveActions`); não misturar lixeira no grupo do mover.
+- Telas fora do padrão de lista seguem a regra se ganharem o mesmo padrão.

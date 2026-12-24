@@ -14,6 +14,7 @@ import { BottomNav } from "@/components/Shared/BottomNav";
 import { MENU_VISIBILITY_STORAGE_KEY } from "@/components/Shared/useMenuVisibility";
 import {
   GuidedTour,
+  highlightTourTarget,
   resolveTourTarget,
 } from "@/lib/Modules/Onboarding/Components/GuidedTour";
 import { tourAnchorId } from "@/lib/Modules/Onboarding/tourAnchors";
@@ -31,6 +32,14 @@ import { getPanelDictionary } from "@/lib/i18n/panel";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+// O jsdom não implementa `matchMedia`; o tour o usa para reavaliar o alvo em `lg`.
+beforeEach(() => {
+  window.matchMedia = vi.fn(() => ({
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+});
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/pages",
@@ -113,17 +122,17 @@ describe("guided tour card: breakpoint da navegação", () => {
 });
 
 /**
- * Fase 3, R3 (spec A10; design › Shell › Responsivo): entre 768 e 1023 px a nav superior está
- * escondida e a BottomNav só mostra os itens primários; Users (e Split Tests) vivem no diálogo
+ * Fase 3, R3 (spec A10; design › Shell › Responsivo): entre 768 e 1023 px o menu lateral está
+ * escondido e a BottomNav só mostra os itens primários; Users (e Split Tests) vivem no diálogo
  * "Mais", que nem monta os itens fechado. O passo do tour precisa de um alvo visível: o próprio
  * link quando ele está numa nav visível, o botão "Mais" quando o item está no overflow.
  *
  * O jsdom não aplica CSS, então o layout é emulado: `getClientRects` devolve vazio para um
  * elemento escondido pelas classes de breakpoint que a casca realmente usa (`hidden` +
- * `lg:flex` na nav superior, `lg:hidden` na BottomNav real, renderizada aqui). A nav superior é
+ * `lg:flex` no menu lateral, `lg:hidden` na BottomNav real, renderizada aqui). O menu lateral é
  * um stand-in com as mesmas âncoras e classes (a real é coberta por `responsive-shell.test.tsx`).
  */
-describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", () => {
+describe("guided tour: alvo do passo entre menu lateral, BottomNav e overflow", () => {
   const dictionary = getPanelDictionary("en");
   const menuItems = visibleMenuItems("MASTER");
   const { overflow } = partitionBottomNav(menuItems);
@@ -147,7 +156,7 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
     return true;
   }
 
-  /** Monta o shell (nav superior, wrapper de rota, BottomNav real e tour) numa largura. */
+  /** Monta o shell (menu lateral, wrapper de rota, BottomNav real e tour) numa largura. */
   function renderShell(
     width: number,
     options: { hiddenKeys?: string[]; tourDismissed?: boolean } = {},
@@ -180,8 +189,8 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
           createElement(
             "nav",
             {
-              className: "hidden min-w-0 items-center gap-4 lg:flex xl:gap-8",
-              "data-testid": "panel-top-nav",
+              className: "hidden flex-col lg:flex",
+              "data-testid": "panel-side-nav",
             },
             menuItems
               .filter((item) => !hiddenKeys.includes(item.key))
@@ -221,8 +230,8 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
       container,
       moreButton,
       root,
-      topNav: container.querySelector<HTMLElement>(
-        '[data-testid="panel-top-nav"]',
+      sideNav: container.querySelector<HTMLElement>(
+        '[data-testid="panel-side-nav"]',
       ),
       /** Clica em "Next" `times` vezes (cada clique troca de passo). */
       next(times: number) {
@@ -253,7 +262,7 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
     document.body.innerHTML = "";
   });
 
-  it("abaixo de lg, passo cuja âncora está visível na BottomNav usa a própria âncora, não a da nav superior escondida", () => {
+  it("abaixo de lg, passo cuja âncora está visível na BottomNav usa a própria âncora, não a do menu lateral escondido", () => {
     const shell = renderShell(NARROW);
 
     const current = shell.current();
@@ -282,7 +291,7 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
         ?.querySelector('[data-tour-anchor="tour-pages"]')
         ?.getAttribute("aria-current"),
     ).toBe("page");
-    // Nenhum data-tour-anchor novo: só a nav superior e o wrapper de rota têm tour-users.
+    // Nenhum data-tour-anchor novo: só o menu lateral e o wrapper de rota têm tour-users.
     expect(
       shell.bottomNav?.querySelector('[data-tour-anchor="tour-users"]'),
     ).toBeNull();
@@ -295,15 +304,15 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
     expect(document.querySelectorAll("[data-tour-current]")).toHaveLength(0);
   });
 
-  it("de lg em diante nada muda: o passo destaca o link da nav superior e o Mais não é tocado", () => {
+  it("de lg em diante nada muda: o passo destaca o link do menu lateral e o Mais não é tocado", () => {
     const shell = renderShell(WIDE);
 
     expect(shell.current()).toEqual([
-      shell.topNav?.querySelector('[data-tour-anchor="tour-pages"]'),
+      shell.sideNav?.querySelector('[data-tour-anchor="tour-pages"]'),
     ]);
     shell.next(3); // Users
     expect(shell.current()).toEqual([
-      shell.topNav?.querySelector('[data-tour-anchor="tour-users"]'),
+      shell.sideNav?.querySelector('[data-tour-anchor="tour-users"]'),
     ]);
     expect(shell.moreButton?.hasAttribute("data-tour-current")).toBe(false);
 
@@ -331,7 +340,7 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
     act(() => shell.root.unmount());
   });
 
-  it("é genérico: qualquer item de overflow cai no Mais abaixo de lg e na nav superior de lg em diante", () => {
+  it("é genérico: qualquer item de overflow cai no Mais abaixo de lg e no menu lateral de lg em diante", () => {
     for (const item of overflow) {
       const anchor = tourAnchorId(item.key);
 
@@ -343,12 +352,48 @@ describe("guided tour: alvo do passo entre nav superior, BottomNav e overflow", 
 
       const wide = renderShell(WIDE, { tourDismissed: true });
       expect(resolveTourTarget(anchor)).toBe(
-        wide.topNav?.querySelector(`[data-tour-anchor="${anchor}"]`),
+        wide.sideNav?.querySelector(`[data-tour-anchor="${anchor}"]`),
       );
       act(() => wide.root.unmount());
       document.body.innerHTML = "";
       vi.restoreAllMocks();
     }
+  });
+
+  it("move o destaque para o novo alvo visível quando a viewport cruza lg e limpa ao encerrar", () => {
+    const narrow = document.createElement("a");
+    const wide = document.createElement("a");
+    for (const link of [narrow, wide]) link.dataset.tourAnchor = "tour-move";
+    const nav = document.createElement("nav");
+    nav.append(narrow, wide);
+    document.body.append(nav);
+    const visible = (link: HTMLElement, rendered: boolean) =>
+      vi
+        .spyOn(link, "getClientRects")
+        .mockReturnValue((rendered ? [{}] : []) as unknown as DOMRectList);
+    visible(narrow, true);
+    visible(wide, false);
+    let onChange: (() => void) | undefined;
+    const removeEventListener = vi.fn();
+
+    const cleanup = highlightTourTarget("tour-move", {
+      addEventListener: (_: string, listener: unknown) => {
+        onChange = listener as () => void;
+      },
+      removeEventListener,
+    } as unknown as MediaQueryList);
+    expect(narrow.dataset.tourCurrent).toBe("true");
+
+    visible(narrow, false);
+    visible(wide, true);
+    onChange?.();
+    expect(narrow.dataset.tourCurrent).toBeUndefined();
+    expect(wide.dataset.tourCurrent).toBe("true");
+
+    cleanup();
+    expect(wide.dataset.tourCurrent).toBeUndefined();
+    expect(removeEventListener).toHaveBeenCalledOnce();
+    nav.remove();
   });
 
   it("item ocultado da nav pela preferência de menu não é anunciado pelo Mais: o passo cai no wrapper da rota, como antes", () => {

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +18,7 @@ import {
 import { MediaService, type MediaDatabase } from "@/lib/Modules/Media/Service";
 import type { MediaFileRecord } from "@/lib/Modules/Media/Types";
 import { createMediaStorage } from "@/lib/Processing/mediaStorage";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 describe("isPublicMediaUrlReady", () => {
   it("allows copy only when processing is READY", () => {
@@ -72,9 +73,7 @@ describe("MediaService public readiness", () => {
   });
 
   afterEach(async () => {
-    await Promise.all(
-      roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-    );
+    await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
   });
 
   function record(overrides: Partial<MediaFileRecord> = {}): MediaFileRecord {

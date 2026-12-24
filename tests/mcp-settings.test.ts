@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  updateMcpSettings,
+  registerSettingsTools,
+} from "@/lib/Modules/Mcp/Tools/Settings";
+import { SettingsDomainError } from "@/lib/Modules/Settings/Types";
 
 const updateSettings = vi.hoisted(() => vi.fn());
 const getSettings = vi.hoisted(() => vi.fn());
@@ -71,8 +76,6 @@ const updateResult = {
 describe("MCP kastir_settings_update", () => {
   it("passes the parsed input and MCP audit context to the service", async () => {
     updateSettings.mockResolvedValueOnce(updateResult);
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     const result = await updateMcpSettings(adminContext, validInput);
 
@@ -105,9 +108,6 @@ describe("MCP kastir_settings_update", () => {
   });
 
   it("rejects cloudflareApiToken and cloudflareZoneId as unknown keys", async () => {
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
-
     await expect(
       updateMcpSettings(adminContext, {
         ...validInput,
@@ -124,16 +124,12 @@ describe("MCP kastir_settings_update", () => {
   });
 
   it("rejects a new siteUrl without confirmSiteUrl", async () => {
-    const { SettingsDomainError } =
-      await import("@/lib/Modules/Settings/Types");
     updateSettings.mockRejectedValueOnce(
       new SettingsDomainError(
         "CONFIRMATION_REQUIRED",
         "Confirm the public URL before saving it",
       ),
     );
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     await expect(
       updateMcpSettings(adminContext, {
@@ -159,8 +155,6 @@ describe("MCP kastir_settings_update", () => {
         siteUrl: "https://other.example.com",
       },
     });
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     const result = await updateMcpSettings(adminContext, {
       ...validInput,
@@ -181,8 +175,6 @@ describe("MCP kastir_settings_update", () => {
 
   it("blocks EDITOR even if the token somehow carries the scope", async () => {
     const editorWithScope = { ...adminContext, role: "EDITOR" as const };
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     await expect(
       updateMcpSettings(editorWithScope, validInput),
@@ -194,8 +186,6 @@ describe("MCP kastir_settings_update", () => {
 
   it("blocks ADMIN when the scope itself is missing", async () => {
     const adminNoScope = { ...adminContext, scopes: ["cms:read"] as const };
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     await expect(
       updateMcpSettings(adminNoScope, validInput),
@@ -212,8 +202,6 @@ describe("MCP kastir_settings_update", () => {
         revisionRetentionLimit: 30,
       },
     });
-    const { updateMcpSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
     const { revisionRetentionLimit: _omitted, ...withoutRetention } =
       validInput;
 
@@ -230,8 +218,6 @@ describe("MCP kastir_settings_update", () => {
 
   it("does not register the tool under any name other than kastir_settings_update", async () => {
     const server = { registerTool: vi.fn() };
-    const { registerSettingsTools } =
-      await import("@/lib/Modules/Mcp/Tools/Settings");
 
     registerSettingsTools(server as never, adminContext);
 

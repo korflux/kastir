@@ -56,6 +56,7 @@ describe("MCP OAuth token verification", () => {
       active: true,
       sub: "user-1",
       client_id: "claude-client",
+      jti: "token-row-1",
       iss: "http://localhost:3000/api/auth",
       aud: "http://localhost:3000/api/mcp",
       scope: "cms:read cms:pages:publish unknown:scope",
@@ -92,7 +93,47 @@ describe("MCP OAuth token verification", () => {
       clientId: "claude-client",
       resource: "http://localhost:3000/api/mcp",
       requestId: "request-123",
+      accessTokenId: "token-row-1",
     });
+  });
+
+  it("leaves accessTokenId unset when the token record carries no row id", async () => {
+    introspectMcpAccessToken.mockResolvedValueOnce({
+      active: true,
+      sub: "user-1",
+      client_id: "claude-client",
+      scope: "cms:read",
+    });
+    findUnique.mockResolvedValueOnce({
+      id: "user-1",
+      name: "Editor",
+      email: "editor@example.test",
+      role: "EDITOR",
+      isMaster: false,
+    });
+
+    const { authenticateMcpRequest } =
+      await import("@/lib/Modules/Mcp/TokenVerification");
+    const context = await authenticateMcpRequest(
+      new Request("http://localhost:3000/api/mcp", {
+        headers: { Authorization: "Bearer opaque-token" },
+      }),
+    );
+
+    expect(context).not.toHaveProperty("accessTokenId");
+  });
+
+  it("exports getRequestId: keeps a safe x-request-id and replaces an unsafe one", async () => {
+    const { getRequestId } =
+      await import("@/lib/Modules/Mcp/TokenVerification");
+    const request = (value?: string) =>
+      new Request("http://localhost:3000/api/mcp", {
+        headers: value === undefined ? {} : { "x-request-id": value },
+      });
+
+    expect(getRequestId(request("request-123"))).toBe("request-123");
+    expect(getRequestId(request("a".repeat(129)))).not.toBe("a".repeat(129));
+    expect(getRequestId(request())).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("rejects an active token when its user no longer exists", async () => {

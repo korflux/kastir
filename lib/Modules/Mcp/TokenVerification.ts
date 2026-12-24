@@ -24,7 +24,12 @@ export function getMcpBearerToken(authorization: string | null): string {
   return parts[1];
 }
 
-function getRequestId(request: Request): string {
+/**
+ * Id de correlação da requisição: reaproveita `x-request-id` quando é ASCII
+ * imprimível sem espaço e até 128 caracteres; senão gera um UUID. Exportado
+ * para as rotas de pull e push registrarem o mesmo id que o MCP.
+ */
+export function getRequestId(request: Request): string {
   const supplied = request.headers.get("x-request-id");
 
   const isSafeRequestId =
@@ -77,6 +82,8 @@ export async function authenticateMcpRequest(
   const tokenClientId =
     getClaimString(claims, "client_id") ?? getClaimString(claims, "azp");
 
+  const accessTokenId = getClaimString(claims, "jti");
+
   if (!userId || !tokenClientId) {
     throw new McpAuthenticationError();
   }
@@ -120,5 +127,6 @@ export async function authenticateMcpRequest(
     clientId: tokenClientId,
     resource,
     requestId: getRequestId(request),
+    ...(accessTokenId ? { accessTokenId } : {}),
   };
 }

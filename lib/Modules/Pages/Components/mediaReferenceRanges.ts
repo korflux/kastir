@@ -1,5 +1,5 @@
 /**
- * Pure detection of clickable media references in raw page HTML/CSS —
+ * Pure detection of media references in raw page HTML/CSS —
  * `<img src="...">` and `url(...)` inside a `style="..."` attribute or an
  * embedded `<style>` block. Isolated from PageEditor/CodeMirror so it stays
  * unit-testable without a browser.
@@ -69,4 +69,18 @@ export function findMediaReferenceRanges(doc: string): MediaReferenceRange[] {
   }
 
   return ranges.sort((a, b) => a.from - b.from);
+}
+
+/**
+ * Endereço que o painel pode desenhar. A CSP do painel só aceita imagens do próprio site e
+ * `data:`; as de outro site (e as relativas, que aqui apontariam para o painel) ficam com o ícone.
+ */
+export function isPreviewableImageUrl(url: string): boolean {
+  return /^\/(?!\/)/.test(url) || /^data:image\//i.test(url);
+}
+
+/** Nome curto para mostrar: o arquivo, sem pasta nem parâmetros. */
+export function imageLabel(url: string): string {
+  if (/^data:/i.test(url)) return "data:";
+  return url.split(/[?#]/)[0].split("/").pop() || url;
 }

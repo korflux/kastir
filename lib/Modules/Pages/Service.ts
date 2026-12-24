@@ -4,6 +4,7 @@ import {
   createPageSchema,
   pageObjectLabel,
   patchPageSchema,
+  previewPageSchema,
   updatePageSchema,
 } from "@/lib/Modules/Pages/Schema";
 import {
@@ -17,10 +18,16 @@ import {
   mapSlugConflict,
   normalizeSeo,
   pageNotFound,
+  toPageSnapshot,
   validationError,
   type PageDatabase,
   type PageListWhere,
 } from "@/lib/Modules/Pages/lifecycle";
+import {
+  listStateStores,
+  readListStates,
+} from "@/lib/Modules/Revisions/listState";
+import { pageSnapshotFingerprint } from "@/lib/Modules/Revisions/snapshot";
 import type { PageRevisionRecord } from "@/lib/Modules/Revisions/Types";
 import { logEvent } from "@/lib/Logging/logEvent";
 import type { LogEventContext } from "@/lib/Logging/logEvent";
@@ -222,7 +229,7 @@ export class PageService {
       include,
     });
     const withSnippets = this.addActiveSnippetCount(pages);
-    if (!options.includeDeleted) return withSnippets;
+    if (!options.includeDeleted) return this.attachListState(withSnippets);
     return this.attachDeletedByActors(withSnippets);
   }
 
@@ -278,6 +285,20 @@ export class PageService {
         deletedBy: user ? { id: user.id, name: user.name } : null,
       };
     });
+  }
+
+  /** Pendência de publicação e última mudança de cada página da lista. */
+  private async attachListState(pages: PageRecord[]): Promise<PageRecord[]> {
+    const states = await readListStates(
+      pages.map((page) => ({
+        id: page.id,
+        publishedRevisionId: page.publishedRevisionId,
+        fingerprint: pageSnapshotFingerprint(toPageSnapshot(page)),
+      })),
+      "PAGE",
+      listStateStores(this.database, "pageRevision"),
+    );
+    return pages.map((page, index) => ({ ...page, ...states[index] }));
   }
 
   /** Resolve folderId exato ou `{ in: subtree }` quando includeDescendants. */
@@ -391,8 +412,9 @@ export class PageService {
       this.database.page.count({ where }),
     ]);
 
+    const items = this.addActiveSnippetCount(pages);
     return {
-      items: this.addActiveSnippetCount(pages),
+      items: options.includeDeleted ? items : await this.attachListState(items),
       total,
       page,
       pageSize,
@@ -441,6 +463,25 @@ export class PageService {
       includeAdminBar: false,
     });
     return previewCompiler(page);
+  }
+
+  /**
+   * Compila a prévia embutida no painel: a página com o texto do editor no lugar do rascunho
+   * salvo. Só lê: não grava rascunho, estado nem arquivo. Página na lixeira não é encontrada.
+   */
+  async compileDraftPreview(input: unknown): Promise<string> {
+    const { pageId, content } = parseOrThrow(
+      previewPageSchema.safeParse(input),
+    );
+    const page = pageId ? await this.getPage(pageId) : null;
+    const compile = createPageCompiler(this.database, {
+      includeAdminBar: false,
+    });
+    return compile({
+      ...page,
+      id: page?.id,
+      content: content ?? page?.content ?? "",
+    });
   }
 
   /**

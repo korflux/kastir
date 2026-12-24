@@ -79,6 +79,7 @@ function createDatabase(input: {
   scopes?: Array<{ snippetId: string; pageId: string }>;
   master?: { id: string } | null;
   failSnippetRevisionFor?: string;
+  failPageRevisionFor?: string;
   /** Revisões que já existem no banco (unique por recurso + fingerprint). */
   existingPageRevisions?: Array<{
     id: string;
@@ -169,6 +170,9 @@ function createDatabase(input: {
         },
       ),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        if (data.pageId === input.failPageRevisionFor) {
+          throw new Error("boom: <h1>secret page</h1>");
+        }
         createdPages.push(data);
         return { id: "rev-page-1" };
       }),
@@ -458,6 +462,48 @@ describe("backfillPublishedRevisions", () => {
     expect(result).toEqual({ pages: 0, snippets: 0 });
     expect(database.user.findFirst).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps backfilling the other pages and scripts when one page fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { database, pages, snippets } = createDatabase({
+      pages: [
+        livePage({ id: "page-bad" }),
+        livePage({ id: "page-good", slug: "good" }),
+      ],
+      snippets: [storedSnippet()],
+      failPageRevisionFor: "page-bad",
+    });
+
+    const result = await backfillPublishedRevisions(database);
+
+    expect(result).toEqual({ pages: 1, snippets: 1 });
+    expect(pages[0]!.publishedRevisionId).toBeNull();
+    expect(pages[1]!.publishedRevisionId).toBe("rev-page-1");
+    expect(snippets[0]!.publishedRevisionId).toBe("rev-snip-live");
+
+    expect(error).toHaveBeenCalledTimes(1);
+    const logged = error.mock.calls[0]!.join(" ");
+    expect(logged).toContain("page-bad");
+    // A mensagem do erro pode carregar o conteúdo da página: não vai para o log.
+    expect(logged).not.toContain("secret page");
+  });
+
+  it("reuses the winner's revision when another instance wins the race on the unique", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { database, pages } = createDatabase({ pages: [livePage()] });
+    database.pageRevision.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "rev-winner" });
+    database.pageRevision.create.mockRejectedValueOnce(
+      new Error("Unique constraint failed"),
+    );
+
+    const result = await backfillPublishedRevisions(database);
+
+    expect(result.pages).toBe(1);
+    expect(pages[0]!.publishedRevisionId).toBe("rev-winner");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("keeps backfilling the other scripts when one revision fails", async () => {

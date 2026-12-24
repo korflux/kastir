@@ -1,3 +1,4 @@
+import { listCopyEn, listCopyPtBr, type ListCopy } from "@/lib/i18n/listCopy";
 import type { McpScope } from "@/lib/Modules/Mcp/Scopes";
 import {
   NEW_POPUP_TEMPLATE_EN,
@@ -48,8 +49,6 @@ export type PublishingCopy = {
   switchOff: string;
   /** Switch: fora do ar e nunca publicada (texto com gênero do módulo). */
   switchNeverPublished: string;
-  /** Rótulo curto do estado fora do ar no mobile da listagem (nome acessível segue completo). */
-  switchOffShort: string;
   /** Nome acessível do switch quando está fora do ar (a ação de ligar). */
   switchTurnOn: string;
   /** Nome acessível do switch quando está no ar (a ação de desligar). */
@@ -114,7 +113,6 @@ export type PagesPublishingCopy = PublishingCopy & {
 const PUBLISHING_SHARED_EN: Omit<PublishingCopy, keyof PublishingModuleCopy> = {
   switchLive: "Live",
   switchOff: "Offline",
-  switchOffShort: "Off",
   switchTurnOn: "Put live",
   switchTurnOff: "Take offline",
   unpublishTitle: "Take offline?",
@@ -153,7 +151,6 @@ const PUBLISHING_SHARED_PT_BR: Omit<
 > = {
   switchLive: "No ar",
   switchOff: "Fora do ar",
-  switchOffShort: "Fora",
   switchTurnOn: "Colocar no ar",
   switchTurnOff: "Tirar do ar",
   unpublishTitle: "Tirar do ar?",
@@ -188,7 +185,6 @@ const PUBLISHING_SHARED_PT_BR: Omit<
 
 export type PanelDictionary = {
   login: {
-    eyebrow: string;
     title: string;
     description: string;
     email: string;
@@ -199,9 +195,9 @@ export type PanelDictionary = {
     invalidForm: string;
     tooManyAttempts: string;
     unavailable: string;
+    forgot: string;
   };
   mcpConsent: {
-    eyebrow: string;
     title: string;
     description: string;
     client: string;
@@ -211,8 +207,6 @@ export type PanelDictionary = {
     resource: string;
     scopesTitle: string;
     scopes: Record<McpScope, string>;
-    allowed: string;
-    notAllowed: string;
     unknownScope: string;
     allow: string;
     deny: string;
@@ -220,16 +214,17 @@ export type PanelDictionary = {
     error: string;
     invalidRequest: string;
     invalidRole: string;
+    deniedTitle: string;
+    neverTitle: string;
+    neverDelete: string;
+    technicalDetails: string;
+    revokeHint: string;
   };
   mcpConnections: {
     title: string;
     description: string;
     endpoint: string;
-    client: string;
-    user: string;
-    scopes: string;
     created: string;
-    updated: string;
     lastTokenIssued: string;
     active: string;
     inactive: string;
@@ -244,6 +239,16 @@ export type PanelDictionary = {
     cancel: string;
     /** Nome acessível do botão de fechar (X) dos diálogos deste módulo. */
     close: string;
+    copy: string;
+    copied: string;
+    howTitle: string;
+    how: Array<{ client: string; steps: string[] }>;
+    connected: string;
+    by: string;
+    permissionsCount: string;
+    emptyDetail: string;
+    revokeTitle: string;
+    revokeDescription: string;
   };
   menu: {
     home: string;
@@ -253,6 +258,9 @@ export type PanelDictionary = {
     scripts: string;
     splitTests: string;
     users: string;
+    connections: string;
+    logs: string;
+    settings: string;
   };
   bulk: {
     selected: string;
@@ -273,11 +281,7 @@ export type PanelDictionary = {
     noPermission: string;
   };
   backup: {
-    title: string;
-    description: string;
-    exportTitle: string;
     exportDescription: string;
-    exportButton: string;
     /** CTA do mockup ("Create a Snapshot"). */
     createSnapshot: string;
     exportWorking: string;
@@ -286,7 +290,6 @@ export type PanelDictionary = {
     importDescription: string;
     importChooseFile: string;
     /** Botão "Select Archive" do mockup. */
-    selectArchive: string;
     importStage: string;
     importConfirm: string;
     importWorking: string;
@@ -297,9 +300,8 @@ export type PanelDictionary = {
     restoreWorking: string;
     delete: string;
     confirmationLabel: string;
-    confirmationHint: string;
+    /** Dica ao lado de cada snapshot; `{phrase}` é a frase de confirmação. */
     targetOrigin: string;
-    sourceOrigin: string;
     replacements: string;
     jobStatus: string;
     refresh: string;
@@ -317,7 +319,6 @@ export type PanelDictionary = {
     sessionEndedImportDescription: string;
     goToLogin: string;
     /** Seção de agendamento de snapshot automático (fase 33). */
-    autoTitle: string;
     autoDescription: string;
     autoEnabled: string;
     autoIntervalDays: string;
@@ -332,6 +333,34 @@ export type PanelDictionary = {
     cancel: string;
     /** Nome acessível do botão de fechar (X) dos diálogos deste módulo. */
     close: string;
+    restoreTitle: string;
+    restoreDescription: string;
+    deleteTitle: string;
+    deleteDescription: string;
+    deleting: string;
+  };
+  /** Textos de componentes compartilhados entre módulos (ver `PanelCommonCopyProvider`). */
+  common: {
+    /** Título da coluna Details dos editores. */
+    details: string;
+    /** Anunciado ao leitor de tela pela marca de campo obrigatório. */
+    required: string;
+    mediaPicker: {
+      folder: string;
+      allMedia: string;
+      search: string;
+      empty: string;
+      loading: string;
+      /** Troca de imagem no código: comparação, dica da miniatura e aviso com Desfazer. */
+      current: string;
+      replacement: string;
+      chooseBelow: string;
+      swapHint: string;
+      swapped: string;
+      undo: string;
+    };
+    /** Listagens de Páginas, Scripts e Split tests (`lib/i18n/listCopy.ts`). */
+    list: ListCopy;
   };
   shell: {
     brand: string;
@@ -346,6 +375,12 @@ export type PanelDictionary = {
     setup: string;
     more: string;
     closeMore: string;
+    /** Título do grupo de telas de sistema do menu lateral. */
+    system: string;
+    /** Busca do painel (Ctrl K). */
+    search: string;
+    searchPlaceholder: string;
+    searchEmpty: string;
     /** Preferência local de quais abas do menu ficam visíveis. */
     customizeMenu: string;
     customizeMenuDescription: string;
@@ -392,19 +427,31 @@ export type PanelDictionary = {
     greetingMorning: string;
     greetingAfternoon: string;
     greetingEvening: string;
-    subtitle: string;
     newPage: string;
-    overview: string;
-    pagesUnit: string;
-    mediasUnit: string;
-    scriptsUnit: string;
-    splitTestsUnit: string;
-    usersUnit: string;
-    pagesDetail: string;
-    mediasDetail: string;
-    scriptsDetail: string;
-    splitTestsDetail: string;
-    usersDetail: string;
+    /** Pendências de publicação. */
+    pendingTitle: string;
+    pendingEmpty: string;
+    pendingEmptyDetail: string;
+    /** `{count}` itens além dos mostrados. */
+    pendingMore: string;
+    kindPage: string;
+    kindScript: string;
+    review: string;
+    recentTitle: string;
+    recentEmpty: string;
+    viewAll: string;
+    siteTitle: string;
+    livePages: string;
+    activeScripts: string;
+    activeTests: string;
+    mediaFiles: string;
+    /** `{count}` arquivos e `{size}` em MB. */
+    mediaDetail: string;
+    people: string;
+    lastBackup: string;
+    noBackup: string;
+    agents: string;
+    unavailable: string;
   };
   tour: {
     title: string;
@@ -432,18 +479,14 @@ export type PanelDictionary = {
     newPage: string;
     searchBy: string;
     allPages: string;
+    /** Filtro de pasta da lista, sem pasta escolhida. */
+    allFolders: string;
     folderDescription: string;
 
     trashDescription: string;
     titleLabel: string;
-    /** Label do campo no editor (Figma: Name) e texto do botão de ordenação mobile da listagem. */
+    /** Label do campo no editor (Figma: Name). */
     nameLabel: string;
-    /**
-     * Nome acessível do botão de ordenação mobile da listagem, com a direção atual
-     * (`asc` = A a Z, `desc` = Z a A). O botão alterna a direção; o texto visível é `nameLabel`.
-     */
-    sortNameAsc: string;
-    sortNameDesc: string;
     pageColumn: string;
     author: string;
     /** Coluna na lixeira: quem moveu a página pro trash. */
@@ -461,8 +504,25 @@ export type PanelDictionary = {
     deleted: string;
     actions: string;
     edit: string;
-    preview: string;
-    viewPublished: string;
+    /** Prévia dentro do painel: modo Página do editor e botão "Ver" da lista. */
+    viewer: {
+      modeLabel: string;
+      code: string;
+      page: string;
+      deviceLabel: string;
+      computer: string;
+      tablet: string;
+      phone: string;
+      view: string;
+      edit: string;
+      openLive: string;
+      openDraft: string;
+      loading: string;
+      error: string;
+      tooMany: string;
+      retry: string;
+      externalAssets: string;
+    };
     publicUrl: string;
     copyUrl: string;
     back: string;
@@ -520,6 +580,7 @@ export type PanelDictionary = {
     title: string;
     description: string;
     allMedia: string;
+    allFolders: string;
     folders: string;
     folderDescription: string;
     upload: string;
@@ -571,16 +632,7 @@ export type PanelDictionary = {
   };
   settings: {
     title: string;
-    description: string;
-    /** Título/descrição da aba General (Setup). */
-    generalTitle: string;
-    generalDescription: string;
-    /** Título/descrição da aba Settings (Setup). */
-    settingsTitle: string;
-    settingsDescription: string;
-    general: string;
     siteTitle: string;
-    siteTitleHelp: string;
     tagline: string;
     taglineHelp: string;
     seoDescription: string;
@@ -599,26 +651,18 @@ export type PanelDictionary = {
     dateFormat: string;
     timeFormat: string;
     weekStartsOn: string;
-    localizationHelp: string;
-    localizationPreview: string;
-    publishing: string;
     homePage: string;
     homePageNone: string;
     homePageHelp: string;
     notFoundPage: string;
     /** Rótulo curto do mockup Settings ("404 Redirect"). */
-    notFoundPageShort: string;
     notFoundNone: string;
     notFoundHelp: string;
     redirect404: string;
     /** Rótulo curto do mockup ("Redirect to Home Page"). */
-    redirect404Short: string;
-    or: string;
-    indexing: string;
     indexable: string;
     allowAiCrawlers: string;
     sitemapEnabled: string;
-    indexingHelp: string;
     cache: string;
     cacheHelp: string;
     cloudflareToken: string;
@@ -626,21 +670,15 @@ export type PanelDictionary = {
     tokenPlaceholder: string;
     removeToken: string;
     cloudflareZoneId: string;
-    webp: string;
     webpConversion: string;
     webpHelp: string;
-    revisionRetention: string;
     revisionRetentionLimit: string;
     revisionRetentionHelp: string;
     verifyPublished: string;
-    verifyHome: string;
-    verifyRobots: string;
-    verifySitemap: string;
     save: string;
     saving: string;
     saved: string;
     error: string;
-    retry: string;
     confirmUrlTitle: string;
     confirmUrlDescription: string;
     confirm: string;
@@ -665,6 +703,23 @@ export type PanelDictionary = {
       friday: string;
       saturday: string;
     };
+    sections: {
+      site: string;
+      search: string;
+      language: string;
+      publishing: string;
+      backup: string;
+    };
+    sectionsLabel: string;
+    redirect404Help: string;
+    indexableHelp: string;
+    sitemapHelp: string;
+    allowAiCrawlersHelp: string;
+    noResults: string;
+    unsavedOne: string;
+    unsavedMany: string;
+    unsavedLeave: string;
+    discard: string;
   };
   splitTests: {
     title: string;
@@ -881,11 +936,8 @@ export type PanelDictionary = {
     roleAdmin: string;
     roleEditor: string;
     master: string;
-    created: string;
-    actions: string;
     search: string;
     searchBy: string;
-    invite: string;
     createInvite: string;
     inviteCreated: string;
     copyLink: string;
@@ -917,15 +969,21 @@ export type PanelDictionary = {
     next: string;
     /** Nome acessível do botão de fechar (X) dos diálogos de convite e edição. */
     close: string;
+    linkHelp: string;
+    done: string;
+    you: string;
+    since: string;
+    masterHelp: string;
+    roleAdminHelp: string;
+    roleEditorHelp: string;
+    removed: string;
+    roleChanged: string;
   };
   logs: {
     title: string;
     description: string;
-    date: string;
     user: string;
-    action: string;
     object: string;
-    target: string;
     allUsers: string;
     allObjects: string;
     objectLabels: Record<string, string>;
@@ -933,7 +991,6 @@ export type PanelDictionary = {
     roles: Record<string, string>;
     from: string;
     to: string;
-    apply: string;
     clear: string;
     previous: string;
     next: string;
@@ -944,6 +1001,18 @@ export type PanelDictionary = {
     error: string;
     retry: string;
     removedUser: string;
+    source: string;
+    sources: { all: string; panel: string; mcp: string };
+    period: string;
+    periods: {
+      all: string;
+      day: string;
+      week: string;
+      month: string;
+      custom: string;
+    };
+    today: string;
+    yesterday: string;
   };
   folders: {
     create: string;
@@ -1069,25 +1138,13 @@ export type PanelDictionary = {
     undoing: string;
     undone: string;
   };
-  /** Menu interno do Setup (5 abas sob /admin/settings). */
-  setup: {
-    nav: {
-      general: string;
-      settings: string;
-      connections: string;
-      logs: string;
-      backup: string;
-    };
-  };
 };
 
 const dictionaries: Record<string, PanelDictionary> = {
   en: {
     login: {
-      eyebrow: "Kastir admin",
-      title: "Sign in to your panel",
-      description:
-        "Use the administrator credentials configured for this installation.",
+      title: "Sign in to the panel",
+      description: "Use your account for this installation.",
       email: "Email",
       password: "Password",
       submit: "Sign in",
@@ -1097,19 +1154,18 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Enter a valid email and a password with at least 8 characters.",
       tooManyAttempts: "Too many authentication attempts. Try again later.",
       unavailable: "The authentication service is unavailable. Try again.",
+      forgot: "Forgot your password? Ask an administrator for a new link.",
     },
     mcpConsent: {
-      eyebrow: "MCP connection",
-      title: "Allow this client to access Kastir?",
-      description:
-        "Review the access requested by this client. Permissions are recalculated from your current panel role.",
+      title: "Allow {client} to work on this site?",
+      description: "Access follows your role: {role}.",
       client: "Client",
       unverifiedBadge: "Unverified",
       unverifiedWarning:
         "This unknown client may be impersonating another tool. Check the client ID and redirect URL before allowing access.",
       redirectUri: "Redirect URL",
       resource: "Resource",
-      scopesTitle: "Requested permissions",
+      scopesTitle: "Will be able to",
       scopes: {
         "cms:read": "Read CMS content",
         "cms:pages:write": "Create and edit pages",
@@ -1123,47 +1179,84 @@ const dictionaries: Record<string, PanelDictionary> = {
         "cms:settings:write": "Edit non-sensitive site settings",
         "cms:logs:read": "Read the audit log",
       },
-      allowed: "Allowed",
-      notAllowed: "Not allowed by your role",
       unknownScope: "Unknown permission",
-      allow: "Allow access",
+      allow: "Allow",
       deny: "Deny",
       working: "Processing…",
       error: "We could not complete this consent request.",
       invalidRequest: "This consent request is invalid or has expired.",
       invalidRole: "Your current role cannot approve this request.",
+      deniedTitle: "Your role does not allow",
+      neverTitle: "Will never be able to",
+      neverDelete: "Delete pages, scripts, tests, folders or media forever",
+      technicalDetails: "Connection details",
+      revokeHint: "You can revoke this at any time in MCP connections.",
     },
     mcpConnections: {
       title: "MCP connections",
-      description:
-        "Review OAuth connections that can access this Kastir installation. Revoking removes their tokens immediately.",
-      endpoint: "MCP endpoint",
-      client: "Client",
-      user: "User",
-      scopes: "Permissions",
-      created: "Created",
-      updated: "Updated",
-      lastTokenIssued: "Last token issued",
+      description: "AI agents that can work on this site.",
+      endpoint: "Address for the agent",
+      created: "Connected on",
+      lastTokenIssued: "Last access issued",
       active: "Active",
-      inactive: "No active token",
+      inactive: "Inactive",
       revoke: "Revoke",
       revoking: "Revoking…",
-      empty: "No MCP connections yet.",
+      empty: "No agent connected",
       loading: "Loading connections…",
       error: "Unable to load MCP connections.",
       retry: "Try again",
-      noTokenIssued: "No access token issued yet.",
+      noTokenIssued: "No access issued yet",
       cancel: "Cancel",
       close: "Close",
+      copy: "Copy",
+      copied: "Copied",
+      howTitle: "How to connect",
+      how: [
+        {
+          client: "Claude",
+          steps: [
+            "Open the Claude settings and go to Connectors.",
+            "Add a custom connector with the address above.",
+            "Sign in to Kastir and authorize the access.",
+          ],
+        },
+        {
+          client: "Codex",
+          steps: [
+            "Open the MCP server settings in Codex.",
+            "Add an HTTP server with the address above.",
+            "On the first connection, sign in to Kastir and authorize.",
+          ],
+        },
+        {
+          client: "Other client",
+          steps: [
+            "Look for the remote MCP server option.",
+            "Use the address above. Authorization uses OAuth.",
+            "Sign in to Kastir and authorize the access.",
+          ],
+        },
+      ],
+      connected: "Connected",
+      by: "by {name}",
+      permissionsCount: "{count} permissions",
+      emptyDetail: "Follow the steps above to connect the first one.",
+      revokeTitle: "Revoke {client}?",
+      revokeDescription:
+        "Its tokens are removed right away and the agent loses access.",
     },
     menu: {
-      home: "Home",
-      panel: "Panel",
+      home: "View site",
+      panel: "Home",
       pages: "Pages",
-      media: "Medias",
+      media: "Media",
       scripts: "Scripts",
-      splitTests: "SplitTests",
+      splitTests: "Split tests",
       users: "Users",
+      connections: "MCP connections",
+      logs: "Activity log",
+      settings: "Settings",
     },
     bulk: {
       selected: "selected",
@@ -1185,35 +1278,26 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Your role can view this list but cannot change these items.",
     },
     backup: {
-      title: "Backup",
-      description:
-        "Export, import, and restore full site snapshots. Imports rewrite the previous domain to this installation.",
-      exportTitle: "Snapshot",
-      exportDescription:
-        "Creates a downloadable .kastir package and stores it in local history (max 5).",
-      exportButton: "Export now",
-      createSnapshot: "Create a Snapshot",
-      exportWorking: "Exporting…",
+      exportDescription: "We keep the 5 most recent ones on this server.",
+      createSnapshot: "Back up now",
+      exportWorking: "Backing up…",
       exportCredentialsWarning:
-        "The package includes user accounts with password hashes. Treat it as a secret.",
-      importTitle: "Import package",
+        "The file contains the users and their encrypted passwords. Keep it as a secret.",
+      importTitle: "Bring from another installation",
       importDescription:
-        "Upload a .kastir or .zip package. This replaces all site content and users on this installation.",
-      importChooseFile: "Choose package",
-      selectArchive: "Select Archive",
-      importStage: "Validate Package",
+        "Replaces all the content and the users of this site. Everyone has to sign in again.",
+      importChooseFile: "Backup file (.kastir or .zip)",
+      importStage: "Check file",
       importConfirm: "Import and Replace",
       importWorking: "Importing…",
       historyTitle: "History",
-      historyEmpty: "No local snapshots yet.",
+      historyEmpty: "No backup yet.",
       download: "Download",
-      restore: "Restore snapshot",
+      restore: "Restore",
       restoreWorking: "Restoring…",
-      delete: "Delete snapshot",
+      delete: "Delete backup",
       confirmationLabel: "Type RESTAURAR to confirm",
-      confirmationHint: "Required for restore and import.",
       targetOrigin: "Destination URL",
-      sourceOrigin: "Source URL",
       replacements: "URL replacements",
       jobStatus: "Job status",
       refresh: "Refresh",
@@ -1233,11 +1317,9 @@ const dictionaries: Record<string, PanelDictionary> = {
       sessionEndedImportDescription:
         "The import replaced this installation's users, which signs everyone out on purpose — including you. This almost always means the import finished successfully. Sign in again and check the history to confirm.",
       goToLogin: "Go to login",
-      autoTitle: "Automatic backup",
-      autoDescription:
-        "Create local snapshots on a schedule. Uses the same 5-slot history as manual exports.",
-      autoEnabled: "Enable automatic backups",
-      autoIntervalDays: "Every N days",
+      autoDescription: "Uses the same 5 places as the manual backups.",
+      autoEnabled: "Back up on its own",
+      autoIntervalDays: "Every (days)",
       autoTime: "Time of day",
       autoTimezone: "Uses site timezone: {timezone}",
       autoSave: "Save schedule",
@@ -1250,6 +1332,31 @@ const dictionaries: Record<string, PanelDictionary> = {
       autoInvalidInterval: "Interval must be between 1 and 3650 days.",
       cancel: "Cancel",
       close: "Close",
+      restoreTitle: "Restore this backup?",
+      restoreDescription:
+        "Everything that exists now is replaced, including the users, and everyone is signed out.",
+      deleteTitle: "Delete this backup?",
+      deleteDescription:
+        "The file is removed from this server and cannot be recovered.",
+      deleting: "Deleting…",
+    },
+    common: {
+      details: "Details",
+      required: "required",
+      mediaPicker: {
+        folder: "Folder",
+        allMedia: "All media",
+        search: "Search media",
+        empty: "No media found.",
+        loading: "Loading…",
+        current: "Current",
+        replacement: "New",
+        chooseBelow: "Choose below",
+        swapHint: "Click to swap (Alt+Enter)",
+        swapped: "Image swapped.",
+        undo: "Undo",
+      },
+      list: listCopyEn,
     },
     shell: {
       brand: "Kastir",
@@ -1264,6 +1371,10 @@ const dictionaries: Record<string, PanelDictionary> = {
       setup: "Setup",
       more: "More",
       closeMore: "Close more menu",
+      system: "System",
+      search: "Search",
+      searchPlaceholder: "Go to a screen or page",
+      searchEmpty: "Nothing found.",
       customizeMenu: "Customize menu",
       customizeMenuDescription:
         "Choose which menu items appear in the panel. Hidden items stay reachable by URL.",
@@ -1311,19 +1422,28 @@ const dictionaries: Record<string, PanelDictionary> = {
       greetingMorning: "Good morning, {name}.",
       greetingAfternoon: "Good afternoon, {name}.",
       greetingEvening: "Good evening, {name}.",
-      subtitle: "The ultra-lightweight CMS designed for your AI workflow.",
       newPage: "New page",
-      overview: "Overview",
-      pagesUnit: "pages",
-      mediasUnit: "medias",
-      scriptsUnit: "Scripts",
-      splitTestsUnit: "SplitTests",
-      usersUnit: "Users",
-      pagesDetail: "Published {count} new pages this week",
-      mediasDetail: "files {size} MB",
-      scriptsDetail: "{count} Drafts",
-      splitTestsDetail: "{count} inactive",
-      usersDetail: "{count} Administrators",
+      pendingTitle: "Waiting for you to publish",
+      pendingEmpty: "Everything is published",
+      pendingEmptyDetail: "The site matches what you last edited.",
+      pendingMore: "And {count} more",
+      kindPage: "Page",
+      kindScript: "Script",
+      review: "Review",
+      recentTitle: "Latest changes",
+      recentEmpty: "No changes recorded yet.",
+      viewAll: "View all",
+      siteTitle: "Site",
+      livePages: "Live pages",
+      activeScripts: "Active scripts",
+      activeTests: "Active tests",
+      mediaFiles: "Media",
+      mediaDetail: "{count} files, {size} MB",
+      people: "People",
+      lastBackup: "Last backup",
+      noBackup: "None yet",
+      agents: "Connected agents",
+      unavailable: "Could not load",
     },
     tour: {
       title: "A quick tour of Kastir",
@@ -1356,13 +1476,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       newPage: "New page",
       searchBy: "Search by",
       allPages: "All pages",
+      allFolders: "All folders",
       folderDescription: "Organize pages into nested folders.",
 
       trashDescription: "Restore or permanently remove deleted pages.",
       titleLabel: "Title",
       nameLabel: "Name",
-      sortNameAsc: "Sort by name, A to Z",
-      sortNameDesc: "Sort by name, Z to A",
       pageColumn: "Page",
       author: "Author",
       deletedBy: "Deleted by",
@@ -1379,8 +1498,25 @@ const dictionaries: Record<string, PanelDictionary> = {
       deleted: "Deleted",
       actions: "Actions",
       edit: "Edit",
-      preview: "Preview draft",
-      viewPublished: "View live page",
+      viewer: {
+        modeLabel: "Editor view",
+        code: "Code",
+        page: "Page",
+        deviceLabel: "Screen size",
+        computer: "Computer",
+        tablet: "Tablet",
+        phone: "Phone",
+        view: "View",
+        edit: "Edit",
+        openLive: "Open live page",
+        openDraft: "Open in a new tab",
+        loading: "Loading page…",
+        error: "Unable to show the page.",
+        tooMany: "Too many previews in a row. Try again in a minute.",
+        retry: "Try again",
+        externalAssets:
+          "Fonts, styles and scripts from other sites do not load in the preview. They work on the live page.",
+      },
       publicUrl: "Public URL",
       copyUrl: "Copy URL",
       back: "Back to pages",
@@ -1450,9 +1586,10 @@ const dictionaries: Record<string, PanelDictionary> = {
       },
     },
     media: {
-      title: "Medias",
-      description: "Upload, organize and reuse the files used by your pages.",
+      title: "Media",
+      description: "Drag files here or use the button.",
       allMedia: "All media",
+      allFolders: "All folders",
       folders: "Folders",
       folderDescription:
         "Folders organize the library without changing public URLs.",
@@ -1506,88 +1643,56 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToFolder: "Move to folder",
     },
     settings: {
-      title: "Site settings",
-      description:
-        "Control the defaults and public behavior of this installation.",
-      generalTitle: "General",
-      generalDescription:
-        "Manage primary site identity, SEO metadata, public URL, icon, and language settings.",
-      settingsTitle: "Settings",
-      settingsDescription:
-        "Manage general site preferences, navigation defaults, indexing options, and system integrations.",
-      general: "General",
-      siteTitle: "Site Title",
-      siteTitleHelp:
-        "SEO title wins when provided. Otherwise the home uses the site title - tagline and other pages use their page title.",
+      title: "Settings",
+      siteTitle: "Site name",
       tagline: "Tagline",
-      taglineHelp:
-        "Short phrase used with the site title on the public home page.",
-      seoDescription: "SEO Description",
-      seoDescriptionHelp:
-        "Fallback description for pages without their own SEO description.",
+      taglineHelp: "Goes with the name in the home page title.",
+      seoDescription: "Default description",
+      seoDescriptionHelp: "Used on pages without their own description.",
       favicon: "Site Icon",
       faviconHelp:
         "Recommended: a 512×512 px WebP image. This recommendation is informational.",
       faviconNone: "No site icon",
       selectMedia: "Select media",
       clearMedia: "Clear selection",
-      url: "Public URL",
-      urlHelp:
-        "Optional correction for absolute public links. Saving a different origin requires confirmation.",
-      localization: "Panel localization",
+      url: "Site address",
+      urlHelp: "Changing it affects every full link. We ask you to confirm.",
+      localization: "Only in the panel",
       siteLanguage: "Site Language",
       siteLanguageHelp:
-        'Sets only the published HTML attribute lang="…" (SEO/accessibility). It does not translate page content and does not change the admin panel language (PANEL_LANGUAGE).',
+        "Tells browsers and search engines. It does not translate the content.",
       timezone: "Time zone",
       dateFormat: "Date format",
       timeFormat: "Time format",
       weekStartsOn: "Week starts on",
-      localizationHelp:
-        "These four fields affect only the admin panel (Logs, Notifications, page lists). They never change published HTML.",
-      localizationPreview: "Panel date preview",
-      publishing: "Publishing",
-      homePage: "Home Page",
-      homePageNone: "No home page",
-      homePageHelp:
-        "Published at /. The page slug uses a clean URL without index.html. Without a home page, / shows the installation fallback.",
+      homePage: "Home page",
+      homePageNone: "None",
+      homePageHelp: "Shown at the main address of the site.",
       notFoundPage: "404 error page",
-      notFoundPageShort: "404 Redirect",
       notFoundNone: "Default server 404",
-      notFoundHelp: "Use a published page as the body for missing public URLs.",
-      redirect404: "Redirect missing public URLs to the home page",
-      redirect404Short: "Redirect to Home Page",
-      or: "or",
-      indexing: "Indexing and AI crawlers",
-      indexable: "Allow search engines to index this site",
-      allowAiCrawlers: "Allow AI training crawlers",
-      sitemapEnabled: "Publish sitemap.xml",
-      indexingHelp:
-        "After save, open /robots.txt: indexing off → Disallow: / and no Sitemap line; indexing on → Allow: / and Sitemap. AI off → blocks GPTBot, ClaudeBot, etc. Indexing off also injects meta robots noindex into published pages.",
+      notFoundHelp: "Shown when the address does not exist.",
+      redirect404: "Send missing addresses to the home page",
+      indexable: "Show up on Google and other search engines",
+      allowAiCrawlers: "Allow AI crawlers",
+      sitemapEnabled: "Publish the sitemap",
       cache: "Cloudflare cache",
       cacheHelp:
-        "Optional. Purge runs only when both token and zone ID are saved. Without them, publish/rebuild still works and purge is skipped. Failures never undo local files.",
+        "Optional. Clears the cache on every publication. If it fails, the publication still stands.",
       cloudflareToken: "API Token",
       tokenConfigured: "A token is configured and will not be shown.",
       tokenPlaceholder: "Enter a new token to replace it",
       removeToken: "Remove the configured token",
       cloudflareZoneId: "Zone ID",
-      webp: "Image conversion",
-      webpConversion: "Convert new raster uploads to WebP",
-      webpHelp:
-        "Applies only to new raster uploads (and replacements) after save. Existing files are not converted back. With this off, a new PNG stays .png and no WebP job is queued.",
-      revisionRetention: "Page and script revisions",
-      revisionRetentionLimit: "Revisions to keep",
+      webpConversion: "Convert new images to WebP",
+      webpHelp: "Existing files do not change.",
+      revisionRetentionLimit: "Versions kept per item",
       revisionRetentionHelp:
-        "Applies to pages and scripts. Between 5 and 30. Changing this does not delete revisions immediately; the next retention job applies the new limit. Up to 3 pinned revisions per item are kept in addition.",
-      verifyPublished: "Check published output",
-      verifyHome: "Open home (/)",
-      verifyRobots: "Open robots.txt",
-      verifySitemap: "Open sitemap.xml",
-      save: "Save changes",
+        "From 5 to 30, for pages and scripts. Pinned versions, up to 3 per item, do not count. The new limit applies at the next automatic cleanup.",
+      verifyPublished: "Check it live",
+      save: "Save",
       saving: "Saving…",
-      saved: "Saved",
+      saved: "Settings saved.",
       error: "Unable to save site settings.",
-      retry: "Try again",
       confirmUrlTitle: "Save a different public URL?",
       confirmUrlDescription:
         "This changes the origin used by absolute links and cache purges. Confirm that this URL is intentional.",
@@ -1613,9 +1718,27 @@ const dictionaries: Record<string, PanelDictionary> = {
         friday: "Friday",
         saturday: "Saturday",
       },
+      sections: {
+        site: "Site",
+        search: "Search and AI",
+        language: "Language and time",
+        publishing: "Publishing",
+        backup: "Backup",
+      },
+      sectionsLabel: "Sections",
+      redirect404Help: "Used in place of the error page.",
+      indexableHelp: "When off, the whole site asks not to be indexed.",
+      sitemapHelp: "Helps search engines find new pages.",
+      allowAiCrawlersHelp:
+        "Covers training crawlers such as GPTBot and ClaudeBot. It does not affect MCP connections.",
+      noResults: "No page found.",
+      unsavedOne: "1 unsaved change",
+      unsavedMany: "{count} unsaved changes",
+      unsavedLeave: "Save or discard before leaving.",
+      discard: "Discard",
     },
     splitTests: {
-      title: "SplitTests",
+      title: "Split tests",
       description:
         "Route ad traffic across destination URLs with balanced split campaigns.",
       newCampaign: "New test",
@@ -1674,7 +1797,7 @@ const dictionaries: Record<string, PanelDictionary> = {
       loading: "Loading campaigns…",
       error: "Unable to load campaigns.",
       retry: "Retry",
-      back: "Back to SplitTests",
+      back: "Back to Split tests",
       working: "Working…",
       confirmDeleteTitle: "Delete this campaign?",
       confirmDeleteDescription:
@@ -1691,8 +1814,8 @@ const dictionaries: Record<string, PanelDictionary> = {
         "This cannot be undone. The selected campaigns and their destinations will be removed forever.",
       confirmTrashTitle: "Move campaign to trash?",
       confirmTrashDescription:
-        "The public /s/ URL stops working. You can restore it later from Deleted SplitTests.",
-      deletedCampaigns: "Deleted SplitTests",
+        "The public /s/ URL stops working. You can restore it later from Deleted Split tests.",
+      deletedCampaigns: "Deleted Split tests",
       restore: "Restore",
       permanentlyDelete: "Delete permanently",
       confirmPermanentTitle: "Permanently delete this campaign?",
@@ -1830,36 +1953,32 @@ const dictionaries: Record<string, PanelDictionary> = {
       pageUnavailable: "Page unavailable (deleted or in the trash)",
     },
     users: {
-      title: "Users",
-      description:
-        "Manage panel access without public sign-up or email delivery.",
-      inviteTitle: "Create an invite",
-      inviteDescription: "The link is shown once so you can share it manually.",
-      newUser: "New User",
+      title: "Team",
+      description: "Who can enter the panel, and what each person does.",
+      inviteTitle: "Invite to the team",
+      inviteDescription: "Kastir creates a link and you send it to the person.",
+      newUser: "Invite",
       name: "Name",
-      email: "e-Mail",
+      email: "Email",
       role: "Role",
       roleAdmin: "Administrator",
       roleEditor: "Editor",
       master: "Master",
-      created: "Created",
-      actions: "Actions",
-      search: "Search users",
-      searchBy: "Search by",
-      invite: "Invite user",
-      createInvite: "Create invite",
-      inviteCreated: "Invite link created",
+      search: "Search the team",
+      searchBy: "Name or email",
+      createInvite: "Create link",
+      inviteCreated: "Invite created",
       copyLink: "Copy link",
       copied: "Copied",
-      edit: "Edit",
-      editUser: "Edit user",
+      edit: "Edit person",
+      editUser: "Edit person",
       saveUser: "Save changes",
       userSaved: "User updated.",
       changeRole: "Change role",
-      resetPassword: "Create reset link",
-      resetLinkCreated: "Password reset link created",
-      remove: "Remove",
-      empty: "No users match this search.",
+      resetPassword: "Create new password link",
+      resetLinkCreated: "New password for {name}",
+      remove: "Remove from the team",
+      empty: "Nobody matches this search.",
       loading: "Loading users…",
       error: "Unable to load users.",
       retry: "Try again",
@@ -1871,26 +1990,36 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmResetTitle: "Create a reset link?",
       confirmResetDescription:
         "The link expires in 24 hours and can be used once.",
-      confirmRemoveTitle: "Remove this user?",
+      confirmRemoveTitle: "Remove {name}?",
       confirmRemoveDescription:
-        "Authored pages are reassigned to you, sessions are revoked, and the user is removed.",
+        "Their pages move to you and access ends right away.",
       confirm: "Confirm",
       linkExpires: "Expires {date}",
-      totalCount: "{count} users",
+      totalCount: "{count} in the team",
       previous: "Previous",
       next: "Next",
       close: "Close",
+      linkHelp:
+        "Send this link to the person. It is shown only now and works once.",
+      done: "Done",
+      you: "You",
+      since: "Since {date}",
+      masterHelp:
+        "Owns the installation. Changes only through the server variables.",
+      roleAdminHelp:
+        "Does everything, except changing the Master and other administrators.",
+      roleEditorHelp:
+        "Handles pages, media, scripts and tests. Does not see the team, the log or the settings.",
+      removed: "Person removed from the team.",
+      roleChanged: "Role changed.",
     },
     logs: {
-      title: "Logs",
-      description: "Review the metadata trail of changes made in your panel.",
-      date: "Date and time",
+      title: "Activity log",
+      description: "Who changed what, and when.",
       user: "User",
-      action: "Action",
       object: "Object",
-      target: "Target",
-      allUsers: "All users",
-      allObjects: "All objects",
+      allUsers: "Anyone",
+      allObjects: "Any item",
       objectLabels: {
         PAGE: "Page",
         FOLDER: "Folder",
@@ -1970,17 +2099,28 @@ const dictionaries: Record<string, PanelDictionary> = {
       },
       from: "From",
       to: "To",
-      apply: "Apply Filters",
-      clear: "Clear Filters",
+      clear: "Clear filters",
       previous: "Previous",
       next: "Next",
       pageSummary: "Page {page} of {pages}",
       totalCount: "{total} events",
       loading: "Loading logs…",
-      empty: "No audit events match these filters.",
+      empty: "Nothing in this filter",
       error: "Unable to load audit logs.",
       retry: "Try again",
       removedUser: "Removed user",
+      source: "Origin",
+      sources: { all: "All", panel: "Panel", mcp: "Agents" },
+      period: "Period",
+      periods: {
+        all: "All time",
+        day: "Last 24 hours",
+        week: "Last 7 days",
+        month: "Last 30 days",
+        custom: "Choose dates",
+      },
+      today: "Today",
+      yesterday: "Yesterday",
     },
     folders: {
       create: "Create folder",
@@ -2026,15 +2166,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       title: "You do not have access to this area",
       description: "Your current role cannot open this panel destination.",
       backToPanel: "Back to panel",
-    },
-    setup: {
-      nav: {
-        general: "General",
-        settings: "Settings",
-        connections: "Connections",
-        logs: "Logs",
-        backup: "Backup",
-      },
     },
     revisions: {
       title: "Versions",
@@ -2112,10 +2243,8 @@ const dictionaries: Record<string, PanelDictionary> = {
   },
   "pt-BR": {
     login: {
-      eyebrow: "Admin Kastir",
-      title: "Entre no seu painel",
-      description:
-        "Use as credenciais de administrador configuradas para esta instalação.",
+      title: "Entre no painel",
+      description: "Use a conta desta instalação.",
       email: "E-mail",
       password: "Senha",
       submit: "Entrar",
@@ -2127,19 +2256,18 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Muitas tentativas de autenticação. Tente novamente mais tarde.",
       unavailable:
         "Não foi possível acessar o serviço de autenticação. Tente novamente.",
+      forgot: "Esqueceu a senha? Peça um link novo a um administrador.",
     },
     mcpConsent: {
-      eyebrow: "Conexão MCP",
-      title: "Permitir acesso deste cliente ao Kastir?",
-      description:
-        "Revise o acesso pedido por este cliente. As permissões são recalculadas conforme o seu papel atual no painel.",
+      title: "Permitir que {client} trabalhe neste site?",
+      description: "O acesso segue o seu papel: {role}.",
       client: "Cliente",
       unverifiedBadge: "Não verificado",
       unverifiedWarning:
         "Este cliente desconhecido pode estar se passando por outra ferramenta. Confira o ID do cliente e a URL de redirecionamento antes de permitir o acesso.",
       redirectUri: "URL de redirecionamento",
       resource: "Recurso",
-      scopesTitle: "Permissões solicitadas",
+      scopesTitle: "Vai poder",
       scopes: {
         "cms:read": "Ler conteúdo do CMS",
         "cms:pages:write": "Criar e editar páginas",
@@ -2153,47 +2281,85 @@ const dictionaries: Record<string, PanelDictionary> = {
         "cms:settings:write": "Editar configurações não sensíveis do site",
         "cms:logs:read": "Ler o log de auditoria",
       },
-      allowed: "Permitida",
-      notAllowed: "Não permitida pelo seu papel",
       unknownScope: "Permissão desconhecida",
-      allow: "Permitir acesso",
+      allow: "Permitir",
       deny: "Recusar",
       working: "Processando…",
       error: "Não foi possível concluir este consentimento.",
       invalidRequest: "Este pedido de consentimento é inválido ou expirou.",
       invalidRole: "Seu papel atual não pode aprovar este pedido.",
+      deniedTitle: "O seu papel não permite",
+      neverTitle: "Nunca vai poder",
+      neverDelete:
+        "Excluir para sempre páginas, scripts, testes, pastas ou mídias",
+      technicalDetails: "Dados da conexão",
+      revokeHint: "Você pode revogar quando quiser em Conexões MCP.",
     },
     mcpConnections: {
       title: "Conexões MCP",
-      description:
-        "Revise as conexões OAuth que podem acessar esta instalação Kastir. Revogar remove os tokens imediatamente.",
-      endpoint: "Endpoint MCP",
-      client: "Cliente",
-      user: "Usuário",
-      scopes: "Permissões",
-      created: "Criada em",
-      updated: "Atualizada em",
-      lastTokenIssued: "Último token emitido",
-      active: "Ativa",
-      inactive: "Sem token ativo",
+      description: "Agentes de IA que podem trabalhar neste site.",
+      endpoint: "Endereço para o agente",
+      created: "Conectado em",
+      lastTokenIssued: "Último acesso emitido",
+      active: "Ativo",
+      inactive: "Inativo",
       revoke: "Revogar",
       revoking: "Revogando…",
-      empty: "Nenhuma conexão MCP ainda.",
+      empty: "Nenhum agente conectado",
       loading: "Carregando conexões…",
       error: "Não foi possível carregar as conexões MCP.",
       retry: "Tentar novamente",
-      noTokenIssued: "Nenhum token de acesso foi emitido ainda.",
+      noTokenIssued: "Nenhum acesso emitido ainda",
       cancel: "Cancelar",
       close: "Fechar",
+      copy: "Copiar",
+      copied: "Copiado",
+      howTitle: "Como conectar",
+      how: [
+        {
+          client: "Claude",
+          steps: [
+            "Abra as configurações do Claude e vá em Conectores.",
+            "Adicione um conector personalizado com o endereço acima.",
+            "Entre no Kastir e autorize o acesso.",
+          ],
+        },
+        {
+          client: "Codex",
+          steps: [
+            "Abra as configurações de servidores MCP do Codex.",
+            "Adicione um servidor do tipo HTTP com o endereço acima.",
+            "Na primeira conexão, entre no Kastir e autorize.",
+          ],
+        },
+        {
+          client: "Outro cliente",
+          steps: [
+            "Procure a opção de servidor MCP remoto.",
+            "Use o endereço acima. A autorização é por OAuth.",
+            "Entre no Kastir e autorize o acesso.",
+          ],
+        },
+      ],
+      connected: "Conectados",
+      by: "por {name}",
+      permissionsCount: "{count} permissões",
+      emptyDetail: "Siga os passos acima para conectar o primeiro.",
+      revokeTitle: "Revogar {client}?",
+      revokeDescription:
+        "Os tokens são removidos na hora e o agente perde o acesso.",
     },
     menu: {
-      home: "Home",
-      panel: "Panel",
-      pages: "Pages",
-      media: "Medias",
+      home: "Ver site",
+      panel: "Início",
+      pages: "Páginas",
+      media: "Mídia",
       scripts: "Scripts",
-      splitTests: "SplitTests",
-      users: "Users",
+      splitTests: "Split tests",
+      users: "Equipe",
+      connections: "Conexões MCP",
+      logs: "Registro",
+      settings: "Configurações",
     },
     bulk: {
       selected: "selecionado(s)",
@@ -2215,35 +2381,26 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Seu papel pode consultar esta lista, mas não pode alterar estes itens.",
     },
     backup: {
-      title: "Backup",
-      description:
-        "Exporte, importe e restaure snapshots completos do site. Na importação, o domínio antigo é reescrito para esta instalação.",
-      exportTitle: "Snapshot",
-      exportDescription:
-        "Gera um pacote .kastir para download e guarda no histórico local (máx. 5).",
-      exportButton: "Exportar agora",
-      createSnapshot: "Criar snapshot",
-      exportWorking: "Exportando…",
+      exportDescription: "Guardamos os 5 mais recentes neste servidor.",
+      createSnapshot: "Fazer backup agora",
+      exportWorking: "Fazendo backup…",
       exportCredentialsWarning:
-        "O pacote inclui contas de usuário com hashes de senha. Trate-o como segredo.",
-      importTitle: "Importar pacote",
+        "O arquivo contém os usuários e as senhas criptografadas. Guarde como um segredo.",
+      importTitle: "Trazer de outra instalação",
       importDescription:
-        "Envie um arquivo .kastir ou .zip. Isso substitui todo o conteúdo e os usuários desta instalação.",
-      importChooseFile: "Escolher pacote",
-      selectArchive: "Selecionar arquivo",
-      importStage: "Validar pacote",
+        "Substitui todo o conteúdo e os usuários deste site. Todos precisam entrar de novo.",
+      importChooseFile: "Arquivo de backup (.kastir ou .zip)",
+      importStage: "Conferir arquivo",
       importConfirm: "Importar e substituir",
       importWorking: "Importando…",
       historyTitle: "Histórico",
-      historyEmpty: "Nenhum snapshot local ainda.",
+      historyEmpty: "Nenhum backup ainda.",
       download: "Baixar",
-      restore: "Restaurar snapshot",
+      restore: "Restaurar",
       restoreWorking: "Restaurando…",
-      delete: "Excluir snapshot",
+      delete: "Excluir backup",
       confirmationLabel: "Digite RESTAURAR para confirmar",
-      confirmationHint: "Obrigatório para restaurar e importar.",
       targetOrigin: "URL de destino",
-      sourceOrigin: "URL de origem",
       replacements: "Substituições de URL",
       jobStatus: "Status do job",
       refresh: "Atualizar",
@@ -2264,11 +2421,9 @@ const dictionaries: Record<string, PanelDictionary> = {
       sessionEndedImportDescription:
         "A importação substituiu os usuários desta instalação, o que encerra todas as sessões de propósito — inclusive a sua. Isso normalmente significa que a importação foi concluída com sucesso. Faça login novamente e confira o histórico para confirmar.",
       goToLogin: "Ir para o login",
-      autoTitle: "Backup automático",
-      autoDescription:
-        "Cria snapshots locais no horário configurado. Usa o mesmo histórico de 5 slots dos exports manuais.",
-      autoEnabled: "Ativar backup automático",
-      autoIntervalDays: "A cada N dias",
+      autoDescription: "Usa os mesmos 5 lugares dos backups manuais.",
+      autoEnabled: "Fazer backup sozinho",
+      autoIntervalDays: "A cada (dias)",
       autoTime: "Horário",
       autoTimezone: "Usa o fuso do site: {timezone}",
       autoSave: "Salvar agendamento",
@@ -2279,6 +2434,31 @@ const dictionaries: Record<string, PanelDictionary> = {
       autoInvalidInterval: "O intervalo deve ser entre 1 e 3650 dias.",
       cancel: "Cancelar",
       close: "Fechar",
+      restoreTitle: "Restaurar este backup?",
+      restoreDescription:
+        "Tudo o que existe agora é substituído, inclusive os usuários, e todas as pessoas são desconectadas.",
+      deleteTitle: "Excluir este backup?",
+      deleteDescription:
+        "O arquivo sai deste servidor e não pode ser recuperado.",
+      deleting: "Excluindo…",
+    },
+    common: {
+      details: "Detalhes",
+      required: "obrigatório",
+      mediaPicker: {
+        folder: "Pasta",
+        allMedia: "Todas as mídias",
+        search: "Buscar mídia",
+        empty: "Nenhuma mídia encontrada.",
+        loading: "Carregando…",
+        current: "Atual",
+        replacement: "Nova",
+        chooseBelow: "Escolha abaixo",
+        swapHint: "Clique para trocar (Alt+Enter)",
+        swapped: "Imagem trocada.",
+        undo: "Desfazer",
+      },
+      list: listCopyPtBr,
     },
     shell: {
       brand: "Kastir",
@@ -2293,6 +2473,10 @@ const dictionaries: Record<string, PanelDictionary> = {
       setup: "Setup",
       more: "Mais",
       closeMore: "Fechar menu Mais",
+      system: "Sistema",
+      search: "Buscar",
+      searchPlaceholder: "Ir para uma tela ou página",
+      searchEmpty: "Nada encontrado.",
       customizeMenu: "Personalizar menu",
       customizeMenuDescription:
         "Escolha quais itens do menu aparecem no painel. Itens ocultos continuam acessíveis pela URL.",
@@ -2340,19 +2524,28 @@ const dictionaries: Record<string, PanelDictionary> = {
       greetingMorning: "Bom dia, {name}.",
       greetingAfternoon: "Boa tarde, {name}.",
       greetingEvening: "Boa noite, {name}.",
-      subtitle: "The ultra-lightweight CMS designed for your AI workflow.",
-      newPage: "New page",
-      overview: "Overview",
-      pagesUnit: "pages",
-      mediasUnit: "medias",
-      scriptsUnit: "Scripts",
-      splitTestsUnit: "SplitTests",
-      usersUnit: "Users",
-      pagesDetail: "Published {count} new pages this week",
-      mediasDetail: "files {size} MB",
-      scriptsDetail: "{count} Drafts",
-      splitTestsDetail: "{count} inactive",
-      usersDetail: "{count} Administrators",
+      newPage: "Nova página",
+      pendingTitle: "Esperando você publicar",
+      pendingEmpty: "Tudo publicado",
+      pendingEmptyDetail: "O site está igual ao que você editou por último.",
+      pendingMore: "E mais {count}",
+      kindPage: "Página",
+      kindScript: "Script",
+      review: "Revisar",
+      recentTitle: "Últimas mudanças",
+      recentEmpty: "Nenhuma mudança registrada ainda.",
+      viewAll: "Ver todas",
+      siteTitle: "Site",
+      livePages: "Páginas no ar",
+      activeScripts: "Scripts ativos",
+      activeTests: "Testes ativos",
+      mediaFiles: "Mídia",
+      mediaDetail: "{count} arquivos, {size} MB",
+      people: "Pessoas",
+      lastBackup: "Último backup",
+      noBackup: "Nenhum ainda",
+      agents: "Agentes conectados",
+      unavailable: "Não foi possível ler",
     },
     tour: {
       title: "Um tour rápido pelo Kastir",
@@ -2373,7 +2566,7 @@ const dictionaries: Record<string, PanelDictionary> = {
       customCodeTitle: "Scripts",
       customCodeDescription:
         "Gerencie snippets que são injetados nas páginas publicadas.",
-      usersTitle: "Usuários",
+      usersTitle: "Equipe",
       usersDescription:
         "Convide pessoas do time e gerencie os papéis do painel.",
       logsTitle: "Logs",
@@ -2387,13 +2580,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       newPage: "Nova página",
       searchBy: "Buscar por",
       allPages: "Todas as páginas",
+      allFolders: "Todas as pastas",
       folderDescription: "Organize páginas em pastas aninhadas.",
 
       trashDescription: "Restaure ou remova permanentemente páginas excluídas.",
       titleLabel: "Título",
       nameLabel: "Nome",
-      sortNameAsc: "Ordenar por nome, A a Z",
-      sortNameDesc: "Ordenar por nome, Z a A",
       pageColumn: "Página",
       author: "Autor",
       deletedBy: "Excluída por",
@@ -2410,8 +2602,25 @@ const dictionaries: Record<string, PanelDictionary> = {
       deleted: "Excluída em",
       actions: "Ações",
       edit: "Editar",
-      preview: "Pré-visualizar rascunho",
-      viewPublished: "Ver página publicada",
+      viewer: {
+        modeLabel: "Modo do editor",
+        code: "Código",
+        page: "Página",
+        deviceLabel: "Tamanho da tela",
+        computer: "Computador",
+        tablet: "Tablet",
+        phone: "Celular",
+        view: "Ver",
+        edit: "Editar",
+        openLive: "Abrir no ar",
+        openDraft: "Abrir em outra aba",
+        loading: "Carregando a página…",
+        error: "Não foi possível mostrar a página.",
+        tooMany: "Muitas prévias seguidas. Tente de novo em um minuto.",
+        retry: "Tentar de novo",
+        externalAssets:
+          "Fontes, estilos e scripts de outros sites não carregam na prévia. Na página no ar eles funcionam.",
+      },
       publicUrl: "URL pública",
       copyUrl: "Copiar URL",
       back: "Voltar para páginas",
@@ -2482,10 +2691,10 @@ const dictionaries: Record<string, PanelDictionary> = {
       },
     },
     media: {
-      title: "Medias",
-      description:
-        "Envie, organize e reutilize os arquivos usados pelas suas páginas.",
+      title: "Mídia",
+      description: "Arraste arquivos para cá ou use o botão.",
       allMedia: "Todas as mídias",
+      allFolders: "Todas as pastas",
       folders: "Pastas",
       folderDescription:
         "As pastas organizam a biblioteca sem alterar as URLs públicas.",
@@ -2539,88 +2748,56 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToFolder: "Mover para pasta",
     },
     settings: {
-      title: "Configurações do site",
-      description:
-        "Controle os padrões e o comportamento público desta instalação.",
-      generalTitle: "Geral",
-      generalDescription:
-        "Gerencie a identidade principal do site, metadados de SEO, URL pública, ícone e idioma.",
-      settingsTitle: "Configurações",
-      settingsDescription:
-        "Gerencie preferências gerais do site, navegação, indexação e integrações de sistema.",
-      general: "Geral",
-      siteTitle: "Título do site",
-      siteTitleHelp:
-        "O título de SEO tem prioridade. Sem ele, a home usa título do site - frase curta e as outras páginas usam o próprio título.",
+      title: "Configurações",
+      siteTitle: "Nome do site",
       tagline: "Frase curta",
-      taglineHelp: "Frase curta usada com o título do site na home pública.",
-      seoDescription: "Descrição de SEO",
-      seoDescriptionHelp:
-        "Fallback para páginas sem sua própria descrição de SEO.",
+      taglineHelp: "Acompanha o nome no título da página inicial.",
+      seoDescription: "Descrição padrão",
+      seoDescriptionHelp: "Usada nas páginas que não têm descrição própria.",
       favicon: "Ícone do site",
       faviconHelp:
         "Recomendação: imagem WebP de 512×512 px. Esta recomendação é apenas informativa.",
       faviconNone: "Sem ícone do site",
       selectMedia: "Selecionar mídia",
       clearMedia: "Limpar seleção",
-      url: "URL pública",
-      urlHelp:
-        "Correção opcional para links públicos absolutos. Salvar outra origem exige confirmação.",
-      localization: "Localização do painel",
+      url: "Endereço do site",
+      urlHelp: "Mudar afeta todos os links completos. Pedimos confirmação.",
+      localization: "Só no painel",
       siteLanguage: "Idioma do site publicado",
       siteLanguageHelp:
-        'Define só o atributo HTML lang="…" nas páginas publicadas (SEO/acessibilidade). Não traduz o conteúdo e não muda o idioma do painel (PANEL_LANGUAGE).',
+        "Avisa navegadores e buscadores. Não traduz o conteúdo.",
       timezone: "Fuso horário",
       dateFormat: "Formato de data",
       timeFormat: "Formato de hora",
       weekStartsOn: "Semana começa em",
-      localizationHelp:
-        "Esses quatro campos valem só no painel (Logs, Notificações, listagens). Nunca alteram o HTML publicado.",
-      localizationPreview: "Prévia de data no painel",
-      publishing: "Publicação",
       homePage: "Página inicial",
-      homePageNone: "Sem página inicial",
-      homePageHelp:
-        "Publicada em /. O slug da página usa uma URL limpa, sem index.html. Sem página inicial, / mostra a instalação.",
+      homePageNone: "Nenhuma",
+      homePageHelp: "Aparece no endereço principal do site.",
       notFoundPage: "Página de erro 404",
-      notFoundPageShort: "Redirect 404",
       notFoundNone: "404 padrão do servidor",
-      notFoundHelp:
-        "Use uma página publicada como corpo para URLs públicas inexistentes.",
-      redirect404: "Redirecionar URLs públicas inexistentes para a home",
-      redirect404Short: "Redirecionar para a home",
-      or: "ou",
-      indexing: "Indexação e crawlers de IA",
-      indexable: "Permitir que buscadores indexem este site",
-      allowAiCrawlers: "Permitir crawlers de treinamento de IA",
-      sitemapEnabled: "Publicar sitemap.xml",
-      indexingHelp:
-        "Depois de salvar, abra /robots.txt: indexação off → Disallow: / e sem Sitemap; on → Allow: / e Sitemap. IA off → bloqueia GPTBot, ClaudeBot etc. Indexação off também injeta meta robots noindex nas páginas publicadas.",
+      notFoundHelp: "Aparece quando o endereço não existe.",
+      redirect404: "Levar endereços inexistentes para a página inicial",
+      indexable: "Aparecer no Google e em outros buscadores",
+      allowAiCrawlers: "Permitir leitura por robôs de IA",
+      sitemapEnabled: "Publicar o mapa do site",
       cache: "Cache Cloudflare",
       cacheHelp:
-        "Opcional. O purge só roda com token e zone ID salvos. Sem eles, publicar/rebuild continua e o purge é ignorado. Falhas nunca desfazem arquivos locais.",
+        "Opcional. Limpa o cache a cada publicação. Se falhar, a publicação continua valendo.",
       cloudflareToken: "Token da API",
       tokenConfigured: "Um token está configurado e nunca será exibido.",
       tokenPlaceholder: "Digite um novo token para substituí-lo",
       removeToken: "Remover o token configurado",
       cloudflareZoneId: "ID da zona",
-      webp: "Conversão de imagem",
-      webpConversion: "Converter novos uploads raster para WebP",
-      webpHelp:
-        "Vale só para uploads (e substituições) raster novos após salvar. Arquivos antigos não voltam ao formato original. Com isso desligado, um PNG novo fica .png e não enfileira job WebP.",
-      revisionRetention: "Revisões de páginas e scripts",
-      revisionRetentionLimit: "Revisões a manter",
+      webpConversion: "Converter imagens novas para WebP",
+      webpHelp: "Arquivos antigos não mudam.",
+      revisionRetentionLimit: "Versões guardadas por item",
       revisionRetentionHelp:
-        "Vale para páginas e scripts. Entre 5 e 30. Alterar não apaga revisões na hora; o próximo job aplica o corte. Até 3 revisões fixadas por item são preservadas além disso.",
-      verifyPublished: "Conferir saída publicada",
-      verifyHome: "Abrir home (/)",
-      verifyRobots: "Abrir robots.txt",
-      verifySitemap: "Abrir sitemap.xml",
-      save: "Salvar alterações",
+        "De 5 a 30, em páginas e scripts. As fixadas, até 3 por item, não contam. O novo limite vale na próxima limpeza automática.",
+      verifyPublished: "Conferir no ar",
+      save: "Salvar",
       saving: "Salvando…",
-      saved: "Salvo",
+      saved: "Configurações salvas.",
       error: "Não foi possível salvar as configurações do site.",
-      retry: "Tentar novamente",
       confirmUrlTitle: "Salvar outra URL pública?",
       confirmUrlDescription:
         "Isso altera a origem usada por links absolutos e purges de cache. Confirme que a URL é intencional.",
@@ -2646,9 +2823,27 @@ const dictionaries: Record<string, PanelDictionary> = {
         friday: "Sexta-feira",
         saturday: "Sábado",
       },
+      sections: {
+        site: "Site",
+        search: "Buscadores e IA",
+        language: "Idioma e horário",
+        publishing: "Publicação",
+        backup: "Backup",
+      },
+      sectionsLabel: "Seções",
+      redirect404Help: "Vale no lugar da página de erro.",
+      indexableHelp: "Desligado, o site inteiro pede para não ser indexado.",
+      sitemapHelp: "Ajuda buscadores a achar páginas novas.",
+      allowAiCrawlersHelp:
+        "Vale para treinamento, como GPTBot e ClaudeBot. Não afeta as conexões MCP.",
+      noResults: "Nenhuma página encontrada.",
+      unsavedOne: "1 mudança não salva",
+      unsavedMany: "{count} mudanças não salvas",
+      unsavedLeave: "Salve ou descarte antes de sair.",
+      discard: "Descartar",
     },
     splitTests: {
-      title: "SplitTests",
+      title: "Split tests",
       description:
         "Distribua o tráfego de campanhas entre URLs de destino com balanceamento automático.",
       newCampaign: "Novo teste",
@@ -2707,7 +2902,7 @@ const dictionaries: Record<string, PanelDictionary> = {
       loading: "Carregando campanhas…",
       error: "Não foi possível carregar as campanhas.",
       retry: "Tentar novamente",
-      back: "Voltar para SplitTests",
+      back: "Voltar para Split tests",
       working: "Processando…",
       confirmDeleteTitle: "Excluir esta campanha?",
       confirmDeleteDescription:
@@ -2725,8 +2920,8 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Isso não pode ser desfeito. As campanhas selecionadas e seus destinos serão removidos para sempre.",
       confirmTrashTitle: "Mover campanha para a lixeira?",
       confirmTrashDescription:
-        "A URL pública /s/ para de funcionar. Você pode restaurar depois em SplitTests excluídos.",
-      deletedCampaigns: "SplitTests excluídos",
+        "A URL pública /s/ para de funcionar. Você pode restaurar depois em Split tests excluídos.",
+      deletedCampaigns: "Split tests excluídos",
       restore: "Restaurar",
       permanentlyDelete: "Excluir permanentemente",
       confirmPermanentTitle: "Excluir esta campanha permanentemente?",
@@ -2866,37 +3061,32 @@ const dictionaries: Record<string, PanelDictionary> = {
       pageUnavailable: "Página indisponível (excluída ou na lixeira)",
     },
     users: {
-      title: "Usuários",
-      description:
-        "Gerencie o acesso ao painel sem cadastro público ou envio de e-mail.",
-      inviteTitle: "Criar convite",
-      inviteDescription:
-        "O link é exibido uma vez para compartilhamento manual.",
-      newUser: "Novo usuário",
+      title: "Equipe",
+      description: "Quem entra no painel e o que cada pessoa faz.",
+      inviteTitle: "Convidar para a equipe",
+      inviteDescription: "O Kastir cria um link e você envia para a pessoa.",
+      newUser: "Convidar",
       name: "Nome",
       email: "E-mail",
       role: "Papel",
       roleAdmin: "Administrador",
       roleEditor: "Editor",
       master: "Master",
-      created: "Criado em",
-      actions: "Ações",
-      search: "Buscar usuários",
-      searchBy: "Buscar por",
-      invite: "Convidar usuário",
-      createInvite: "Criar convite",
-      inviteCreated: "Link de convite criado",
+      search: "Buscar na equipe",
+      searchBy: "Nome ou e-mail",
+      createInvite: "Criar link",
+      inviteCreated: "Convite criado",
       copyLink: "Copiar link",
       copied: "Copiado",
-      edit: "Editar",
-      editUser: "Editar usuário",
+      edit: "Editar pessoa",
+      editUser: "Editar pessoa",
       saveUser: "Salvar alterações",
       userSaved: "Usuário atualizado.",
       changeRole: "Alterar papel",
-      resetPassword: "Criar link de reset",
-      resetLinkCreated: "Link de reset de senha criado",
-      remove: "Remover",
-      empty: "Nenhum usuário corresponde à busca.",
+      resetPassword: "Criar link de nova senha",
+      resetLinkCreated: "Nova senha para {name}",
+      remove: "Remover da equipe",
+      empty: "Ninguém corresponde à busca.",
       loading: "Carregando usuários…",
       error: "Não foi possível carregar os usuários.",
       retry: "Tentar novamente",
@@ -2908,27 +3098,35 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmResetTitle: "Criar um link de reset?",
       confirmResetDescription:
         "O link expira em 24 horas e pode ser usado uma vez.",
-      confirmRemoveTitle: "Remover este usuário?",
+      confirmRemoveTitle: "Remover {name}?",
       confirmRemoveDescription:
-        "Páginas autoradas passam para você, as sessões são revogadas e o usuário é removido.",
+        "As páginas passam para você e o acesso acaba na hora.",
       confirm: "Confirmar",
       linkExpires: "Expira em {date}",
-      totalCount: "{count} usuários",
+      totalCount: "{count} na equipe",
       previous: "Anterior",
       next: "Próxima",
       close: "Fechar",
+      linkHelp:
+        "Envie este link para a pessoa. Ele aparece só agora e vale uma vez.",
+      done: "Pronto",
+      you: "Você",
+      since: "Desde {date}",
+      masterHelp: "Dono da instalação. Só muda pelas variáveis do servidor.",
+      roleAdminHelp:
+        "Faz tudo, menos alterar o Master e outros administradores.",
+      roleEditorHelp:
+        "Cuida de páginas, mídia, scripts e testes. Não vê equipe, registro nem configurações.",
+      removed: "Pessoa removida da equipe.",
+      roleChanged: "Papel alterado.",
     },
     logs: {
-      title: "Logs",
-      description:
-        "Consulte o histórico de metadados das alterações feitas no painel.",
-      date: "Data e hora",
+      title: "Registro",
+      description: "Quem mudou o quê, e quando.",
       user: "Usuário",
-      action: "Ação",
       object: "Objeto",
-      target: "Alvo",
-      allUsers: "Todos os usuários",
-      allObjects: "Todos os objetos",
+      allUsers: "Qualquer pessoa",
+      allObjects: "Qualquer item",
       objectLabels: {
         PAGE: "Página",
         FOLDER: "Pasta",
@@ -3008,17 +3206,28 @@ const dictionaries: Record<string, PanelDictionary> = {
       },
       from: "De",
       to: "Até",
-      apply: "Aplicar filtros",
       clear: "Limpar filtros",
       previous: "Anterior",
       next: "Próxima",
       pageSummary: "Página {page} de {pages}",
       totalCount: "{total} eventos",
       loading: "Carregando logs…",
-      empty: "Nenhum evento de auditoria corresponde aos filtros.",
+      empty: "Nada neste filtro",
       error: "Não foi possível carregar os logs.",
       retry: "Tentar novamente",
       removedUser: "Usuário removido",
+      source: "Origem",
+      sources: { all: "Tudo", panel: "Painel", mcp: "Agentes" },
+      period: "Período",
+      periods: {
+        all: "Todo o período",
+        day: "Últimas 24 horas",
+        week: "Últimos 7 dias",
+        month: "Últimos 30 dias",
+        custom: "Escolher datas",
+      },
+      today: "Hoje",
+      yesterday: "Ontem",
     },
     folders: {
       create: "Criar pasta",
@@ -3064,15 +3273,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       title: "Você não tem acesso a esta área",
       description: "Seu papel atual não pode abrir este destino do painel.",
       backToPanel: "Voltar ao painel",
-    },
-    setup: {
-      nav: {
-        general: "Geral",
-        settings: "Configurações",
-        connections: "Conexões",
-        logs: "Logs",
-        backup: "Backup",
-      },
     },
     revisions: {
       title: "Versões",

@@ -6,6 +6,11 @@ import {
 } from "@/lib/Modules/CustomCode/newScriptTemplate";
 import { NEW_PAGE_TEMPLATE_PT_BR } from "@/lib/Modules/Pages/newPageTemplate";
 import packageJson from "@/package.json";
+import {
+  getMcpSiteContext,
+  getMcpPublicSettings,
+  getMcpOperation,
+} from "@/lib/Modules/Mcp/Tools/Site";
 
 const getSettings = vi.hoisted(() => vi.fn());
 const getJob = vi.hoisted(() => vi.fn());
@@ -63,7 +68,6 @@ const settings = {
 describe("MCP site read tools", () => {
   it("derives capabilities from the caller's scopes", async () => {
     getSettings.mockResolvedValue(settings);
-    const { getMcpSiteContext } = await import("@/lib/Modules/Mcp/Tools/Site");
 
     const editor = await getMcpSiteContext({
       ...context,
@@ -116,8 +120,6 @@ describe("MCP site read tools", () => {
 
   it("returns public context and settings without Cloudflare material", async () => {
     getSettings.mockResolvedValue(settings);
-    const { getMcpSiteContext, getMcpPublicSettings } =
-      await import("@/lib/Modules/Mcp/Tools/Site");
 
     const siteContext = await getMcpSiteContext(context);
     expect(siteContext).toMatchObject({
@@ -187,7 +189,6 @@ describe("MCP site read tools", () => {
       },
       getState: vi.fn().mockResolvedValue("active"),
     });
-    const { getMcpOperation } = await import("@/lib/Modules/Mcp/Tools/Site");
     await expect(
       getMcpOperation(context, { operationId: "job-1" }),
     ).resolves.toEqual({
@@ -207,7 +208,6 @@ describe("MCP site read tools", () => {
       },
       getState: vi.fn(),
     });
-    const { getMcpOperation } = await import("@/lib/Modules/Mcp/Tools/Site");
     await expect(
       getMcpOperation(context, { operationId: "job-2" }),
     ).rejects.toMatchObject({
@@ -229,7 +229,6 @@ describe("MCP site read tools", () => {
       },
       getState: vi.fn().mockResolvedValue("completed"),
     });
-    const { getMcpOperation } = await import("@/lib/Modules/Mcp/Tools/Site");
 
     await expect(
       getMcpOperation(context, { operationId: "op-1" }),
@@ -253,7 +252,6 @@ describe("MCP site read tools", () => {
       },
       getState: vi.fn(),
     });
-    const { getMcpOperation } = await import("@/lib/Modules/Mcp/Tools/Site");
 
     await expect(
       getMcpOperation(context, { operationId: "op-2" }),
@@ -275,7 +273,6 @@ describe("MCP site read tools", () => {
       },
       getState: vi.fn(),
     });
-    const { getMcpOperation } = await import("@/lib/Modules/Mcp/Tools/Site");
 
     await expect(
       getMcpOperation(context, { operationId: "op-3" }),

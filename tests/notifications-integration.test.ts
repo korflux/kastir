@@ -4,8 +4,15 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Com o opt-in desligado, nada usa o banco: o stub evita exigir o client gerado na coleta.
+vi.mock("@/lib/prisma", async (importOriginal) =>
+  process.env.NOTIFICATIONS_TEST === "1"
+    ? await importOriginal()
+    : { prisma: {} },
+);
 
-import { PrismaClient } from "@/app/generated/prisma/client";
+// Só o tipo no topo: o client entra no beforeAll, para o `skipIf` funcionar sem `prisma generate`.
+import type { PrismaClient } from "@/app/generated/prisma/client";
 import {
   notify,
   NotificationsService,
@@ -34,7 +41,9 @@ describeIntegration(
     let queue: ReturnType<typeof createPublishingQueue>;
 
     beforeAll(async () => {
-      database = new PrismaClient({
+      const { PrismaClient: Client } =
+        await import("@/app/generated/prisma/client");
+      database = new Client({
         adapter: new PrismaPg({ connectionString: databaseUrl! }),
       });
       const actor = await database.user.findFirst({

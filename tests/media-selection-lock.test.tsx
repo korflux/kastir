@@ -59,7 +59,6 @@ describe("media selection lock", () => {
         loading: false,
         loadingMore: false,
         media: [],
-        selectedFolderPath: dictionary.media.allMedia,
         selectedIds: [],
         selectionAtLimit: false,
         someSelected: false,

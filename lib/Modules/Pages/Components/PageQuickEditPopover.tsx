@@ -5,7 +5,10 @@ import { Zap } from "lucide-react";
 
 import { SelectChevron } from "@/components/Shared/SelectChevron";
 import { SlugField } from "@/components/Shared/SlugField";
-import { canChangeQuickEditOpen } from "@/components/Shared/quickEdit";
+import {
+  canChangeQuickEditOpen,
+  type QuickEditAnchorProps,
+} from "@/components/Shared/quickEdit";
 import {
   Popover,
   PopoverContent,
@@ -17,6 +20,7 @@ import { normalizeSlug } from "@/lib/Modules/Pages/slug";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import type { ApiError } from "@/lib/requestJson";
 import { cn } from "@/lib/utils";
+import { HIT_AREA_32 } from "@/components/Shared/hitArea";
 
 export type PageQuickEditInput = {
   title: string;
@@ -53,9 +57,11 @@ function folderPath(folderId: string, folders: PageQuickEditFolder[]): string {
 
 /** Popover de Pages: mantém o contexto da lista e fecha somente após PUT aceito. */
 export function PageQuickEditPopover({
+  anchor,
   disabled = false,
   dictionary,
   folders,
+  onClose,
   onSave,
   page,
 }: {
@@ -64,18 +70,26 @@ export function PageQuickEditPopover({
   folders: PageQuickEditFolder[];
   onSave: (input: PageQuickEditInput) => Promise<void>;
   page: PageQuickEditPage;
-}) {
-  const [open, setOpen] = useState(false);
+} & QuickEditAnchorProps) {
+  const [open, setOpen] = useState(Boolean(anchor));
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
   const [folderId, setFolderId] = useState(page.folderId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function close() {
+    setOpen(false);
+    onClose?.();
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (!canChangeQuickEditOpen(nextOpen, saving || disabled)) return;
-    setOpen(nextOpen);
-    if (!nextOpen) return;
+    if (!nextOpen) {
+      close();
+      return;
+    }
+    setOpen(true);
 
     // Reabre sempre com o DTO atual, nunca com um rascunho de tentativa anterior.
     setTitle(page.title);
@@ -101,7 +115,7 @@ export function PageQuickEditPopover({
         slug: slug.trim(),
         folderId,
       });
-      setOpen(false);
+      close();
     } catch (saveError) {
       setError((saveError as ApiError).message || dictionary.error);
     } finally {
@@ -111,19 +125,26 @@ export function PageQuickEditPopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        aria-label={`${dictionary.quickEdit}: ${page.title}`}
-        className={cn(
-          "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
-          "focus-visible:ring-ring outline-none focus-visible:ring-2",
-        )}
-        disabled={saving || disabled}
-        type="button"
-      >
-        <Zap aria-hidden className="size-3.5" />
-      </PopoverTrigger>
+      {anchor ? null : (
+        <PopoverTrigger
+          aria-label={`${dictionary.quickEdit}: ${page.title}`}
+          className={cn(
+            "text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10",
+            "focus-visible:ring-ring outline-none focus-visible:ring-2",
+            HIT_AREA_32,
+          )}
+          disabled={saving || disabled}
+          type="button"
+        >
+          <Zap aria-hidden className="size-3.5" />
+        </PopoverTrigger>
+      )}
       {open ? (
-        <PopoverContent className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <PopoverContent
+          anchor={anchor}
+          finalFocus={anchor ? () => anchor : true}
+          className="flex min-h-0 flex-col gap-3 overflow-hidden"
+        >
           <div>
             <h3 className="text-foreground text-sm font-semibold">
               {dictionary.quickEdit}
@@ -198,7 +219,7 @@ export function PageQuickEditPopover({
                 disabled={saving || disabled}
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => close()}
               >
                 {dictionary.cancel}
               </Button>

@@ -68,7 +68,8 @@ export function formatPanelDate(
   return `${parts.day}/${parts.month}/${parts.year}`;
 }
 
-export function formatPanelDateTime(
+/** Só a hora, no fuso e no formato do painel; "—" para data inválida. */
+export function formatPanelTime(
   value: string | Date,
   settings: Partial<PanelFormatSettings> = {},
   locale = "en",
@@ -77,11 +78,18 @@ export function formatPanelDateTime(
   const parts = partsFor(value, merged, locale);
   if (!parts) return "—";
   const hour = parts.hour === "24" ? "00" : parts.hour;
-  const time =
-    merged.timeFormat === "12H" && parts.dayPeriod
-      ? `${hour}:${parts.minute} ${parts.dayPeriod}`
-      : `${hour}:${parts.minute}`;
-  return `${formatPanelDate(value, merged, locale)} ${time}`;
+  return merged.timeFormat === "12H" && parts.dayPeriod
+    ? `${hour}:${parts.minute} ${parts.dayPeriod}`
+    : `${hour}:${parts.minute}`;
+}
+
+export function formatPanelDateTime(
+  value: string | Date,
+  settings: Partial<PanelFormatSettings> = {},
+  locale = "en",
+): string {
+  if (Number.isNaN(new Date(value).getTime())) return "—";
+  return `${formatPanelDate(value, settings, locale)} ${formatPanelTime(value, settings, locale)}`;
 }
 
 export function weekStartsOnIndex(

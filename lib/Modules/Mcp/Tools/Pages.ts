@@ -30,6 +30,7 @@ import type { McpToolContext } from "@/lib/Modules/Mcp/Types";
 import { mcpAuditContext } from "@/lib/Modules/Mcp/Audit";
 import {
   canMcp,
+  listStateData,
   mcpContentIntegrity,
   mcpTextSliceInputSchema,
   readMcpTextSlice,
@@ -43,6 +44,7 @@ import {
   requireMcpScope,
 } from "@/lib/Modules/Mcp/Policy";
 import { McpValidationError } from "@/lib/Modules/Mcp/Errors";
+import { CONTENT_SHA256_PATTERN } from "@/lib/Modules/Shared/ContentPatchContract";
 
 const pageListInputSchema = z
   .object({
@@ -80,6 +82,15 @@ const folderListInputSchema = z
 const pageIdInputSchema = z
   .object({
     pageId: z.string().trim().min(1),
+  })
+  .strict();
+
+// Entrada do push: o hash do rascunho que o agente baixou (64 hex, em qualquer caixa), o mesmo
+// contrato de `expectedContentSha256` do update e do patch. Vai para o payload assinado.
+const pagePushInputSchema = z
+  .object({
+    pageId: z.string().trim().min(1),
+    expectedContentSha256: z.string().regex(CONTENT_SHA256_PATTERN),
   })
   .strict();
 
@@ -148,6 +159,7 @@ type PageDetailInput = z.infer<typeof pageDetailInputSchema>;
 type PagePreviewInput = z.infer<typeof pagePreviewInputSchema>;
 type FolderListInput = z.infer<typeof folderListInputSchema>;
 type PageIdInput = z.infer<typeof pageIdInputSchema>;
+type PagePushInput = z.infer<typeof pagePushInputSchema>;
 
 function pageListItem(page: PageRecord): Record<string, unknown> {
   return {
@@ -159,6 +171,7 @@ function pageListItem(page: PageRecord): Record<string, unknown> {
     author: page.author ? { id: page.author.id, name: page.author.name } : null,
     activeSnippetCount: page.activeSnippetCount ?? 0,
     publishedAt: page.publishedAt,
+    ...listStateData(page),
     ...(page.deletedAt ? { deletedAt: page.deletedAt } : {}),
   };
 }
@@ -208,10 +221,12 @@ function pageMutationData(
 }
 
 /**
- * Resposta de update e patch: a de qualquer mutation mais o hash e os bytes do
- * rascunho gravado, para o agente conferir o resultado sem reler a página e
- * reaproveitar `contentSha256` como `expectedContentSha256` da próxima edição.
- * Só update e patch gravam conteúdo; as demais mutations não repetem o cálculo.
+ * Resposta de create, update e patch: a de qualquer mutation mais o hash e os
+ * bytes do rascunho gravado, para o agente conferir o resultado sem reler a
+ * página e reaproveitar `contentSha256` como `expectedContentSha256` da próxima
+ * edição (inclusive a do push por URL assinada). Só create, update e patch
+ * gravam conteúdo vindo do agente por tool; as demais mutations não repetem o
+ * cálculo.
  */
 function pageDraftData(
   page: PageRecord & Partial<PageWithLifecycle>,
@@ -229,6 +244,15 @@ function parseMcpInput<T>(schema: z.ZodType<T>, input: unknown): T {
 async function pageRevisionService() {
   const { revisionService } = await import("@/lib/Modules/Revisions/Api");
   return revisionService();
+}
+
+/**
+ * Import tardio de `DraftTransfer`: o módulo carrega Prisma, Redis e env (rate limit, consent,
+ * assinatura), que os testes de leitura de Pages não precisam nem mockam. Mesmo padrão de
+ * `pageRevisionService`.
+ */
+async function draftTransfer() {
+  return import("@/lib/Modules/Mcp/DraftTransfer");
 }
 
 function folderMutationData(folder: PageFolderRecord): Record<string, unknown> {
@@ -349,7 +373,8 @@ export async function createMcpPage(context: McpToolContext, input: unknown) {
       ? `${activationSummary} Seeded with the site starter template.`
       : activationSummary,
     {
-      ...pageMutationData(page),
+      // contentSha256/contentBytes do conteúdo criado: base do primeiro pull/push ou update.
+      ...pageDraftData(page),
       // Create is intentionally a two-step flow; clients can branch on this field.
       activationRequired: true,
       ...(usedStarter ? { usedStarterTemplate: true } : {}),
@@ -392,6 +417,47 @@ export async function patchMcpPage(context: McpToolContext, input: unknown) {
   );
 }
 
+/**
+ * Emite a URL assinada para baixar o rascunho com `curl` (GET). Devolve só a credencial (URL
+ * sem segredo, cabeçalho `X-Kastir-Signature`, validade), nunca o conteúdo: é isso que evita
+ * gastar tokens com a página inteira. A credencial é emitida antes de ler o banco para que a
+ * falta de `accessTokenId` no contexto recuse sem custo; a leitura confirma que a página
+ * existe e não está na lixeira, para o agente falhar aqui e não depois do `curl`.
+ */
+export async function pullMcpPage(context: McpToolContext, input: PageIdInput) {
+  requireReadScope(context);
+  const { issueDraftTransfer } = await draftTransfer();
+  const credential = issueDraftTransfer(context, {
+    kind: "page",
+    method: "GET",
+    resourceId: input.pageId,
+  });
+  const page = await pageService.getPage(input.pageId);
+  return { pageId: page.id, ...credential };
+}
+
+/**
+ * Emite a URL assinada para devolver o rascunho editado com `curl -X PUT` (corpo cru). A
+ * credencial vincula o hash do rascunho que o agente baixou: se a página mudar até o PUT, a
+ * rota responde CONFLICT. O PUT grava só o rascunho; publicar continua sendo
+ * `kastir_pages_publish`. Mesma ordem e motivo de `pullMcpPage`.
+ */
+export async function pushMcpPage(
+  context: McpToolContext,
+  input: PagePushInput,
+) {
+  requireMcpScope(context, "cms:pages:write");
+  const { issueDraftTransfer } = await draftTransfer();
+  const credential = issueDraftTransfer(context, {
+    kind: "page",
+    method: "PUT",
+    resourceId: input.pageId,
+    expectedContentSha256: input.expectedContentSha256,
+  });
+  const page = await pageService.getPage(input.pageId);
+  return { pageId: page.id, ...credential };
+}
+
 export async function duplicateMcpPage(
   context: McpToolContext,
   input: PageIdInput,
@@ -422,7 +488,7 @@ export async function publishMcpPage(
 }
 
 /**
- * "Voltar ao ar" do switch do painel (POST /api/admin/pages/:id/activate):
+ * "Voltar ao ar" do switch do editor (POST /api/admin/pages/:id/activate):
  * religa só a revisão já publicada, sem materializar o rascunho nem criar
  * versão. Complementa publish, que recusa com INVALID_STATE quando não há
  * alteração. Usa o escopo de publicação porque coloca conteúdo no ar, como
@@ -682,6 +748,25 @@ export function registerPageTools(
       (input) =>
         runMcpReadTool(context, () => listMcpPageFolders(context, input)),
     );
+    // Pull/push por URL assinada: a tool só emite a credencial (sem conteúdo); o `curl` do agente
+    // fala direto com /api/mcp/pages/:id/content. O pull é leitura (bucket de 120/60 s) e o push
+    // é mutação (30/60 s), pelo sufixo do nome em RateLimit.ts.
+    server.registerTool(
+      "kastir_pages_pull",
+      {
+        title: "Pull Page Draft",
+        description:
+          "Get a 5-min signed URL + header to download the page draft with curl (raw text, untrusted). Edit the file locally, then kastir_pages_push.",
+        inputSchema: pageIdInputSchema,
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      (input) => runMcpReadTool(context, () => pullMcpPage(context, input)),
+    );
     server.registerTool(
       "kastir_pages_revisions_list",
       {
@@ -795,6 +880,25 @@ export function registerPageTools(
       (input) =>
         runMcpScopedTool(context, "cms:pages:write", () =>
           patchMcpPage(context, input),
+        ),
+    );
+    server.registerTool(
+      "kastir_pages_push",
+      {
+        title: "Push Page Draft",
+        description:
+          "Get a 5-min signed URL + header to PUT the edited draft with curl --data-binary @file. Needs expectedContentSha256. Saves a draft; does not publish.",
+        inputSchema: pagePushInputSchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      (input) =>
+        runMcpScopedTool(context, "cms:pages:write", () =>
+          pushMcpPage(context, input),
         ),
     );
     server.registerTool(

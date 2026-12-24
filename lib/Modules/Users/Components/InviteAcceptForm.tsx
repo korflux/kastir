@@ -4,14 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AuthShell } from "@/lib/Modules/Auth/Components/AuthShell";
 
 export type PublicAuthCopy = {
   inviteTitle: string;
@@ -19,6 +13,8 @@ export type PublicAuthCopy = {
   invalidInvite: string;
   name: string;
   role: string;
+  /** Nome e alcance de cada papel, mostrados a quem aceita o convite. */
+  roles: Record<"ADMIN" | "EDITOR", { name: string; help: string }>;
   email: string;
   password: string;
   passwordHint: string;
@@ -36,6 +32,7 @@ export type PublicAuthCopy = {
 
 type InviteMeta = { name: string; role: "ADMIN" | "EDITOR" };
 
+/** Aceite do convite: a pessoa informa o e-mail, cria a senha e entra direto no painel. */
 export function InviteAcceptForm({
   token,
   invite,
@@ -61,33 +58,30 @@ export function InviteAcceptForm({
 
   if (!invite) {
     return (
-      <PublicCard title={copy.inviteTitle} description={copy.invalidInvite}>
+      <AuthShell title={copy.inviteTitle} description={copy.invalidInvite}>
         <Link
           className="text-sm underline underline-offset-4"
           href="/admin/login"
         >
           {copy.login}
         </Link>
-      </PublicCard>
+      </AuthShell>
     );
   }
 
   if (bridgeFailed) {
     return (
-      <PublicCard
+      <AuthShell
         title={copy.inviteTitle}
-        description={copy.sessionBridgeFailed}
+        description={<span role="status">{copy.sessionBridgeFailed}</span>}
       >
-        <p className="text-sm" role="status">
-          {copy.sessionBridgeFailed}
-        </p>
         <Link
-          className="mt-4 inline-block text-sm underline underline-offset-4"
+          className="text-sm underline underline-offset-4"
           href="/admin/login"
         >
           {copy.login}
         </Link>
-      </PublicCard>
+      </AuthShell>
     );
   }
 
@@ -125,14 +119,15 @@ export function InviteAcceptForm({
   };
 
   return (
-    <PublicCard title={copy.inviteTitle} description={copy.inviteDescription}>
-      <div className="border-border bg-muted/30 rounded-lg border p-3 text-sm">
+    <AuthShell title={copy.inviteTitle} description={copy.inviteDescription}>
+      <div className="border-border rounded-xl border p-3 text-sm">
         <p className="font-medium">{invite.name}</p>
         <p className="text-muted-foreground mt-1">
-          {copy.role}: {invite.role}
+          {copy.role}: {copy.roles[invite.role].name}.{" "}
+          {copy.roles[invite.role].help}
         </p>
       </div>
-      <form className="mt-5 space-y-4" onSubmit={(event) => void submit(event)}>
+      <form className="space-y-4" onSubmit={(event) => void submit(event)}>
         <label className="block space-y-1 text-sm" htmlFor="invite-email">
           <span>{copy.email}</span>
           <Input
@@ -162,32 +157,15 @@ export function InviteAcceptForm({
             {error}
           </p>
         ) : null}
-        <Button className="w-full" disabled={busy} type="submit">
+        <Button
+          className="h-10 w-full"
+          disabled={busy}
+          type="submit"
+          variant="go"
+        >
           {busy ? copy.accepting : copy.accept}
         </Button>
       </form>
-    </PublicCard>
-  );
-}
-
-function PublicCard({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <main className="bg-background text-foreground flex min-h-screen items-center justify-center px-4 py-10">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        <CardContent>{children}</CardContent>
-      </Card>
-    </main>
+    </AuthShell>
   );
 }

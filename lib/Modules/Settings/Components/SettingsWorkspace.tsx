@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
+import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
+import { MediaPickerDialog } from "@/components/Shared/MediaPickerDialog";
+import { RequiredMark } from "@/components/Shared/RequiredMark";
+import { Button } from "@/components/ui/button";
 import {
   Combobox,
   ComboboxEmpty,
@@ -16,16 +20,19 @@ import {
   REVISION_RETENTION_MAX,
   REVISION_RETENTION_MIN,
 } from "@/lib/Modules/Settings/revisionRetention";
+import type { SettingsSection } from "@/lib/Modules/Settings/sections";
 import type {
   PublicSiteSettings,
   WeekStart,
 } from "@/lib/Modules/Settings/Types";
+import { useUnsavedGuard } from "@/lib/Modules/Settings/useUnsavedGuard";
+import { SettingsFrame } from "@/lib/Modules/Settings/Components/SettingsFrame";
 import {
   applySettingsResponse,
   buildSettingsPayload,
+  changedSettings,
   fieldClass,
   initialForm,
-  labelClass,
   type SettingsFormState,
 } from "@/lib/Modules/Settings/Components/settingsFormShared";
 
@@ -48,6 +55,7 @@ function SearchSelect({
   options,
   value,
   placeholder,
+  emptyLabel,
   disabled = false,
   onChange,
 }: {
@@ -55,6 +63,7 @@ function SearchSelect({
   options: SearchOption[];
   value: string;
   placeholder: string;
+  emptyLabel: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
@@ -71,6 +80,7 @@ function SearchSelect({
     >
       <div className="relative">
         <ComboboxInput
+          className="bg-card"
           aria-label={placeholder}
           disabled={disabled}
           id={id}
@@ -84,103 +94,129 @@ function SearchSelect({
               {option.label}
             </ComboboxItem>
           ))}
-          <ComboboxEmpty>No matching pages.</ComboboxEmpty>
+          <ComboboxEmpty>{emptyLabel}</ComboboxEmpty>
         </ComboboxList>
       </ComboboxPopup>
     </Combobox>
   );
 }
 
-function SwitchField({
+/** Campo com rótulo em cima e a explicação embaixo, ligada a ele por `aria-describedby`. */
+function Field({
+  children,
+  help,
   id,
   label,
-  checked,
-  disabled = false,
-  onCheckedChange,
+  required = false,
 }: {
+  children: ReactNode;
+  help?: string;
   id: string;
   label: string;
+  required?: boolean;
+}) {
+  return (
+    <div className="grid content-start gap-1.5">
+      <label className="text-sm font-medium" htmlFor={id}>
+        {label}
+        {required ? <RequiredMark /> : null}
+      </label>
+      {children}
+      {help ? (
+        <p className="text-muted-foreground text-xs" id={`${id}-help`}>
+          {help}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SwitchField({
+  checked,
+  help,
+  id,
+  label,
+  onCheckedChange,
+}: {
   checked: boolean;
-  disabled?: boolean;
+  help: string;
+  id: string;
+  label: string;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-center gap-3 text-sm" htmlFor={id}>
+    <div className="flex items-center justify-between gap-4">
+      <label className="min-w-0 cursor-pointer text-sm" htmlFor={id}>
+        <span className="block font-medium">{label}</span>
+        <span className="text-muted-foreground text-xs" id={`${id}-help`}>
+          {help}
+        </span>
+      </label>
       <Switch
+        aria-describedby={`${id}-help`}
         checked={checked}
-        disabled={disabled}
         id={id}
         name={id}
         onCheckedChange={onCheckedChange}
       />
-      <span>{label}</span>
-    </label>
+    </div>
   );
 }
 
+/** Links da navegação de seções: trocam a seção sem sair do formulário. */
+const SECTION_LINKS =
+  '[data-testid="settings-nav"] a[href^="/admin/settings/general"]';
+
 /**
- * Aba Settings do Setup — comportamento do site (Figma Setup SETTINGS.png).
- * Autosave por campo; PUT manda o objeto completo (campos de General intactos).
+ * Configurações do site: quatro seções sobre um só formulário. Nada é gravado enquanto se mexe; a
+ * barra de baixo conta o que mudou e Salvar envia o objeto inteiro uma vez, então o site também é
+ * reconstruído no máximo uma vez. Trocar o endereço do site pede confirmação (409 do servidor).
  */
 export function SettingsWorkspace({
   copy,
+  initialSection = "site",
   initialSettings,
   options,
 }: {
   copy: SettingsCopy;
+  initialSection?: SettingsSection;
   initialSettings: PublicSiteSettings;
   options: SettingsOptions;
 }) {
+  const [section, setSection] = useState<SettingsSection>(initialSection);
   const [form, setForm] = useState(() => initialForm(initialSettings));
+  /** O que está salvo no servidor; Descartar volta para cá. */
+  const [base, setBase] = useState(form);
+  const [tokenConfigured, setTokenConfigured] = useState(
+    initialSettings.cloudflareApiTokenConfigured,
+  );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedSnapshot, setSavedSnapshot] = useState(() =>
-    JSON.stringify(buildSettingsPayload(initialForm(initialSettings))),
-  );
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [picked, setPicked] = useState<{
+    id: string;
+    name: string;
+    url: string;
+  } | null>(null);
 
-  const pageOptions = useMemo(
-    () =>
-      options.homePages.map((page) => ({
-        value: page.id,
-        label: page.title + " (/" + page.slug + ")",
-      })),
-    [options.homePages],
+  const changes = changedSettings(base, form).length;
+  const onBlocked = useCallback(
+    () => setError(copy.unsavedLeave),
+    [copy.unsavedLeave],
   );
-  const homeOptions = useMemo(
-    () => [{ value: "", label: copy.homePageNone }, ...pageOptions],
-    [copy.homePageNone, pageOptions],
-  );
-  const notFoundOptions = useMemo(
-    () => [{ value: "", label: copy.notFoundNone }, ...pageOptions],
-    [copy.notFoundNone, pageOptions],
-  );
-  const timezoneOptions = useMemo(() => {
-    const offsets = Array.from({ length: 27 }, (_, index) => index - 12)
-      .filter((offset) => offset !== 0)
-      .map((offset) => "UTC" + (offset > 0 ? "+" : "") + offset);
-    return [
-      "UTC",
-      ...offsets,
-      "America/Sao_Paulo",
-      "America/New_York",
-      "Europe/Lisbon",
-    ];
-  }, []);
-  const weekDays: Array<{ value: WeekStart; label: string }> = [
-    { value: "SUNDAY", label: copy.formats.sunday },
-    { value: "MONDAY", label: copy.formats.monday },
-    { value: "TUESDAY", label: copy.formats.tuesday },
-    { value: "WEDNESDAY", label: copy.formats.wednesday },
-    { value: "THURSDAY", label: copy.formats.thursday },
-    { value: "FRIDAY", label: copy.formats.friday },
-    { value: "SATURDAY", label: copy.formats.saturday },
-  ];
+  useUnsavedGuard(changes > 0, onBlocked, SECTION_LINKS);
 
-  const performSave = async (nextForm: SettingsFormState) => {
-    const payload = buildSettingsPayload(nextForm);
-    if (JSON.stringify(payload) === savedSnapshot) return;
-    if (!nextForm.siteTitle.trim()) {
+  const update = (patch: Partial<SettingsFormState>) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setSaved(false);
+    setError(null);
+  };
+
+  const save = async (confirmSiteUrl = false) => {
+    if (!form.siteTitle.trim()) {
+      setSection("site");
       setError(copy.invalidTitle);
       return;
     }
@@ -191,362 +227,488 @@ export function SettingsWorkspace({
       const response = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(buildSettingsPayload(form, confirmSiteUrl)),
       });
       const body = (await response.json()) as {
         code?: string;
         settings?: PublicSiteSettings;
       };
-      if (!response.ok && response.status !== 202) {
-        throw new Error(copy.error);
+      if (response.status === 409 && body.code === "CONFIRMATION_REQUIRED") {
+        setConfirmOpen(true);
+        return;
       }
+      if (!response.ok && response.status !== 202) throw new Error(copy.error);
+      const next = body.settings
+        ? applySettingsResponse(form, body.settings)
+        : { ...form, cloudflareApiToken: "", removeCloudflareToken: false };
+      setForm(next);
+      setBase(next);
       if (body.settings) {
-        const applied = applySettingsResponse(nextForm, body.settings);
-        setForm(applied);
-        setSavedSnapshot(JSON.stringify(buildSettingsPayload(applied)));
-      } else {
-        setForm(nextForm);
-        setSavedSnapshot(JSON.stringify(payload));
+        setTokenConfigured(body.settings.cloudflareApiTokenConfigured);
       }
       setSaved(true);
       if (response.status === 202) setError(copy.queueFailed);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : copy.error);
+    } catch {
+      setError(copy.error);
     } finally {
       setSaving(false);
     }
   };
 
-  const patchAndSave = <Key extends keyof SettingsFormState>(
-    key: Key,
-    value: SettingsFormState[Key],
-    extra?: Partial<SettingsFormState>,
-  ) => {
-    const next = { ...form, [key]: value, ...extra };
-    setForm(next);
-    setSaved(false);
-    setError(null);
-    void performSave(next);
+  const pageOptions = useMemo(
+    () =>
+      options.homePages.map((page) => ({
+        value: page.id,
+        label: page.title + " (/" + page.slug + ")",
+      })),
+    [options.homePages],
+  );
+  const timezoneOptions = useMemo(() => {
+    const offsets = Array.from({ length: 27 }, (_, index) => index - 12)
+      .filter((offset) => offset !== 0)
+      .map((offset) => "UTC" + (offset > 0 ? "+" : "") + offset);
+    const all = [
+      "UTC",
+      ...offsets,
+      "America/Sao_Paulo",
+      "America/New_York",
+      "Europe/Lisbon",
+    ];
+    // Um fuso gravado por outro caminho (MCP) continua visível em vez de parecer UTC.
+    return all.includes(base.timezone) ? all : [base.timezone, ...all];
+  }, [base.timezone]);
+  const weekDays: Array<{ value: WeekStart; label: string }> = [
+    { value: "SUNDAY", label: copy.formats.sunday },
+    { value: "MONDAY", label: copy.formats.monday },
+    { value: "TUESDAY", label: copy.formats.tuesday },
+    { value: "WEDNESDAY", label: copy.formats.wednesday },
+    { value: "THURSDAY", label: copy.formats.thursday },
+    { value: "FRIDAY", label: copy.formats.friday },
+    { value: "SATURDAY", label: copy.formats.saturday },
+  ];
+  // Mídia enviada depois que a tela abriu não está em `options`; vale a que o seletor devolveu.
+  const favicon = [...options.faviconMedia, ...(picked ? [picked] : [])].find(
+    (media) => media.id === form.faviconMediaId,
+  );
+
+  const sections: Record<SettingsSection, () => ReactNode> = {
+    site: () => (
+      <>
+        <Field id="site-title" label={copy.siteTitle} required>
+          <input
+            className={fieldClass()}
+            id="site-title"
+            maxLength={200}
+            required
+            value={form.siteTitle}
+            onChange={(event) => update({ siteTitle: event.target.value })}
+          />
+        </Field>
+        <Field help={copy.taglineHelp} id="tagline" label={copy.tagline}>
+          <input
+            aria-describedby="tagline-help"
+            className={fieldClass()}
+            id="tagline"
+            maxLength={200}
+            value={form.tagline}
+            onChange={(event) => update({ tagline: event.target.value })}
+          />
+        </Field>
+        <Field
+          help={copy.seoDescriptionHelp}
+          id="seo-description"
+          label={copy.seoDescription}
+        >
+          <textarea
+            aria-describedby="seo-description-help"
+            className={`${fieldClass()} h-auto min-h-20 py-2`}
+            id="seo-description"
+            maxLength={320}
+            value={form.seoDescription}
+            onChange={(event) => update({ seoDescription: event.target.value })}
+          />
+        </Field>
+        <Field help={copy.urlHelp} id="site-url" label={copy.url}>
+          <input
+            aria-describedby="site-url-help"
+            className={fieldClass()}
+            id="site-url"
+            inputMode="url"
+            placeholder="https://example.com"
+            value={form.siteUrl}
+            onChange={(event) => update({ siteUrl: event.target.value })}
+          />
+        </Field>
+        <div className="grid gap-1.5" data-testid="favicon-field">
+          <span className="text-sm font-medium">{copy.favicon}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="border-border bg-card flex size-9 items-center justify-center overflow-hidden rounded-lg border">
+              {favicon ? (
+                // eslint-disable-next-line @next/next/no-img-element -- mídia do próprio site, já no tamanho de ícone
+                <img alt="" className="size-6" src={favicon.url} />
+              ) : null}
+            </span>
+            <span className="text-muted-foreground min-w-0 truncate text-sm">
+              {favicon?.name ?? (form.faviconMediaId ? "" : copy.faviconNone)}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPickerOpen(true)}
+            >
+              {copy.selectMedia}
+            </Button>
+            {form.faviconMediaId ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => update({ faviconMediaId: "" })}
+              >
+                {copy.clearMedia}
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-muted-foreground text-xs">{copy.faviconHelp}</p>
+        </div>
+        <Field help={copy.homePageHelp} id="home-page" label={copy.homePage}>
+          <SearchSelect
+            emptyLabel={copy.noResults}
+            id="home-page"
+            options={[{ value: "", label: copy.homePageNone }, ...pageOptions]}
+            placeholder={copy.homePage}
+            value={form.homePageId}
+            onChange={(value) => update({ homePageId: value })}
+          />
+        </Field>
+        <Field
+          help={copy.notFoundHelp}
+          id="not-found-page"
+          label={copy.notFoundPage}
+        >
+          <SearchSelect
+            disabled={form.notFoundRedirectToHome}
+            emptyLabel={copy.noResults}
+            id="not-found-page"
+            options={[{ value: "", label: copy.notFoundNone }, ...pageOptions]}
+            placeholder={copy.notFoundPage}
+            value={form.notFoundPageId}
+            onChange={(value) => update({ notFoundPageId: value })}
+          />
+        </Field>
+        <SwitchField
+          checked={form.notFoundRedirectToHome}
+          help={copy.redirect404Help}
+          id="not-found-redirect"
+          label={copy.redirect404}
+          onCheckedChange={(checked) =>
+            update({
+              notFoundRedirectToHome: checked,
+              ...(checked ? { notFoundPageId: "" } : {}),
+            })
+          }
+        />
+      </>
+    ),
+    search: () => (
+      <>
+        <SwitchField
+          checked={form.indexable}
+          help={copy.indexableHelp}
+          id="indexable"
+          label={copy.indexable}
+          onCheckedChange={(checked) => update({ indexable: checked })}
+        />
+        <SwitchField
+          checked={form.sitemapEnabled}
+          help={copy.sitemapHelp}
+          id="sitemap-enabled"
+          label={copy.sitemapEnabled}
+          onCheckedChange={(checked) => update({ sitemapEnabled: checked })}
+        />
+        <SwitchField
+          checked={form.allowAiCrawlers}
+          help={copy.allowAiCrawlersHelp}
+          id="allow-ai-crawlers"
+          label={copy.allowAiCrawlers}
+          onCheckedChange={(checked) => update({ allowAiCrawlers: checked })}
+        />
+        <div className="grid justify-items-start gap-1.5 text-sm">
+          <h3 className="font-medium">{copy.verifyPublished}</h3>
+          {["/robots.txt", "/sitemap.xml"].map((path) => (
+            <a
+              className="text-muted-foreground hover:text-foreground font-mono underline-offset-4 hover:underline"
+              href={path}
+              key={path}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {path}
+            </a>
+          ))}
+        </div>
+      </>
+    ),
+    language: () => (
+      <>
+        <Field
+          help={copy.siteLanguageHelp}
+          id="site-language"
+          label={copy.siteLanguage}
+        >
+          <select
+            aria-describedby="site-language-help"
+            className={fieldClass()}
+            id="site-language"
+            value={form.siteLanguage}
+            onChange={(event) => update({ siteLanguage: event.target.value })}
+          >
+            <option value="en">{copy.formats.en}</option>
+            <option value="pt-BR">{copy.formats.ptBR}</option>
+          </select>
+        </Field>
+        <h3 className="font-medium">{copy.localization}</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="timezone" label={copy.timezone}>
+            <select
+              className={fieldClass()}
+              id="timezone"
+              value={form.timezone}
+              onChange={(event) => update({ timezone: event.target.value })}
+            >
+              {timezoneOptions.map((timezone) => (
+                <option key={timezone} value={timezone}>
+                  {timezone}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="date-format" label={copy.dateFormat}>
+            <select
+              className={fieldClass()}
+              id="date-format"
+              value={form.dateFormat}
+              onChange={(event) =>
+                update({
+                  dateFormat: event.target
+                    .value as SettingsFormState["dateFormat"],
+                })
+              }
+            >
+              <option value="DD/MM/YYYY">{copy.formats.dateDMY}</option>
+              <option value="MM/DD/YYYY">{copy.formats.dateMDY}</option>
+              <option value="YYYY-MM-DD">{copy.formats.dateISO}</option>
+            </select>
+          </Field>
+          <Field id="time-format" label={copy.timeFormat}>
+            <select
+              className={fieldClass()}
+              id="time-format"
+              value={form.timeFormat}
+              onChange={(event) =>
+                update({
+                  timeFormat: event.target
+                    .value as SettingsFormState["timeFormat"],
+                })
+              }
+            >
+              <option value="24H">{copy.formats.time24}</option>
+              <option value="12H">{copy.formats.time12}</option>
+            </select>
+          </Field>
+          <Field id="week-starts-on" label={copy.weekStartsOn}>
+            <select
+              className={fieldClass()}
+              id="week-starts-on"
+              value={form.weekStartsOn}
+              onChange={(event) =>
+                update({ weekStartsOn: event.target.value as WeekStart })
+              }
+            >
+              {weekDays.map((day) => (
+                <option key={day.value} value={day.value}>
+                  {day.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </>
+    ),
+    publishing: () => (
+      <>
+        <SwitchField
+          checked={form.webpConversionEnabled}
+          help={copy.webpHelp}
+          id="webp-conversion"
+          label={copy.webpConversion}
+          onCheckedChange={(checked) =>
+            update({ webpConversionEnabled: checked })
+          }
+        />
+        <Field
+          help={copy.revisionRetentionHelp}
+          id="revision-retention"
+          label={copy.revisionRetentionLimit}
+        >
+          <input
+            aria-describedby="revision-retention-help"
+            className={`${fieldClass()} max-w-28`}
+            id="revision-retention"
+            inputMode="numeric"
+            max={REVISION_RETENTION_MAX}
+            min={REVISION_RETENTION_MIN}
+            required
+            type="number"
+            value={form.revisionRetentionLimit || ""}
+            onChange={(event) =>
+              update({ revisionRetentionLimit: Number(event.target.value) })
+            }
+          />
+        </Field>
+        <div>
+          <h3 className="font-medium">{copy.cache}</h3>
+          <p className="text-muted-foreground mt-1 text-sm">{copy.cacheHelp}</p>
+        </div>
+        <Field
+          help={tokenConfigured ? copy.tokenConfigured : undefined}
+          id="cloudflare-token"
+          label={copy.cloudflareToken}
+        >
+          <input
+            autoComplete="new-password"
+            className={fieldClass()}
+            disabled={form.removeCloudflareToken}
+            id="cloudflare-token"
+            placeholder={tokenConfigured ? copy.tokenPlaceholder : undefined}
+            type="password"
+            value={form.cloudflareApiToken}
+            onChange={(event) =>
+              update({ cloudflareApiToken: event.target.value })
+            }
+          />
+        </Field>
+        {tokenConfigured ? (
+          <label
+            className="flex items-center gap-2 text-sm"
+            htmlFor="remove-token"
+          >
+            <input
+              checked={form.removeCloudflareToken}
+              className="accent-primary size-4"
+              id="remove-token"
+              type="checkbox"
+              onChange={(event) =>
+                update({
+                  removeCloudflareToken: event.target.checked,
+                  cloudflareApiToken: "",
+                })
+              }
+            />
+            {copy.removeToken}
+          </label>
+        ) : null}
+        <Field id="cloudflare-zone" label={copy.cloudflareZoneId}>
+          <input
+            autoComplete="off"
+            className={fieldClass()}
+            id="cloudflare-zone"
+            value={form.cloudflareZoneId}
+            onChange={(event) =>
+              update({ cloudflareZoneId: event.target.value })
+            }
+          />
+        </Field>
+      </>
+    ),
   };
 
   return (
-    <section
-      aria-busy={saving}
-      className="flex w-full flex-1 flex-col gap-6 px-4 py-6 md:px-8 md:py-8 xl:px-10"
-      data-testid="setup-settings"
-    >
-      <header className="shrink-0">
-        <h1 className="text-foreground text-4xl font-semibold tracking-tight md:text-5xl">
-          {copy.settingsTitle}
-        </h1>
-        <p className="text-muted-foreground mt-2 max-w-3xl text-base">
-          {copy.settingsDescription}
-        </p>
-        {(saving || saved || error) && (
-          <p
-            className={
-              error
-                ? "text-destructive mt-2 text-sm"
-                : "text-muted-foreground mt-2 text-sm"
-            }
-            role={error ? "alert" : "status"}
+    <SettingsFrame active={section} copy={copy} onSelect={setSection}>
+      <form
+        aria-busy={saving}
+        className="grid gap-5"
+        data-testid="setup-settings"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (changes > 0) void save();
+        }}
+      >
+        <fieldset className="grid min-w-0 gap-5" disabled={saving}>
+          {sections[section]()}
+        </fieldset>
+
+        {changes > 0 || error || saved ? (
+          <div
+            className="border-border bg-popover sticky bottom-4 flex flex-wrap items-center gap-2 rounded-2xl border p-3 text-sm shadow-lg"
+            data-testid="settings-save-bar"
           >
-            {error ?? (saving ? copy.saving : copy.saved)}
-          </p>
-        )}
-      </header>
-
-      <div className="flex max-w-3xl flex-col gap-6">
-        {/* Bloco 1: home / 404 / formatos */}
-        <div className="grid gap-4">
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-            <label className={`${labelClass()} sm:w-28`} htmlFor="home-page">
-              {copy.homePage}
-            </label>
-            <div className="min-w-0 flex-1">
-              <SearchSelect
-                id="home-page"
-                options={homeOptions}
-                placeholder={copy.homePage}
-                value={form.homePageId}
-                onChange={(value) => patchAndSave("homePageId", value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <label
-              className={`${labelClass()} sm:w-28`}
-              htmlFor="not-found-page"
-            >
-              {copy.notFoundPageShort}
-            </label>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-              <div className="min-w-[12rem] flex-1">
-                <SearchSelect
-                  disabled={form.notFoundRedirectToHome}
-                  id="not-found-page"
-                  options={notFoundOptions}
-                  placeholder={copy.notFoundPage}
-                  value={form.notFoundPageId}
-                  onChange={(value) => patchAndSave("notFoundPageId", value)}
-                />
-              </div>
-              <span className="text-muted-foreground text-sm">{copy.or}</span>
-              <SwitchField
-                checked={form.notFoundRedirectToHome}
-                id="not-found-redirect"
-                label={copy.redirect404Short}
-                onCheckedChange={(checked) =>
-                  patchAndSave("notFoundRedirectToHome", checked, {
-                    notFoundPageId: checked ? "" : form.notFoundPageId,
-                  })
-                }
-              />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label className={`${labelClass()} sm:w-28`} htmlFor="timezone">
-                {copy.timezone}
-              </label>
-              <select
-                className={fieldClass()}
-                id="timezone"
-                value={form.timezone}
-                onChange={(event) =>
-                  patchAndSave("timezone", event.target.value)
-                }
-              >
-                {timezoneOptions.map((timezone) => (
-                  <option key={timezone} value={timezone}>
-                    {timezone}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label
-                className={`${labelClass()} sm:w-28`}
-                htmlFor="date-format"
-              >
-                {copy.dateFormat}
-              </label>
-              <select
-                className={fieldClass()}
-                id="date-format"
-                value={form.dateFormat}
-                onChange={(event) =>
-                  patchAndSave(
-                    "dateFormat",
-                    event.target.value as SettingsFormState["dateFormat"],
-                  )
-                }
-              >
-                <option value="DD/MM/YYYY">{copy.formats.dateDMY}</option>
-                <option value="MM/DD/YYYY">{copy.formats.dateMDY}</option>
-                <option value="YYYY-MM-DD">{copy.formats.dateISO}</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label
-                className={`${labelClass()} sm:w-28`}
-                htmlFor="time-format"
-              >
-                {copy.timeFormat}
-              </label>
-              <select
-                className={fieldClass()}
-                id="time-format"
-                value={form.timeFormat}
-                onChange={(event) =>
-                  patchAndSave(
-                    "timeFormat",
-                    event.target.value as SettingsFormState["timeFormat"],
-                  )
-                }
-              >
-                <option value="24H">{copy.formats.time24}</option>
-                <option value="12H">{copy.formats.time12}</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label
-                className={`${labelClass()} sm:w-28`}
-                htmlFor="week-starts-on"
-              >
-                {copy.weekStartsOn}
-              </label>
-              <select
-                className={fieldClass()}
-                id="week-starts-on"
-                value={form.weekStartsOn}
-                onChange={(event) =>
-                  patchAndSave("weekStartsOn", event.target.value as WeekStart)
-                }
-              >
-                {weekDays.map((day) => (
-                  <option key={day.value} value={day.value}>
-                    {day.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <hr className="border-border" />
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">{copy.indexing}</h2>
-          <SwitchField
-            checked={form.indexable}
-            id="indexable"
-            label={copy.indexable}
-            onCheckedChange={(checked) => patchAndSave("indexable", checked)}
-          />
-          <SwitchField
-            checked={form.allowAiCrawlers}
-            id="allow-ai-crawlers"
-            label={copy.allowAiCrawlers}
-            onCheckedChange={(checked) =>
-              patchAndSave("allowAiCrawlers", checked)
-            }
-          />
-          <SwitchField
-            checked={form.sitemapEnabled}
-            id="sitemap-enabled"
-            label={copy.sitemapEnabled}
-            onCheckedChange={(checked) =>
-              patchAndSave("sitemapEnabled", checked)
-            }
-          />
-        </div>
-
-        <hr className="border-border" />
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">{copy.cache}</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className={labelClass()} htmlFor="cloudflare-token">
-                {copy.cloudflareToken}
-              </label>
-              <input
-                autoComplete="new-password"
-                className={fieldClass()}
-                id="cloudflare-token"
-                placeholder={
-                  initialSettings.cloudflareApiTokenConfigured
-                    ? copy.tokenPlaceholder
-                    : undefined
-                }
-                type="password"
-                value={form.cloudflareApiToken}
-                onBlur={() => void performSave(form)}
-                onChange={(event) => {
-                  setForm((current) => ({
-                    ...current,
-                    cloudflareApiToken: event.target.value,
-                  }));
-                  setSaved(false);
-                }}
-              />
-              {initialSettings.cloudflareApiTokenConfigured ? (
-                <p className="text-muted-foreground text-xs">
-                  {copy.tokenConfigured}
+            <div className="min-w-0 flex-1 basis-40">
+              {changes > 0 ? (
+                <p className="font-medium">
+                  {changes === 1
+                    ? copy.unsavedOne
+                    : copy.unsavedMany.replace("{count}", String(changes))}
+                </p>
+              ) : saved ? (
+                <p role="status">{copy.saved}</p>
+              ) : null}
+              {error ? (
+                <p className="text-destructive" role="alert">
+                  {error}
                 </p>
               ) : null}
-              {initialSettings.cloudflareApiTokenConfigured ? (
-                <label
-                  className="mt-1 flex items-center gap-2 text-xs"
-                  htmlFor="remove-token"
+            </div>
+            {changes > 0 ? (
+              <>
+                <Button
+                  disabled={saving}
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setForm(base);
+                    setError(null);
+                  }}
                 >
-                  <input
-                    checked={form.removeCloudflareToken}
-                    className="accent-primary size-3.5"
-                    id="remove-token"
-                    type="checkbox"
-                    onChange={(event) =>
-                      patchAndSave(
-                        "removeCloudflareToken",
-                        event.target.checked,
-                      )
-                    }
-                  />
-                  {copy.removeToken}
-                </label>
-              ) : null}
-            </div>
-            <div className="space-y-1.5">
-              <label className={labelClass()} htmlFor="cloudflare-zone">
-                {copy.cloudflareZoneId}
-              </label>
-              <input
-                autoComplete="off"
-                className={fieldClass()}
-                id="cloudflare-zone"
-                value={form.cloudflareZoneId}
-                onBlur={() => void performSave(form)}
-                onChange={(event) => {
-                  setForm((current) => ({
-                    ...current,
-                    cloudflareZoneId: event.target.value,
-                  }));
-                  setSaved(false);
-                }}
-              />
-            </div>
+                  {copy.discard}
+                </Button>
+                <Button disabled={saving} type="submit" variant="go">
+                  {saving ? copy.saving : copy.save}
+                </Button>
+              </>
+            ) : null}
           </div>
-        </div>
+        ) : null}
+      </form>
 
-        <hr className="border-border" />
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">{copy.webp}</h2>
-          <SwitchField
-            checked={form.webpConversionEnabled}
-            id="webp-conversion"
-            label={copy.webpConversion}
-            onCheckedChange={(checked) =>
-              patchAndSave("webpConversionEnabled", checked)
-            }
-          />
-        </div>
-
-        <hr className="border-border" />
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">{copy.revisionRetention}</h2>
-          <div className="space-y-1.5">
-            <label className={labelClass()} htmlFor="revision-retention">
-              {copy.revisionRetentionLimit}
-            </label>
-            <input
-              className={fieldClass()}
-              id="revision-retention"
-              inputMode="numeric"
-              max={REVISION_RETENTION_MAX}
-              min={REVISION_RETENTION_MIN}
-              type="number"
-              value={form.revisionRetentionLimit}
-              onBlur={() => void performSave(form)}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                setForm((current) => ({
-                  ...current,
-                  revisionRetentionLimit: Number.isFinite(next)
-                    ? next
-                    : current.revisionRetentionLimit,
-                }));
-                setSaved(false);
-              }}
-            />
-            <p className="text-muted-foreground text-xs">
-              {copy.revisionRetentionHelp}
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+      <MediaPickerDialog
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
+        open={pickerOpen}
+        selectLabel={copy.selectMedia}
+        selectedId={form.faviconMediaId}
+        title={copy.favicon}
+        onOpenChange={setPickerOpen}
+        onSelect={(item) => {
+          setPickerOpen(false);
+          setPicked(item);
+          update({ faviconMediaId: item.id });
+        }}
+      />
+      <ConfirmDialog
+        busy={saving}
+        busyLabel={copy.saving}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
+        confirmLabel={copy.confirm}
+        description={copy.confirmUrlDescription}
+        open={confirmOpen}
+        title={copy.confirmUrlTitle}
+        onConfirm={async () => {
+          setConfirmOpen(false);
+          await save(true);
+        }}
+        onOpenChange={setConfirmOpen}
+      />
+    </SettingsFrame>
   );
 }

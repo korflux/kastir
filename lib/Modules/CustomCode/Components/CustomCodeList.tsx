@@ -3,20 +3,33 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Code2, Copy, Pencil, Plus, Trash2, Zap } from "lucide-react";
 
 import { BulkActionBar } from "@/components/Shared/BulkActionBar";
+import {
+  ContentRow,
+  ContentRows,
+  ListToolbar,
+  PublishButton,
+  publishMenuItems,
+  RowAuthor,
+  RowMedia,
+  RowMenu,
+  StatePill,
+  TrashRow,
+  useListCopy,
+  type RowMenuItem,
+  type RowSelection,
+} from "@/components/Shared/ContentList";
+import {
+  countTabs,
+  matchesTab,
+  publishableRowState,
+  type ListTab,
+} from "@/components/Shared/listTabs";
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
 import { ListHeader } from "@/components/Shared/ListHeader";
-import {
-  NameSortHeader,
-  nameSortAriaValue,
-} from "@/components/Shared/NameSortHeader";
-import {
-  ListEmptyState,
-  ListViewport,
-} from "@/components/Shared/ResponsiveList";
-import { StatusToggle } from "@/components/Shared/StatusToggle";
+import { ListEmptyState } from "@/components/Shared/ResponsiveList";
 import { useMutationLock } from "@/components/Shared/mutationLock";
 import { useRowSelection } from "@/components/Shared/useRowSelection";
 import { Button } from "@/components/ui/button";
@@ -30,13 +43,11 @@ import type {
 } from "@/lib/Modules/CustomCode/Components/CustomCodeTypes";
 import type { BulkResult } from "@/lib/Modules/Shared/Bulk";
 import {
-  statusSwitchLabelKey,
   turnOn,
   turnOnNoticeKey,
 } from "@/lib/Modules/Revisions/Components/revisionEditorState";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import { requestJson, type ApiError } from "@/lib/requestJson";
-import { cn } from "@/lib/utils";
 import { compareByName, type NameSortDir } from "@/lib/utils/nameSort";
 
 /** Formata timestamps da API sem quebrar a lista diante de valor inválido. */
@@ -68,6 +79,9 @@ function formatBulkCopy(
   );
 }
 
+/** Abas da lista, na ordem da tela. */
+const TABS = ["all", "live", "drafts", "pending", "agent", "trash"] as const;
+
 /** Lista e lixeira de scripts; concentra fetch e ações sem conhecer a rota do editor. */
 export function CustomCodeList({
   bulkDictionary,
@@ -83,7 +97,14 @@ export function CustomCodeList({
   const [search, setSearch] = useState("");
   // Sort de apresentação só na UI — API continua createdAt desc.
   const [sortDir, setSortDir] = useState<NameSortDir>("asc");
-  const [trashMode, setTrashMode] = useState(false);
+  const [tab, setTab] = useState<ListTab>("all");
+  const trashMode = tab === "trash";
+  const listCopy = useListCopy();
+  /** Edição rápida aberta pelo menu da linha, presa ao botão `⋯` que a abriu. */
+  const [quickEdit, setQuickEdit] = useState<{
+    id: string;
+    anchor: HTMLElement | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -94,7 +115,7 @@ export function CustomCodeList({
     start: beginMutation,
   } = useMutationLock();
   const [confirmTrashId, setConfirmTrashId] = useState<string | null>(null);
-  // Desligar o switch pede confirmação (F4): o script deixa de ser injetado no site.
+  // Tirar do ar pede confirmação (F4): o script deixa de ser injetado no site.
   const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(
     null,
   );
@@ -107,15 +128,19 @@ export function CustomCodeList({
   >(null);
 
   const sortedItems = useMemo(
-    () => [...items].sort((a, b) => compareByName(a.name, b.name, sortDir)),
-    [items, sortDir],
+    () =>
+      items
+        .filter((item) => matchesTab(publishableRowState(item), tab))
+        .sort((a, b) => compareByName(a.name, b.name, sortDir)),
+    [items, sortDir, tab],
   );
+  const counts = countTabs(items.map(publishableRowState), TABS, tab);
   const visibleIds = useMemo(
     () => sortedItems.map((item) => item.id),
     [sortedItems],
   );
   const selection = useRowSelection({
-    resetKey: `${search}:${trashMode}`,
+    resetKey: `${search}:${tab}`,
     visibleIds,
   });
 
@@ -125,12 +150,12 @@ export function CustomCodeList({
     setError(null);
     setNotice(null);
     try {
-      const params = new URLSearchParams();
+      // ponytail: uma página de 100 (teto da API); paginar quando um site passar de 100 scripts.
+      const params = new URLSearchParams({ pageSize: "100" });
       if (search.trim()) params.set("search", search.trim());
       if (trashMode) params.set("trash", "1");
-      const query = params.size ? `?${params.toString()}` : "";
       const result = await requestJson<{ items: SnippetDto[] }>(
-        `/api/admin/custom-code${query}`,
+        `/api/admin/custom-code?${params.toString()}`,
       );
       setItems(result.items);
     } catch (loadError) {
@@ -181,11 +206,11 @@ export function CustomCodeList({
     });
 
   /**
-   * Liga o switch da linha (F9, A12): publica o rascunho salvo e, só quando o servidor
+   * Põe o script no ar pelo menu ou pelo botão da linha: publica o rascunho salvo e, só quando o servidor
    * recusa por "sem alteração não publicada", volta ao ar a versão publicada (`turnOn`,
    * T1). A listagem não salva nem compara conteúdo: o servidor decide, então nunca vai ao
    * ar uma versão diferente do rascunho salvo. Falha mostra a mensagem do servidor na faixa
-   * de erro e o switch continua como estava.
+   * de erro e o estado continua como estava.
    */
   const turnOnSnippet = async (id: string) => {
     if (!beginMutation(`turn-on:${id}`)) return;
@@ -219,15 +244,6 @@ export function CustomCodeList({
       finishMutation();
       setConfirmUnpublishId(null);
     }
-  };
-
-  /** Ligar publica na hora; desligar deixa de injetar o script, então pede confirmação (F4). */
-  const toggleLive = (item: SnippetDto) => {
-    if (item.status === "PUBLISHED") {
-      setConfirmUnpublishId(item.id);
-      return;
-    }
-    void turnOnSnippet(item.id);
   };
 
   /** Duplica um script como rascunho e abre a nova cópia. */
@@ -435,30 +451,188 @@ export function CustomCodeList({
     }
   };
 
-  // Ícones de linha (mesmo chrome da lista de Pages).
-  const iconBtn =
-    "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-40";
+  const rowSelection = (item: SnippetDto): RowSelection | undefined =>
+    canBulk
+      ? {
+          checked: selection.selectedIds.includes(item.id),
+          disabled:
+            mutationBusy ||
+            (selection.atLimit && !selection.selectedIds.includes(item.id)),
+          label: `${bulkDictionary.selectItem}: ${item.name}`,
+          name: "selected-scripts",
+          onToggle: () => selection.toggle(item.id),
+        }
+      : undefined;
+
+  /** Itens do `⋯`, na ordem da tela; a lixeira é sempre o último. */
+  const rowMenuItems = (item: SnippetDto): RowMenuItem[] => [
+    {
+      key: "edit",
+      label: dictionary.edit,
+      icon: Pencil,
+      onSelect: () => router.push(`/admin/custom-code/${item.id}`),
+    },
+    {
+      key: "quick-edit",
+      label: dictionary.quickEdit,
+      icon: Zap,
+      disabled: mutationBusy,
+      opensPopover: true,
+      onSelect: (anchor) => setQuickEdit({ id: item.id, anchor }),
+    },
+    {
+      key: "duplicate",
+      label: dictionary.duplicate,
+      icon: Copy,
+      disabled: mutationBusy,
+      onSelect: () => void duplicateSnippet(item.id),
+    },
+    ...publishMenuItems({
+      copy: dictionary.publishing,
+      publishChangesLabel: listCopy.publishChanges,
+      disabled: mutationBusy,
+      live: item.status === "PUBLISHED",
+      pending: Boolean(item.hasUnpublishedChanges),
+      onTurnOn: () => void turnOnSnippet(item.id),
+      onTurnOff: () => setConfirmUnpublishId(item.id),
+    }),
+    {
+      key: "trash",
+      label: dictionary.moveToTrash,
+      icon: Trash2,
+      destructive: true,
+      disabled: mutationBusy,
+      onSelect: () => setConfirmTrashId(item.id),
+    },
+  ];
+
+  const renderRow = (item: SnippetDto) => {
+    if (trashMode) {
+      return (
+        <TrashRow
+          deleted={{
+            by: item.deletedBy?.name ?? "—",
+            at: formatDate(item.deletedAt ?? ""),
+          }}
+          detail={locationLabel(item.location, dictionary)}
+          key={item.id}
+          remove={
+            canBulk
+              ? {
+                  label: dictionary.permanentlyDelete,
+                  disabled: mutationBusy,
+                  onClick: () => setConfirmPermanentId(item.id),
+                }
+              : undefined
+          }
+          restore={{
+            label: dictionary.restore,
+            disabled: mutationBusy,
+            onClick: () => void restoreSnippet(item.id),
+          }}
+          selection={rowSelection(item)}
+          title={item.name}
+        />
+      );
+    }
+    return (
+      <ContentRow
+        actions={
+          <>
+            {item.hasUnpublishedChanges ? (
+              <PublishButton
+                disabled={mutationBusy}
+                label={
+                  item.status === "PUBLISHED"
+                    ? listCopy.publishChanges
+                    : dictionary.publishing.switchTurnOn
+                }
+                name={item.name}
+                onClick={() => void turnOnSnippet(item.id)}
+              />
+            ) : null}
+            <RowMenu items={rowMenuItems(item)} name={item.name} />
+            {quickEdit?.id === item.id ? (
+              <CustomCodeQuickEditPopover
+                anchor={quickEdit.anchor}
+                disabled={mutationBusy && busyId !== `quick-edit:${item.id}`}
+                dictionary={dictionary}
+                page={item}
+                onClose={() => setQuickEdit(null)}
+                onSave={(input) => saveQuickEdit(item.id, input)}
+              />
+            ) : null}
+          </>
+        }
+        detail={
+          <>
+            {locationLabel(item.location, dictionary)}
+            {item.priority === null
+              ? null
+              : `, ${dictionary.priority.toLowerCase()} ${item.priority}`}
+          </>
+        }
+        key={item.id}
+        media={<RowMedia icon={Code2} />}
+        meta={
+          <RowAuthor
+            change={item.lastChange}
+            fallback={{ at: item.updatedAt ?? item.createdAt }}
+            format={formatDate}
+          />
+        }
+        middle={
+          <span className="line-clamp-2">
+            {item.scopeType === "ALL_PAGES"
+              ? dictionary.allPages
+              : dictionary.specificPages}
+          </span>
+        }
+        selection={rowSelection(item)}
+        state={
+          <StatePill
+            busyLabel={
+              busyId === `turn-on:${item.id}`
+                ? dictionary.publishing.buttonPublishing
+                : busyId === `unpublish:${item.id}`
+                  ? dictionary.working
+                  : undefined
+            }
+            row={publishableRowState(item)}
+          />
+        }
+        title={
+          <Link
+            className="hover:underline"
+            href={`/admin/custom-code/${item.id}`}
+          >
+            {item.name}
+          </Link>
+        }
+      />
+    );
+  };
 
   return (
-    // Shell Figma Scripts: ListHeader + tabela switch/edit/copy/…
     <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 md:gap-4 md:px-8 md:py-5 xl:px-10">
       <ListHeader
         className="border-border shrink-0 border-b pb-3"
         disabled={mutationBusy}
         searchAriaLabel={dictionary.searchSnippets}
+        searchPlaceholder={dictionary.searchBy}
         searchValue={search}
         subtitle={dictionary.description}
         title={dictionary.title}
         onSearchChange={setSearch}
       >
         <Button
-          className="border-border rounded-full bg-transparent px-4 hover:bg-white/5"
+          className="px-4"
           disabled={mutationBusy}
           type="button"
-          variant="outline"
+          variant="go"
           onClick={() => void createSnippet()}
         >
-          <Plus className="text-brand size-4" />
+          <Plus className="size-4" />
           {dictionary.newSnippet}
         </Button>
       </ListHeader>
@@ -483,382 +657,91 @@ export function CustomCodeList({
         </div>
       ) : null}
 
-      <div className="bg-card/80 border-border flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border p-3 md:p-4">
-        <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-          <h2 className="text-foreground truncate text-base font-medium tracking-tight md:text-lg">
-            {trashMode ? dictionary.deletedScripts : dictionary.title}
-          </h2>
-          <button
-            aria-pressed={trashMode}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors",
-              trashMode
-                ? "bg-destructive/15 text-destructive font-medium"
-                : "text-destructive/90 hover:bg-destructive/10",
-            )}
-            disabled={mutationBusy}
-            type="button"
-            onClick={() => {
-              setTrashMode((on) => !on);
-              selection.clear();
-            }}
-          >
-            <Trash2 aria-hidden className="size-4" />
-            {dictionary.deletedScripts}
-          </button>
+      <ListToolbar
+        active={tab}
+        counts={counts}
+        disabled={mutationBusy}
+        sortDir={sortDir}
+        tabs={TABS}
+        onChange={setTab}
+        onToggleSort={() =>
+          setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
+        }
+      />
+      {!canBulk ? (
+        <p className="text-muted-foreground text-xs" role="note">
+          {bulkDictionary.noPermission}
+        </p>
+      ) : null}
+      {canBulk ? (
+        <BulkActionBar
+          allSelected={selection.allSelected}
+          busy={mutationBusy}
+          clearLabel={bulkDictionary.clear}
+          onClear={selection.clear}
+          onToggleAll={() => selection.toggleAll(visibleIds)}
+          selectedCount={selection.selectedIds.length}
+          selectedLabel={bulkDictionary.selected}
+          selectAllLabel={bulkDictionary.selectAll}
+          selectionLimitLabel={bulkDictionary.selectionLimit}
+          someSelected={selection.someSelected}
+          visibleCount={visibleIds.length}
+          actions={
+            trashMode ? (
+              <Button
+                disabled={mutationBusy}
+                onClick={() =>
+                  void restoreSnippetsBulk([...selection.selectedIds])
+                }
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {dictionary.restore}
+              </Button>
+            ) : undefined
+          }
+          destructiveActions={
+            trashMode ? (
+              <Button
+                disabled={mutationBusy}
+                onClick={() =>
+                  setConfirmPermanentIds([...selection.selectedIds])
+                }
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                {dictionary.permanentlyDelete}
+              </Button>
+            ) : (
+              <Button
+                disabled={mutationBusy}
+                onClick={() => setConfirmTrashIds([...selection.selectedIds])}
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                {bulkDictionary.moveToTrash}
+              </Button>
+            )
+          }
+        />
+      ) : null}
+      {loading ? (
+        <div
+          className="text-muted-foreground py-12 text-center text-sm"
+          role="status"
+        >
+          {dictionary.loading}
         </div>
-        {!canBulk ? (
-          <p className="text-muted-foreground mb-3 text-xs" role="status">
-            {bulkDictionary.noPermission}
-          </p>
-        ) : null}
-        {canBulk ? (
-          <BulkActionBar
-            allSelected={selection.allSelected}
-            busy={mutationBusy}
-            clearLabel={bulkDictionary.clear}
-            onClear={selection.clear}
-            onToggleAll={() => selection.toggleAll(visibleIds)}
-            selectedCount={selection.selectedIds.length}
-            selectedLabel={bulkDictionary.selected}
-            selectAllLabel={bulkDictionary.selectAll}
-            selectionLimitLabel={bulkDictionary.selectionLimit}
-            someSelected={selection.someSelected}
-            visibleCount={visibleIds.length}
-            actions={
-              trashMode ? (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() =>
-                    void restoreSnippetsBulk([...selection.selectedIds])
-                  }
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {dictionary.restore}
-                </Button>
-              ) : undefined
-            }
-            destructiveActions={
-              trashMode ? (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() =>
-                    setConfirmPermanentIds([...selection.selectedIds])
-                  }
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                >
-                  {dictionary.permanentlyDelete}
-                </Button>
-              ) : (
-                <Button
-                  disabled={mutationBusy}
-                  onClick={() => setConfirmTrashIds([...selection.selectedIds])}
-                  size="sm"
-                  type="button"
-                  variant="destructive"
-                >
-                  {bulkDictionary.moveToTrash}
-                </Button>
-              )
-            }
-          />
-        ) : null}
-        <ListViewport>
-          {loading ? (
-            <div
-              className="text-muted-foreground py-12 text-center text-sm"
-              role="status"
-            >
-              {dictionary.loading}
-            </div>
-          ) : items.length === 0 ? (
-            <ListEmptyState>{dictionary.empty}</ListEmptyState>
-          ) : trashMode ? (
-            <div className="overflow-x-auto" role="table">
-              <div
-                className="text-muted-foreground mb-2 grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] gap-2 px-1 text-sm lg:min-w-[1000px] lg:grid-cols-[2.5rem_7.5rem_minmax(12rem,1fr)_9rem_9rem_8rem_11rem]"
-                role="row"
-              >
-                <div role="columnheader" />
-                <div role="columnheader" />
-                <div aria-sort={nameSortAriaValue(sortDir)} role="columnheader">
-                  <NameSortHeader
-                    label={dictionary.scriptColumn}
-                    sortDir={sortDir}
-                    onToggle={() =>
-                      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
-                    }
-                  />
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.author}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.deletedBy}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.deleted}
-                </div>
-                <div role="columnheader" />
-              </div>
-              <div
-                className="divide-border divide-y lg:min-w-[1000px]"
-                role="rowgroup"
-              >
-                {sortedItems.map((item) => (
-                  <div
-                    className={cn(
-                      "grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-4 lg:grid-cols-[2.5rem_7.5rem_minmax(12rem,1fr)_9rem_9rem_8rem_11rem] lg:gap-3",
-                      selection.selectedIds.includes(item.id) && "bg-primary/5",
-                    )}
-                    key={item.id}
-                    role="row"
-                  >
-                    <div className="flex justify-center" role="cell">
-                      {canBulk ? (
-                        <input
-                          aria-label={`${bulkDictionary.selectItem}: ${item.name}`}
-                          checked={selection.selectedIds.includes(item.id)}
-                          className="accent-primary size-4"
-                          disabled={
-                            mutationBusy ||
-                            (selection.atLimit &&
-                              !selection.selectedIds.includes(item.id))
-                          }
-                          onChange={() => selection.toggle(item.id)}
-                          type="checkbox"
-                        />
-                      ) : null}
-                    </div>
-                    <div role="cell">
-                      <Button
-                        disabled={mutationBusy || busyId === item.id}
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void restoreSnippet(item.id)}
-                      >
-                        {dictionary.restore}
-                      </Button>
-                    </div>
-                    <div className="min-w-0" role="cell">
-                      <span className="block truncate font-medium">
-                        {item.name}
-                      </span>
-                      <span className="text-muted-foreground block truncate text-xs">
-                        {locationLabel(item.location, dictionary)}
-                      </span>
-                    </div>
-                    <div
-                      className="text-muted-foreground hidden truncate text-sm lg:block"
-                      role="cell"
-                    >
-                      —
-                    </div>
-                    <div
-                      className="text-muted-foreground hidden truncate text-sm lg:block"
-                      role="cell"
-                    >
-                      {item.deletedBy?.name ?? "—"}
-                    </div>
-                    <div className="text-muted-foreground text-sm" role="cell">
-                      {formatDate(item.deletedAt ?? "")}
-                    </div>
-                    <div className="flex justify-end" role="cell">
-                      {canBulk ? (
-                        <Button
-                          disabled={mutationBusy || busyId === item.id}
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => setConfirmPermanentId(item.id)}
-                        >
-                          {dictionary.permanentlyDelete}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="overflow-x-auto" role="table">
-              <div
-                className="text-muted-foreground mb-1 grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] gap-2 px-1 text-sm lg:min-w-[1080px] lg:grid-cols-[2.5rem_minmax(20rem,22rem)_minmax(10rem,1.4fr)_8rem_5rem_9rem_7rem_5rem]"
-                role="row"
-              >
-                <div role="columnheader" />
-                <div role="columnheader" />
-                <div aria-sort={nameSortAriaValue(sortDir)} role="columnheader">
-                  <NameSortHeader
-                    label={dictionary.scriptColumn}
-                    sortDir={sortDir}
-                    onToggle={() =>
-                      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
-                    }
-                  />
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.location}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.priority}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.author}
-                </div>
-                <div className="hidden lg:block" role="columnheader">
-                  {dictionary.created}
-                </div>
-                <div role="columnheader" />
-              </div>
-              <div
-                className="divide-border divide-y lg:min-w-[970px]"
-                role="rowgroup"
-              >
-                {sortedItems.map((item) => {
-                  const published = item.status === "PUBLISHED";
-                  const busy = busyId === item.id;
-                  const switchLabelKey = statusSwitchLabelKey({
-                    live: published,
-                    hasPublishedRevision: Boolean(item.publishedRevisionId),
-                  });
-                  const rowToggling =
-                    busyId === `turn-on:${item.id}` ||
-                    busyId === `unpublish:${item.id}`;
-                  return (
-                    <div
-                      className={cn(
-                        "grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-3.5 lg:grid-cols-[2.5rem_minmax(20rem,22rem)_minmax(10rem,1.4fr)_8rem_5rem_9rem_7rem_5rem] lg:gap-3",
-                        selection.selectedIds.includes(item.id) &&
-                          "bg-primary/5",
-                      )}
-                      key={item.id}
-                      role="row"
-                    >
-                      <div
-                        className="flex items-center justify-center"
-                        role="cell"
-                      >
-                        {canBulk ? (
-                          <input
-                            aria-label={`${bulkDictionary.selectItem}: ${item.name}`}
-                            checked={selection.selectedIds.includes(item.id)}
-                            className="accent-primary size-4"
-                            disabled={
-                              mutationBusy ||
-                              (selection.atLimit &&
-                                !selection.selectedIds.includes(item.id))
-                            }
-                            type="checkbox"
-                            onChange={() => selection.toggle(item.id)}
-                          />
-                        ) : null}
-                      </div>
-                      {/* Cluster esquerdo: status + duplicar → lápis → raio; lixeira só à direita. */}
-                      <div
-                        className="flex min-w-0 flex-nowrap items-center gap-1"
-                        data-testid="script-row-actions"
-                        role="cell"
-                      >
-                        {/*
-                          Switch No ar / Fora do ar. Habilitado também para script nunca
-                          publicado (ligar publica o rascunho). Ocupado só na própria
-                          linha; as demais ficam inertes enquanto outra mutação roda.
-                        */}
-                        <StatusToggle
-                          appearance="switch"
-                          busy={rowToggling}
-                          busyLabel={
-                            busyId === `turn-on:${item.id}`
-                              ? dictionary.publishing.buttonPublishing
-                              : dictionary.working
-                          }
-                          disabled={mutationBusy && !rowToggling}
-                          draftLabel={dictionary.publishing[switchLabelKey]}
-                          draftShortLabel={dictionary.publishing.switchOffShort}
-                          published={published}
-                          publishedLabel={dictionary.publishing.switchLive}
-                          publishLabel={dictionary.publishing.switchTurnOn}
-                          unpublishLabel={dictionary.publishing.switchTurnOff}
-                          onToggle={() => toggleLive(item)}
-                        />
-                        <button
-                          aria-label={dictionary.duplicate}
-                          className={iconBtn}
-                          disabled={mutationBusy || busy}
-                          type="button"
-                          onClick={() => void duplicateSnippet(item.id)}
-                        >
-                          <Copy className="size-4" />
-                        </button>
-                        <Link
-                          aria-label={`${dictionary.edit}: ${item.name}`}
-                          className={iconBtn}
-                          href={`/admin/custom-code/${item.id}`}
-                        >
-                          <Pencil aria-hidden className="size-[18px]" />
-                        </Link>
-                        <CustomCodeQuickEditPopover
-                          disabled={mutationBusy}
-                          dictionary={dictionary}
-                          page={item}
-                          onSave={(input) => saveQuickEdit(item.id, input)}
-                        />
-                      </div>
-                      <div className="min-w-0" role="cell">
-                        <span className="block min-w-0 truncate font-medium">
-                          {item.name}
-                        </span>
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden truncate text-sm lg:block"
-                        role="cell"
-                      >
-                        {locationLabel(item.location, dictionary)}
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden text-sm tabular-nums lg:block"
-                        role="cell"
-                      >
-                        {item.priority ?? "—"}
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden truncate text-sm lg:block"
-                        role="cell"
-                      >
-                        —
-                      </div>
-                      <div
-                        className="text-muted-foreground hidden text-sm lg:block"
-                        role="cell"
-                      >
-                        {formatDate(item.createdAt)}
-                      </div>
-                      <div className="flex justify-end gap-1" role="cell">
-                        <button
-                          aria-label={dictionary.moveToTrash}
-                          className={cn(
-                            iconBtn,
-                            "text-destructive hover:text-destructive",
-                          )}
-                          disabled={mutationBusy || busy}
-                          type="button"
-                          onClick={() => setConfirmTrashId(item.id)}
-                        >
-                          <Trash2 className="size-[18px]" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </ListViewport>
-      </div>
+      ) : sortedItems.length === 0 ? (
+        <ListEmptyState>
+          {items.length ? listCopy.emptyFilter : dictionary.empty}
+        </ListEmptyState>
+      ) : (
+        <ContentRows>{sortedItems.map(renderRow)}</ContentRows>
+      )}
 
       <ConfirmDialog
         busy={mutationBusy}

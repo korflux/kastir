@@ -1,3 +1,4 @@
+import type { ListLastChange } from "@/lib/Modules/Revisions/listState";
 import type { SnippetSnapshot } from "@/lib/Modules/Revisions/Types";
 
 export type InjectionPoint = "HEADER" | "BODY_START" | "BODY_END";
@@ -96,7 +97,12 @@ export type SnippetWithLifecycle = SnippetRecord & {
   activatedDuringPublish?: boolean;
 };
 
-export type SnippetListItem = Omit<SnippetRecord, "content">;
+export type SnippetListItem = Omit<SnippetRecord, "content"> & {
+  /** Rascunho salvo diferente do publicado (`readListStates`); ausente na lixeira. */
+  hasUnpublishedChanges?: boolean;
+  /** Última mudança de conteúdo e sua origem; ausente na lixeira. */
+  lastChange?: ListLastChange | null;
+};
 
 export type SnippetListOptions = {
   search?: string;

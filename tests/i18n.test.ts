@@ -60,10 +60,10 @@ describe("panel i18n", () => {
 
     expect(english.greetingAfternoon).toBe("Good afternoon, {name}.");
     expect(english.newPage).toBe("New page");
-    expect(english.subtitle.length).toBeGreaterThan(0);
-    expect(english.overview).toBe("Overview");
+    expect(english.pendingTitle).toBe("Waiting for you to publish");
     expect(portuguese.greetingAfternoon).toBe("Boa tarde, {name}.");
-    expect(portuguese.newPage).toBe("New page");
+    expect(portuguese.newPage).toBe("Nova página");
+    expect(portuguese.pendingTitle).toBe("Esperando você publicar");
     expect(english.greetingAfternoon).toContain("{name}");
     expect(portuguese.greetingAfternoon).toContain("{name}");
   });
@@ -74,7 +74,7 @@ describe("panel i18n", () => {
 
       expect(dictionary.menu.panel.length).toBeGreaterThan(0);
       expect(dictionary.menu.scripts.length).toBeGreaterThan(0);
-      expect(dictionary.menu.splitTests).toBe("SplitTests");
+      expect(dictionary.menu.splitTests).toBe("Split tests");
       expect(dictionary.splitTests.title.length).toBeGreaterThan(0);
       expect(dictionary.shell.panel.length).toBeGreaterThan(0);
       expect(dictionary.shell.setup.length).toBeGreaterThan(0);
@@ -478,24 +478,24 @@ describe("panel i18n", () => {
     }
   });
 
-  // Fase 4, T4 (A4): o botão de ordenação mobile da listagem de Pages tem o texto visível "Nome" e
-  // um nome acessível por direção atual, nos dois idiomas. O nome acessível contém o texto visível
-  // (rótulo no nome) para quem controla por voz.
-  it("names the Pages sort button by its visible text and its current direction in both languages", () => {
-    const english = getPanelDictionary("en").pages;
-    const portuguese = getPanelDictionary("pt-BR").pages;
+  // O botão de ordenação das listagens tem o texto visível "Nome" e um nome acessível por direção
+  // atual, nos dois idiomas. O nome acessível contém o texto visível (rótulo no nome) para quem
+  // controla por voz.
+  it("names the list sort button by its visible text and its current direction in both languages", () => {
+    const english = getPanelDictionary("en").common.list;
+    const portuguese = getPanelDictionary("pt-BR").common.list;
 
-    expect(english.nameLabel).toBe("Name");
-    expect(english.sortNameAsc).toBe("Sort by name, A to Z");
-    expect(english.sortNameDesc).toBe("Sort by name, Z to A");
-    expect(portuguese.nameLabel).toBe("Nome");
-    expect(portuguese.sortNameAsc).toBe("Ordenar por nome, A a Z");
-    expect(portuguese.sortNameDesc).toBe("Ordenar por nome, Z a A");
+    expect(english.sortName).toBe("Name");
+    expect(english.sortAsc).toBe("Sort by name, A to Z");
+    expect(english.sortDesc).toBe("Sort by name, Z to A");
+    expect(portuguese.sortName).toBe("Nome");
+    expect(portuguese.sortAsc).toBe("Ordenar por nome, A a Z");
+    expect(portuguese.sortDesc).toBe("Ordenar por nome, Z a A");
     for (const copy of [english, portuguese]) {
-      expect(copy.sortNameAsc).not.toBe(copy.sortNameDesc);
-      for (const accessibleName of [copy.sortNameAsc, copy.sortNameDesc]) {
+      expect(copy.sortAsc).not.toBe(copy.sortDesc);
+      for (const accessibleName of [copy.sortAsc, copy.sortDesc]) {
         expect(accessibleName.toLowerCase()).toContain(
-          copy.nameLabel.toLowerCase(),
+          copy.sortName.toLowerCase(),
         );
       }
     }

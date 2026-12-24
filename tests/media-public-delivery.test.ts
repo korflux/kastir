@@ -1,10 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createMediaStorage } from "@/lib/Processing/mediaStorage";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 /**
  * Contract for public media delivery (SPEC-FASE-21):
@@ -24,9 +25,7 @@ const temporaryRoots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    temporaryRoots
-      .splice(0)
-      .map((root) => rm(root, { recursive: true, force: true })),
+    temporaryRoots.splice(0).map((root) => removeTempDir(root)),
   );
 });
 

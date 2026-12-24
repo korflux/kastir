@@ -11,6 +11,7 @@ da raiz está em inglês.
 | [`DEPLOY.md`](./DEPLOY.md)                           | Deploy self-host com Docker: volumes, portas e variáveis de ambiente      |
 | [`STACK.md`](./STACK.md)                             | Stack técnica, estrutura de pastas e convenções                           |
 | [`DESIGN.md`](./DESIGN.md)                           | Design system do painel                                                   |
+| [`assets/`](./assets/) | Imagens do `README.md` (telas com dados fictícios) |
 | [`reference/features/`](./reference/features/)       | Spec viva de cada módulo (Pages, Media, Users, Settings…)                 |
 | [`reference/mcp-cms.md`](./reference/mcp-cms.md)     | Desenho do servidor MCP                                                   |
 | [`reference/mcp-cms-catalogo.md`](./reference/mcp-cms-catalogo.md) | Catálogo das tools MCP                                      |

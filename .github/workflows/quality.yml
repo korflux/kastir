@@ -4,11 +4,9 @@ on:
   pull_request:
     branches:
       - main
-      - homolog
   push:
     branches:
       - main
-      - homolog
 
 permissions:
   contents: read

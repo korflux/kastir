@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/admin/backup/jobs/[jobId]/route";
 
 const getSession = vi.hoisted(() => vi.fn());
 const getJob = vi.hoisted(() => vi.fn());
@@ -31,7 +32,6 @@ describe("GET /api/admin/backup/jobs/[jobId]", () => {
   });
 
   it("returns 404 for a traversal jobId and never a foreign JSON body", async () => {
-    const { GET } = await import("@/app/api/admin/backup/jobs/[jobId]/route");
     const response = await GET(
       new Request("http://localhost/api/admin/backup/jobs/..%2F..%2Fpackage"),
       { params: Promise.resolve({ jobId: "../../package" }) },

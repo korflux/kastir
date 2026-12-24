@@ -1,3 +1,4 @@
+import type { ListLastChangeDto } from "@/lib/Modules/Revisions/listState";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 
 /** Contratos locais compartilhados entre lista, seletores e editor. */
@@ -24,6 +25,7 @@ export type SnippetDto = {
   displayResetDays: number | null;
   publishedRevisionId?: string | null;
   hasUnpublishedChanges?: boolean;
+  lastChange?: ListLastChangeDto | null;
   draftFingerprint?: string;
   activated?: boolean;
   activatedDuringPublish?: boolean;

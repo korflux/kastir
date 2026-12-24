@@ -99,6 +99,7 @@ export function MediaList({
               <div className="flex justify-center" role="cell">
                 {onToggle ? (
                   <input
+                    name="selected-media"
                     aria-label={label}
                     checked={selected}
                     className="accent-primary size-4"

@@ -71,7 +71,7 @@ describe("buildMcpInstructions", () => {
     expect(text).not.toContain(MCP_POPUP_PLAYBOOK.slice(0, 40));
   });
 
-  it("carries the panel switch playbook in the handshake, with and without settings", () => {
+  it("carries the editor switch playbook in the handshake, with and without settings", () => {
     const withSettings = buildMcpInstructions({
       settings: { ...publicSettings },
       origin: "https://demo.example",
@@ -130,6 +130,20 @@ describe("buildMcpInstructions", () => {
     expect(text).toContain("Draft vs published");
     expect(text).toContain("kastir_guide_get");
     expect(text).not.toContain(MCP_POPUP_PLAYBOOK.slice(0, 40));
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(3_000);
+  });
+
+  it("stays within the byte budget with multibyte text at every field limit", () => {
+    // CJK ocupa 3 bytes por caractere: é o pior caso do limite, medido em bytes.
+    const text = buildMcpInstructions({
+      settings: {
+        ...publicSettings,
+        siteTitle: "語".repeat(400),
+        tagline: "語".repeat(400),
+        seoDescription: "語".repeat(800),
+      },
+      origin: "https://demo.example",
+    });
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(3_000);
   });
 

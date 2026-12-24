@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { getPanelDictionary } from "@/lib/i18n/panel";
+import { AuthShell } from "@/lib/Modules/Auth/Components/AuthShell";
 import { getMcpOAuthClientPublic } from "@/lib/Modules/Mcp/Consent";
 import {
   getMcpConsentPath,
@@ -31,13 +32,7 @@ export default async function McpConsentPage({
   const dictionary = getPanelDictionary(env.PANEL_LANGUAGE);
 
   if (!oauthQuery) {
-    return (
-      <main className="bg-canvas flex min-h-screen items-center justify-center px-6 py-16">
-        <p className="text-destructive text-sm">
-          {dictionary.mcpConsent.invalidRequest}
-        </p>
-      </main>
-    );
+    return <AuthShell title={dictionary.mcpConsent.invalidRequest} />;
   }
 
   // Auth do consentimento: só consulta sessão depois que existe request real.
@@ -54,13 +49,7 @@ export default async function McpConsentPage({
   try {
     role = toEffectiveRole(session.user);
   } catch {
-    return (
-      <main className="bg-canvas flex min-h-screen items-center justify-center px-6 py-16">
-        <p className="text-destructive text-sm">
-          {dictionary.mcpConsent.invalidRole}
-        </p>
-      </main>
-    );
+    return <AuthShell title={dictionary.mcpConsent.invalidRole} />;
   }
 
   const query = oauthQuery.slice("/admin/mcp/consent?".length);
@@ -84,6 +73,7 @@ export default async function McpConsentPage({
       requestedScopes={request.requestedScopes}
       resource={request.resource ?? getMcpResourceUrl(env.BETTER_AUTH_URL)}
       role={role}
+      roleLabel={dictionary.logs.roles[role]}
     />
   );
 }

@@ -18,7 +18,7 @@ Referência de conteúdo: o fluxo que o time já usa hoje em WordPress + Element
 
 ## Organização em Pastas
 
-Um menu de Pastas separado dentro da tela de Páginas (ver navegação geral em [`PANEL.md`](./PANEL.md)):
+Um filtro de pasta no topo da lista de Páginas, que abre a árvore. Nela também se cria, renomeia, colore, move e exclui pasta:
 
 - Existe uma pasta obrigatória chamada **"Base"** — toda página que não tiver uma pasta definida cai automaticamente nela. Ela não pode ser excluída (é o "sem categoria" do WordPress).
 - É possível criar outras pastas e **subpastas**, com **limite de 3 níveis de aninhamento** (Pasta → Subpasta → Sub-subpasta).
@@ -33,8 +33,6 @@ Um menu de Pastas separado dentro da tela de Páginas (ver navegação geral em 
   | Laranja | `#F97316` |
   | Rosa | `#EC4899` |
 
-- A tela de Pastas também é onde fica o atalho para **criar uma nova página**.
-
 ### Ações sobre Pastas
 
 | Ação | Comportamento |
@@ -48,26 +46,25 @@ Um menu de Pastas separado dentro da tela de Páginas (ver navegação geral em 
 
 ## Listagem de Páginas
 
-Dentro de uma pasta, a lista de páginas mostra:
+A lista segue o padrão comum do painel (abas, estados, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)) e abre mostrando todas as pastas. Em Páginas, cada linha mostra:
 
-| Coluna | Conteúdo |
+| Parte | Conteúdo |
 |---|---|
-| Nome | Título da página + ícone de copiar (apagado) + path (`/` na home, `/{slug}` nas demais). O clique copia a URL pública absoluta; vale também se a página estiver fora do ar. |
-| Autor | Quem criou a página |
-| Slug | URL da página |
-| Pasta | Pasta atual (com a cor correspondente) |
-| Data de criação | Data em que a página foi criada |
-| Data de publicação | Data da última publicação — **se a página está em Rascunho, mostra apenas "Rascunho"** (sem data) |
-| Estado | Switch **No ar** / **Fora do ar** / **Fora do ar · nunca publicada** direto na linha, com a mesma regra do editor sobre o rascunho salvo (ver [Switch No ar / Fora do ar](#switch-no-ar--fora-do-ar)). No mobile mostra rótulo curto, com o nome acessível completo |
-| Scripts | Indicador/badge quando a página tem um ou mais [Scripts](./CUSTOM-CODE.md) ativos com escopo específico apontando para ela (ex: "2 scripts ativos") |
+| Miniatura | Primeira imagem da página, ou um ícone. Clicar abre o **Ver** |
+| Nome | Título, que abre o editor, e o caminho (`/` na home, `/{slug}` nas demais) |
+| Pasta | Pasta atual, com a cor correspondente |
+| Estado | No ar, No ar com pendência, Rascunho, ou os mesmos com a marca do agente |
+| Última mudança | Quem mudou (pessoa, ou agente via MCP) e quando |
 
-Ações rápidas por linha:
+O atalho **Publicar mudanças** aparece na linha só quando há pendência.
 
+Ações do menu `⋯`, nesta ordem (com **Edição rápida** depois de Editar e publicar ou tirar do ar antes da lixeira):
+
+- **Ver** — mostra o rascunho salvo num diálogo, sem sair da lista, com escolha de computador, tablet ou celular e atalhos para editar e para abrir em outra aba (a página no ar, ou `/p/<slug>` se estiver fora do ar)
 - **Editar** — abre o editor de código da página (ver seção abaixo)
 - **Duplicar** — cria uma cópia completa da página (conteúdo, SEO, pasta) como **Rascunho**, com o slug original + sufixo `-copia` (ex: `promo-black-friday` → `promo-black-friday-copia`)
-- **Ver** — abre a página (publicada, ou preview de rascunho para Admin/Editor — ver estados abaixo)
-- **Copiar URL** — ao lado do título, cluster menor com o path; copia `origem + path`
-- **Excluir** — move a página para a **Lixeira** (ver seção "Lixeira" abaixo). Não é uma exclusão imediata/definitiva.
+- **Copiar URL** — copia `origem + path`, mesmo com a página fora do ar
+- **Mover para a lixeira** — última opção, em vermelho (ver seção "Lixeira" abaixo). Não é uma exclusão imediata/definitiva.
 
 ## Estados: Rascunho, Publicado e Lixeira
 
@@ -83,8 +80,8 @@ Ações rápidas por linha:
 
 ### Switch No ar / Fora do ar
 
-O switch é o publicar, no editor e na listagem (o mesmo modelo vale para
-[Scripts](./CUSTOM-CODE.md)). Rótulos: **No ar**, **Fora do ar** e **Fora do
+O switch é o publicar no editor; na listagem, a mesma regra está em **Publicar** e
+**Tirar do ar**, no menu `⋯` (vale também para [Scripts](./CUSTOM-CODE.md)). Rótulos: **No ar**, **Fora do ar** e **Fora do
 ar · nunca publicada**. Item nunca publicado também pode ser ligado.
 
 - **Ligar** coloca no ar exatamente o conteúdo do editor (na listagem, o
@@ -152,6 +149,27 @@ Cabeçalho do editor (`EditorHeader`, compartilhado com Scripts):
 - **Menu ⋯** com as ações raras. A primeira linha mostra "Versão no ar: <data e hora> · <autor>" (ou "Ainda não publicada"). **Salvar sem publicar** aparece só com a página no ar e edição não salva: grava o rascunho e o ar não muda. **Pré-visualizar** salva sem publicar, se houver edição, e abre `/p/<slug>` (pré-visualização autenticada existente) em nova aba; com erro no salvar, a aba não abre. Item indisponível não aparece no menu.
 - Controle indisponível fica desabilitado com o motivo visível (formulário inválido, nada a salvar, nada a publicar, página nova). Durante a comparação de versão, switch, botão e menu pausam com a dica "Pausado durante a comparação" (ver [`REVISIONS.md`](./REVISIONS.md)).
 - **Excluir** (lixeira) fica sozinho na ponta direita.
+- A área principal alterna entre **Código** e **Página**. Página mostra o que está no editor naquele momento, salvo ou não, na largura de computador (1280 px), tablet (768 px) ou celular (390 px), reduzida por escala quando não cabe. Nada é gravado, e voltar ao Código mantém desfazer, seleção e rolagem.
+
+### Imagens no código
+
+Vale também para o editor de Scripts, que usa o mesmo componente.
+
+- O endereço da imagem é texto comum: clicar nele só posiciona o cursor.
+- Cada linha com imagem (`<img src>` ou `url(...)` em CSS) mostra uma miniatura ao lado do número. Passar o mouse amplia e mostra o nome do arquivo; clicar nela, ou `Alt+Enter` com o cursor na linha, abre a troca.
+- A troca mostra a imagem atual ao lado da escolhida antes de confirmar. Quando a linha tem mais de uma, a pessoa escolhe qual trocar.
+- Depois da troca aparece **Desfazer**, até a próxima edição. Nada é salvo automaticamente.
+- Imagem de outro site aparece só como ícone, porque a CSP do painel não carrega imagens externas.
+
+### Prévia dentro do painel
+
+O modo **Página** e o **Ver** da lista usam `PagePreview` e a rota `/api/admin/pages/preview`:
+
+1. `POST` compila o texto recebido (ou o rascunho salvo de `pageId`) com os scripts publicados e devolve o HTML. Exige sessão e origem do painel, divide o limite de 30 por minuto com `/p/<slug>` e não grava nada.
+2. `GET` devolve uma moldura vazia que aceita iframe só da própria origem (`frame-ancestors 'self'`) e só aceita HTML enviado pelo painel que a emoldura. `/p/<slug>` continua recusando iframe.
+3. A página roda em `sandbox allow-scripts`, sem `allow-same-origin`: não lê cookies, armazenamento nem o painel.
+
+Limitação: a CSP da prévia (nas duas rotas) bloqueia fontes, estilos e scripts de outros sites, como Google Fonts e CDNs. Quando a página usa algum, o painel avisa acima dela.
 
 > Isso resolve a dúvida que estava em aberto: sim, existem campos estruturados (Título, Slug, SEO) **fora** do blob de HTML — só o conteúdo em si (a página renderizada) é que fica dentro do blob único.
 
@@ -190,6 +208,16 @@ Páginas e Scripts, em `lib/Modules/Revisions/lifecycle.ts`.
   chega como `VALIDATION_ERROR` "Invalid arguments for tool kastir_pages_patch",
   sem o campo nem o valor. Detalhes e erros em
   [`mcp-cms-catalogo.md`](../mcp-cms-catalogo.md#edição-parcial-e-hash-de-conteúdo).
+- **Pull e push do rascunho (MCP).** Para quem tem shell: `kastir_pages_pull` e
+  `kastir_pages_push` (`pageId`; o push exige `expectedContentSha256`) devolvem uma
+  URL assinada de 300 s e o cabeçalho `X-Kastir-Signature`; o agente baixa o
+  rascunho com `curl`, edita o arquivo local e o devolve com `curl -X PUT
+  --data-binary @arquivo`. O `PUT` grava só o rascunho pelo mesmo serviço do update
+  (`pageService.updatePage`) e nunca publica; `kastir_pages_publish` continua sendo a
+  ativação. `kastir_pages_create` devolve `contentSha256` e `contentBytes`, a versão
+  esperada do primeiro push. O mesmo fluxo vale para scripts, com
+  `kastir_scripts_pull` e `kastir_scripts_push` (ver `CUSTOM-CODE.md`). Detalhes em
+  [`mcp-cms-catalogo.md`](../mcp-cms-catalogo.md#pull-e-push-por-url-assinada).
 - **`draftFingerprint`** é o SHA-256 do snapshot (título, slug, conteúdo, SEO e
   pasta), usado pelo painel e na deduplicação de revisões; não é o hash do
   conteúdo e não serve para conferir o que foi gravado. A fórmula não mudou.
@@ -232,7 +260,7 @@ Páginas e Scripts, em `lib/Modules/Revisions/lifecycle.ts`.
 - ✅ Slug em branco → auto-preenchido a partir do Título, nunca duplica. Slug digitado manualmente → precisa ser único, bloqueante se repetido.
 - ✅ 6 cores pré-definidas para pastas (Azul, Verde, Amarelo, Roxo, Laranja, Rosa), além do hex livre.
 - ✅ "Duplicar" copia tudo (conteúdo, SEO, pasta) com sufixo `-copia` no slug, sempre como Rascunho.
-- ✅ Switch No ar / Fora do ar direto na listagem, sem precisar abrir o editor, com a mesma regra de ligar do editor.
+- ✅ Publicar e tirar do ar direto na listagem, pelo menu `⋯`, sem precisar abrir o editor, com a mesma regra de ligar do editor.
 - ✅ Excluir página é soft delete (Lixeira): Master, Administrador e Editor movem para Lixeira; **Excluir Permanentemente** (manual) é **só Master/Administrador**; o job de retenção de 30 dias apaga permanentemente no sistema (sem papel de usuário); ninguém acessa o conteúdo sem restaurar antes; visitante público cai em 404.
 - ✅ Excluir uma pasta move as páginas dela para a "Base" — não exclui as páginas. Editor também exclui pasta (exceto Base). Base pode ser renomeada; não pode ser excluída.
 - ✅ Árvore de pastas de Páginas é independente da de Mídia (mesmas regras de UX, dados separados).

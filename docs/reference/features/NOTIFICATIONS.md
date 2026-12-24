@@ -1,6 +1,6 @@
 # Central de Notificações
 
-> Voltar ao [índice da documentação](../README.md) · Acesso pela Barra Superior em [`PANEL.md`](./PANEL.md)
+> Voltar ao [índice da documentação](../README.md) · Acesso pelo menu lateral em [`PANEL.md`](./PANEL.md)
 
 ## O que é
 
@@ -8,7 +8,7 @@ Diferente da trilha de auditoria em [`LOGS.md`](./LOGS.md) — que registra **a�
 
 ## Acesso
 
-Um ícone de sino na [Barra Superior](./PANEL.md#barra-superior-fixa), visível para **Administradores (Master e comuns) e Editores** — cada um vê as notificações relevantes ao que tem acesso (ver [`USERS.md`](./USERS.md)). Não faz parte do menu lateral principal (que fica reservado às funções centrais — Páginas, Mídia, Scripts, Usuários, Logs e Configurações — ver [`SETTINGS.md`](./SETTINGS.md)).
+Um ícone de sino no topo do [menu lateral](./PANEL.md) (abaixo de 1024 px, em **Mais**), visível para **Administradores (Master e comuns) e Editores** — cada um vê as notificações relevantes ao que tem acesso (ver [`USERS.md`](./USERS.md)). No site publicado, a mesma lista fica em **Mais**, nos [botões flutuantes](./PANEL.md#botões-no-site-publicado). Não é um item de navegação do menu, só um atalho.
 
 ### Indicador — badge numérico
 

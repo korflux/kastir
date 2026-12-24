@@ -176,6 +176,7 @@ export function MediaUploadDropzone({
         onSearchChange={onQueryChange}
       >
         <input
+          name="media-upload-files"
           ref={fileInputRef}
           accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.pdf,.mp4"
           className="sr-only"
@@ -186,13 +187,13 @@ export function MediaUploadDropzone({
         />
         {viewControls}
         <Button
-          className="border-border rounded-full bg-transparent px-4 hover:bg-white/5"
+          className="px-4"
           disabled={!folderId || mutationBusy}
           type="button"
-          variant="outline"
+          variant="go"
           onClick={() => fileInputRef.current?.click()}
         >
-          <Upload className="text-brand size-4" />
+          <Upload className="size-4" />
           {uploadBusy ? dictionary.uploading : dictionary.upload}
         </Button>
       </ListHeader>

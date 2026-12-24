@@ -63,7 +63,10 @@ vi.mock(
 
 import { CustomCodeList } from "@/lib/Modules/CustomCode/Components/CustomCodeList";
 import { SplitTestsList } from "@/lib/Modules/SplitTests/Components/SplitTestsList";
+import { listCopyEn } from "@/lib/i18n/listCopy";
 import { getPanelDictionary } from "@/lib/i18n/panel";
+
+import { chooseRowAction, contentRows, openRowMenu } from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 
@@ -128,17 +131,10 @@ describe("seleção das listas após mutação individual", () => {
       container.querySelector('[data-testid="bulk-action-bar"]'),
     ).not.toBeNull();
 
-    const trashButton = [
-      ...container.querySelectorAll("button[aria-label]"),
-    ].find(
-      (button) =>
-        button.getAttribute("aria-label") === dictionary.customCode.moveToTrash,
+    await chooseRowAction(
+      contentRows(container)[0]!,
+      dictionary.customCode.moveToTrash,
     );
-    expect(trashButton).not.toBeUndefined();
-
-    await act(async () => {
-      (trashButton as HTMLButtonElement).click();
-    });
     await act(async () => {
       container
         .querySelector<HTMLButtonElement>('[data-testid="confirm-mutation"]')
@@ -156,10 +152,8 @@ describe("seleção das listas após mutação individual", () => {
 });
 
 /**
- * Fase 4, T4 (A4): a direção da ordenação por nome é anunciada no `columnheader` da coluna Nome
- * (`aria-sort`, padrão ARIA de tabela ordenável) também em Scripts e Split Tests, que usam o mesmo
- * `NameSortHeader` de Pages. `aria-sort` só vale em `columnheader` dentro de uma `table`, e o
- * botão de dentro não leva o atributo. Vale na lista ativa e na lixeira.
+ * Scripts e Split Tests usam as mesmas peças de lista de Pages: a lixeira é o último item do `⋯` e a
+ * direção da ordenação é anunciada pelo nome do botão, na lista ativa e na lixeira.
  */
 const campaign = {
   id: "campaign-a",
@@ -167,8 +161,9 @@ const campaign = {
   slug: "campaign-a",
   status: "ACTIVE" as const,
   author: null,
-  activeDestinationCount: 1,
-  totalHits: 0,
+  activeDestinationCount: 2,
+  destinationHits: [60, 20],
+  totalHits: 80,
   deletedAt: null,
   deletedBy: null,
   createdAt: "2026-08-10T00:00:00.000Z",
@@ -185,6 +180,7 @@ describe.each([
         dictionary: dictionary.customCode,
       }),
     items: [item],
+    trashLabel: dictionary.customCode.moveToTrash,
   },
   {
     name: "Split Tests",
@@ -196,14 +192,9 @@ describe.each([
         publicOrigin: "https://example.com",
       }),
     items: [campaign],
+    trashLabel: dictionary.splitTests.moveToTrash,
   },
-])("direção da ordenação por nome anunciada em $name", ({ render, items }) => {
-  /** Cabeçalho da coluna Nome: o `columnheader` que contém o botão de ordenação. */
-  const nameColumn = (container: HTMLElement) =>
-    container
-      .querySelector('[role="columnheader"] button')!
-      .closest<HTMLElement>('[role="columnheader"]')!;
-
+])("lista de $name", ({ render, items, trashLabel }) => {
   async function mountList() {
     requestJsonMock.mockImplementation(() => Promise.resolve({ items }));
     const container = document.createElement("div");
@@ -218,44 +209,62 @@ describe.each([
     return { container, root };
   }
 
-  it("lista ativa e lixeira: só a coluna Nome tem aria-sort, dentro de uma table, e o botão alterna crescente/decrescente", async () => {
+  it("a lixeira é o último item do ⋯, em vermelho, e só ela é destrutiva", async () => {
     const { container, root } = await mountList();
-
-    for (const mode of ["ativa", "lixeira"]) {
-      if (mode === "lixeira") {
-        const toggle = container.querySelector<HTMLButtonElement>(
-          "button[aria-pressed]",
-        )!;
-        await act(async () => {
-          toggle.click();
-        });
-        await act(async () => {
-          await new Promise((resolve) => window.setTimeout(resolve, 220));
-        });
-        // A direção escolhida na lista ativa vale na lixeira (mesmo estado).
-        expect(nameColumn(container).getAttribute("aria-sort")).toBe(
-          "descending",
-        );
-      }
-
-      const name = nameColumn(container);
-      const button = name.querySelector("button")!;
-      expect(name.closest('[role="table"]')).not.toBeNull();
-      expect(button.hasAttribute("aria-sort")).toBe(false);
-      expect([
-        ...container.querySelectorAll('[role="columnheader"][aria-sort]'),
-      ]).toEqual([name]);
-
-      if (mode === "ativa") {
-        expect(name.getAttribute("aria-sort")).toBe("ascending");
-        await act(async () => {
-          button.click();
-        });
-        expect(name.getAttribute("aria-sort")).toBe("descending");
-      }
-    }
-
+    const items = await openRowMenu(contentRows(container)[0]!);
+    expect(items.at(-1)!.textContent).toBe(trashLabel);
+    expect(
+      items.filter((entry) => entry.dataset.variant === "destructive"),
+    ).toEqual([items.at(-1)]);
     await act(async () => root.unmount());
-    container.remove();
+  });
+
+  it("a direção da ordenação é anunciada no botão e vale na lixeira", async () => {
+    const { container, root } = await mountList();
+    const toggle = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[data-testid="list-sort-toggle"]',
+      )!;
+    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortAsc);
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortDesc);
+
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-tab="trash"]')!.click(),
+    );
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortDesc);
+    await act(async () => root.unmount());
+  });
+});
+
+describe("tráfego do Split test na lista", () => {
+  it.each([
+    [[60, 20], "75% / 25% of 80 visits"],
+    [[0, 0], listCopyEn.noHits],
+  ])("acessos %j viram %s", async (destinationHits, text) => {
+    requestJsonMock.mockResolvedValue({
+      items: [{ ...campaign, destinationHits }],
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(SplitTestsList, {
+          bulkDictionary: dictionary.bulk,
+          canBulk: true,
+          dictionary: dictionary.splitTests,
+          publicOrigin: "https://example.com",
+        }),
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    expect(contentRows(container)[0]!.textContent).toContain(text);
+    await act(async () => root.unmount());
   });
 });

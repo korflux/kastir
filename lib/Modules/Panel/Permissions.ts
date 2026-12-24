@@ -1,8 +1,12 @@
-import type { EffectiveRole, PanelMenuItem } from "@/lib/Modules/Panel/Types";
+import type {
+  EffectiveRole,
+  PanelMenuItem,
+  PanelNavItem,
+} from "@/lib/Modules/Panel/Types";
 
 export type { EffectiveRole, PanelMenuItem } from "@/lib/Modules/Panel/Types";
 
-// Fase 31: Home (= site público /) + 6 abas. Setup fica na engrenagem.
+// Home (= site público /, "Ver site") + 6 áreas. As telas de sistema ficam em SYSTEM_ITEMS.
 export const MENU_ITEMS = [
   {
     key: "home",
@@ -56,7 +60,37 @@ export const MENU_ITEMS = [
   },
 ] as const satisfies readonly PanelMenuItem[];
 
-// Home (site público) só no topbar desktop — no mobile não tira slot do painel.
+/**
+ * Telas de `/admin/settings/*` do grupo Sistema. Lista separada porque `MENU_ITEMS` também decide
+ * autorização por rota; aqui é só o que aparece no menu. Os papéis repetem `SETUP_PATH_ACCESS`
+ * (`Policy.ts`), que é quem autoriza no servidor; `panel-permissions.test.ts` prova que os dois
+ * concordam.
+ */
+export const SYSTEM_ITEMS: readonly PanelNavItem[] = [
+  {
+    key: "connections",
+    href: "/admin/settings/connections",
+    labelKey: "connections",
+    iconKey: "plug",
+    roles: ["MASTER", "ADMIN", "EDITOR"],
+  },
+  {
+    key: "logs",
+    href: "/admin/settings/logs",
+    labelKey: "logs",
+    iconKey: "scrollText",
+    roles: ["MASTER", "ADMIN"],
+  },
+  {
+    key: "settings",
+    href: "/admin/settings",
+    labelKey: "settings",
+    iconKey: "settings",
+    roles: ["MASTER", "ADMIN"],
+  },
+];
+
+// Home (site público) fica no rodapé do menu e no "Mais": não tira lugar do painel na barra.
 export const PRIMARY_BOTTOM_NAV_KEYS = [
   "panel",
   "pages",
@@ -133,4 +167,49 @@ export function partitionBottomNav(items: readonly PanelMenuItem[]): {
       overflow: PanelMenuItem[];
     },
   );
+}
+
+/** Itens de sistema que o papel enxerga. */
+export function visibleSystemItems(
+  role: EffectiveRole,
+): readonly PanelNavItem[] {
+  return SYSTEM_ITEMS.filter((item) => item.roles.includes(role));
+}
+
+/**
+ * Os dois grupos do menu lateral. Equipe é item de `MENU_ITEMS`, mas aparece em Sistema, entre
+ * Conexões e Registro. Home sai daqui: é o "Ver site" do rodapé.
+ */
+export function groupSideNav(
+  role: EffectiveRole,
+  hiddenKeys: readonly string[] = [],
+): { content: PanelNavItem[]; system: PanelNavItem[] } {
+  const menu = visibleMenuItems(role).filter(
+    (item) => item.key !== "home" && !hiddenKeys.includes(item.key),
+  );
+  const [connections, ...rest] = visibleSystemItems(role);
+  return {
+    content: menu.filter((item) => item.key !== "users"),
+    system: [
+      ...(connections ? [connections] : []),
+      ...menu.filter((item) => item.key === "users"),
+      ...rest,
+    ],
+  };
+}
+
+/** Item ativo do menu, incluindo as telas de sistema (prefixo mais longo vence). */
+export function sideNavKeyForPath(
+  pathname: string,
+): PanelNavItem["key"] | undefined {
+  const path = normalizePath(pathname);
+  const system = [...SYSTEM_ITEMS]
+    .filter((item) => path === item.href || path.startsWith(`${item.href}/`))
+    .sort((left, right) => right.href.length - left.href.length)[0];
+  return system?.key ?? findMenuItemForPath(path)?.key;
+}
+
+/** Tela de edição de uma página, script ou split test: ali o menu lateral recolhe. */
+export function isEditorPath(pathname: string): boolean {
+  return /^\/admin\/(pages|custom-code|split-tests)\/[^/]+/.test(pathname);
 }

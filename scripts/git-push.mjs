@@ -4,8 +4,8 @@
  * "failed to push some refs" do pre-push antigo).
  *
  * Uso: pnpm push
- *      pnpm push -- origin homolog
- *      node scripts/git-push.mjs origin HEAD:homolog
+ *      pnpm push -- origin main
+ *      node scripts/git-push.mjs origin HEAD:main
  */
 import { spawnSync } from "node:child_process";
 

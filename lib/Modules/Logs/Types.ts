@@ -9,6 +9,9 @@ export const LOG_OBJECT_TYPES = [
 ] as const;
 
 export type LogObjectTypeValue = (typeof LOG_OBJECT_TYPES)[number];
+/** Origem de um registro: ação feita no painel (ou pelo sistema) ou por um agente via MCP. */
+export const LOG_SOURCES = ["PANEL", "MCP"] as const;
+export type LogSourceValue = (typeof LOG_SOURCES)[number];
 export type LogActorRole = "MASTER" | "ADMIN" | "EDITOR";
 
 export const LEGACY_MEDIA_FOLDER_ACTIONS = [
@@ -88,6 +91,7 @@ export type LogsFilter = {
   from?: Date;
   to?: Date;
   objectType?: LogObjectTypeValue;
+  source?: LogSourceValue;
 };
 
 export type LogsListResult = {
@@ -103,6 +107,7 @@ export type LogWhere = {
   userId?: string;
   action?: { in?: readonly string[]; notIn?: readonly string[] };
   objectType?: LogObjectTypeValue;
+  source?: LogSourceValue;
   createdAt?: { gte?: Date; lte?: Date };
 };
 

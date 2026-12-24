@@ -119,13 +119,15 @@ async function refusalText(
 describe("MCP scripts pageIds (escopo de páginas)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Create e update devolvem o hash e os bytes do conteúdo gravado, então o registro precisa
+    // de `content`.
     createSnippet.mockResolvedValue({
       id: "snip-1",
       name: "Popup",
+      content: "<div>hi</div>",
       status: "DRAFT",
       updatedAt: new Date("2026-01-01T00:00:00.000Z"),
     });
-    // O update devolve o hash e os bytes do conteúdo gravado, então o registro precisa de `content`.
     updateSnippet.mockResolvedValue({
       id: "snip-1",
       name: "Popup",

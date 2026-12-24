@@ -26,7 +26,7 @@ export const NEW_PAGE_TEMPLATE_EN = `<!-- Kastir starter template — everything
     // console.log("Hello from your page");
   </script>
 
-  <!-- The Kastir admin bar only appears at the top for logged-in team members — visitors never see it. -->
+  <!-- The floating Kastir buttons only appear for logged-in team members — visitors never see them. -->
 </body>
 </html>
 `;
@@ -54,7 +54,7 @@ export const NEW_PAGE_TEMPLATE_PT_BR = `<!-- Modelo inicial do Kastir — tudo a
     // console.log("Olá a partir da sua página");
   </script>
 
-  <!-- A barra do Kastir só aparece no topo para quem está autenticado no painel — visitantes nunca a veem. -->
+  <!-- Os botões flutuantes do Kastir só aparecem para quem está autenticado no painel — visitantes nunca os veem. -->
 </body>
 </html>
 `;

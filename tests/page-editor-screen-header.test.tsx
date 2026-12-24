@@ -157,6 +157,17 @@ vi.mock("@/components/Shared/ConfirmDialog", () => ({
       : null,
 }));
 
+// Prévia: só o que o editor entrega a ela (a busca e o iframe têm teste próprio).
+vi.mock("@/lib/Modules/Pages/Components/PagePreview", () => ({
+  PagePreview: ({ content, pageId }: { content?: string; pageId?: string }) =>
+    createElement(
+      "div",
+      { "data-testid": "preview", "data-page": pageId },
+      content,
+    ),
+  PreviewDeviceToggle: () => null,
+}));
+
 import { PageEditorScreen } from "@/lib/Modules/Pages/Components/PageEditorScreen";
 import { fillRevisionCopy } from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import { formatPanelDateTime } from "@/lib/Modules/Settings/format";
@@ -760,6 +771,29 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
     expect(byTestId("editor-menu-preview")).not.toBeNull();
     // Sem edição não salva, "Salvar sem publicar" não se aplica e não aparece.
     expect(byTestId("editor-menu-saveWithoutPublishing")).toBeNull();
+  });
+
+  it("modo Página: mostra o texto não salvo sem salvar, e voltar ao Código mantém o editor", async () => {
+    seed({ draft: { content: "<p>saved</p>" } });
+    await mountEditor();
+    const code = contentInput();
+    await setValue(code, "<p>typed</p>");
+    const writes = server.calls.filter(({ method }) => method !== "GET").length;
+
+    await click(byTestId("editor-mode-page"));
+    expect(byTestId("preview")?.textContent).toBe("<p>typed</p>");
+    expect(byTestId("preview")?.dataset.page).toBe("p1");
+    expect(byTestId("editor-mode-page")?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+
+    await click(byTestId("editor-mode-code"));
+    expect(byTestId("preview")).toBeNull();
+    // O mesmo elemento: o editor não foi desmontado, então desfazer e rolagem continuam.
+    expect(contentInput()).toBe(code);
+    expect(server.calls.filter(({ method }) => method !== "GET")).toHaveLength(
+      writes,
+    );
   });
 
   it("Pré-visualizar com edição: abre a aba no clique, salva sem publicar e navega para /p/<slug>", async () => {

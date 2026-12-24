@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 import { createPageFileStore } from "@/lib/Publishing/fileStore";
 import { PageService, type PageDatabase } from "@/lib/Modules/Pages/Service";
 import type { PageRevisionRecord } from "@/lib/Modules/Revisions/Types";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 // Adaptador de revisões exigido pelo PageDatabase; os mocks seguem a
 // assinatura real para o PageService receber o banco sem cast.
@@ -182,9 +183,7 @@ describe("PageService publishing lifecycle", () => {
 
   afterEach(async () => {
     await Promise.all(
-      directories
-        .splice(0)
-        .map((directory) => rm(directory, { recursive: true, force: true })),
+      directories.splice(0).map((directory) => removeTempDir(directory)),
     );
   });
 

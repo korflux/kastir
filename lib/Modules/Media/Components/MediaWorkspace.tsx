@@ -8,7 +8,7 @@ import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
 import { useRowSelection } from "@/components/Shared/useRowSelection";
 import { Button } from "@/components/ui/button";
 import { MediaDetailsPanel } from "@/lib/Modules/Media/Components/MediaDetailsPanel";
-import { MediaFolderPanel } from "@/lib/Modules/Media/Components/MediaFolderPanel";
+import { MediaFolderFilter } from "@/lib/Modules/Media/Components/MediaFolderFilter";
 import { isWebpConvertible } from "@/lib/Modules/Media/Components/MediaGrid";
 import {
   MediaLibrary,
@@ -21,10 +21,10 @@ import type {
   MediaCopy,
   MediaDto,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
-import { mediaFolderPath } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import { requestJson, type ApiError } from "@/lib/requestJson";
 import type { BulkResult } from "@/lib/Modules/Shared/Bulk";
 import type { PanelDictionary } from "@/lib/i18n/panel";
+import { cn } from "@/lib/utils";
 
 const MEDIA_PAGE_SIZE = 8;
 type PendingConfirmation = { kind: "delete-media"; ids: string[] };
@@ -114,11 +114,6 @@ export function MediaWorkspace({
     visibleIds,
   });
   const selectedIds = selection.selectedIds;
-
-  const selectedFolderPath = useMemo(() => {
-    if (!selectedFolderId) return dictionary.allMedia;
-    return mediaFolderPath(selectedFolderId, folders);
-  }, [dictionary.allMedia, folders, selectedFolderId]);
 
   useEffect(() => {
     mediaLenRef.current = media.length;
@@ -415,11 +410,26 @@ export function MediaWorkspace({
       mutationBusy={mutationBusy}
       uploadBusy={busyAction === "upload"}
       viewControls={
-        <MediaViewControls
-          dictionary={dictionary}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-        />
+        <>
+          <MediaFolderFilter
+            busyAction={busyAction}
+            dictionary={dictionary}
+            folderDictionary={folderDictionary}
+            folders={folders}
+            selectedFolderId={selectedFolderId}
+            mediaFolderIds={media.map((item) => item.folderId)}
+            onBeginMutation={beginMutation}
+            onFinishMutation={finishMutation}
+            onError={setError}
+            onRefresh={() => loadWorkspace({ page: 1 }).then(() => undefined)}
+            onSelect={selectFolder}
+          />
+          <MediaViewControls
+            dictionary={dictionary}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+          />
+        </>
       }
       onBeginMutation={beginMutation}
       onFinishMutation={finishMutation}
@@ -461,64 +471,66 @@ export function MediaWorkspace({
         </div>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 grid-rows-1 gap-3 overflow-hidden xl:grid-cols-[minmax(14rem,17rem)_minmax(0,1fr)_minmax(15rem,17rem)]">
-        <MediaFolderPanel
-          busyAction={busyAction}
-          dictionary={dictionary}
-          folderDictionary={folderDictionary}
-          folders={folders}
-          selectedFolderId={selectedFolderId}
-          mediaFolderIds={media.map((item) => item.folderId)}
-          onBeginMutation={beginMutation}
-          onFinishMutation={finishMutation}
-          onError={setError}
-          onRefresh={() => loadWorkspace({ page: 1 }).then(() => undefined)}
-          onSelect={selectFolder}
-        />
-        <MediaLibrary
-          allSelected={selection.allSelected}
-          bulkDictionary={bulkDictionary}
-          busyAction={busyAction}
-          canBulk={canBulk}
-          dictionary={dictionary}
-          bulkFolderId={bulkFolderId}
-          folders={folders}
-          hasMoreMedia={hasMoreMedia}
-          loading={loading}
-          loadingMore={loadingMore}
-          media={media}
-          selectedFolderPath={selectedFolderPath}
-          selectedIds={selectedIds}
-          selectionAtLimit={selection.atLimit}
-          someSelected={selection.someSelected}
-          viewMode={viewMode}
-          onConvert={(mediaId) => void convertToWebp(mediaId)}
-          onConvertSelected={() => void convertSelected()}
-          onDeleteSelected={requestDeleteMedia}
-          onBulkFolderChange={setBulkFolderId}
-          onClearSelection={selection.clear}
-          onMoveSelected={() => void moveSelected()}
-          onLoadMore={loadMore}
-          onOpenDetails={openMediaDetails}
-          onRefresh={refreshVisible}
-          onToggleAllSelection={() => selection.toggleAll(visibleIds)}
-          onToggleSelected={toggleSelected}
-        />
-        <MediaDetailsPanel
-          key={activeMedia?.id ?? "empty"}
-          activeMedia={activeMedia}
-          busyAction={busyAction}
-          dictionary={dictionary}
-          folders={folders}
-          onBeginMutation={beginMutation}
-          onFinishMutation={finishMutation}
-          onConvert={() => void convertToWebp()}
-          onDelete={requestDeleteMedia}
-          onError={setError}
-          onMediaChange={updateMedia}
-          onNotice={showNotice}
-          onRefresh={refreshVisible}
-        />
+      {/*
+        Os detalhes só ocupam espaço com um arquivo aberto: coluna à direita de `xl` em diante; abaixo,
+        no lugar da biblioteca, que fica montada (escondida) para não perder rolagem e páginas lidas.
+      */}
+      <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
+        <div
+          className={cn(
+            "min-h-0 min-w-0 flex-1",
+            activeMedia && "hidden xl:block",
+          )}
+        >
+          <MediaLibrary
+            allSelected={selection.allSelected}
+            bulkDictionary={bulkDictionary}
+            busyAction={busyAction}
+            canBulk={canBulk}
+            dictionary={dictionary}
+            bulkFolderId={bulkFolderId}
+            folders={folders}
+            hasMoreMedia={hasMoreMedia}
+            loading={loading}
+            loadingMore={loadingMore}
+            media={media}
+            selectedIds={selectedIds}
+            selectionAtLimit={selection.atLimit}
+            someSelected={selection.someSelected}
+            viewMode={viewMode}
+            onConvert={(mediaId) => void convertToWebp(mediaId)}
+            onConvertSelected={() => void convertSelected()}
+            onDeleteSelected={requestDeleteMedia}
+            onBulkFolderChange={setBulkFolderId}
+            onClearSelection={selection.clear}
+            onMoveSelected={() => void moveSelected()}
+            onLoadMore={loadMore}
+            onOpenDetails={openMediaDetails}
+            onRefresh={refreshVisible}
+            onToggleAllSelection={() => selection.toggleAll(visibleIds)}
+            onToggleSelected={toggleSelected}
+          />
+        </div>
+        {activeMedia ? (
+          <div className="min-h-0 w-full xl:w-72 xl:shrink-0">
+            <MediaDetailsPanel
+              key={activeMedia.id}
+              activeMedia={activeMedia}
+              busyAction={busyAction}
+              dictionary={dictionary}
+              folders={folders}
+              onBeginMutation={beginMutation}
+              onFinishMutation={finishMutation}
+              onClose={() => setActiveMediaId(null)}
+              onConvert={() => void convertToWebp()}
+              onDelete={requestDeleteMedia}
+              onError={setError}
+              onMediaChange={updateMedia}
+              onNotice={showNotice}
+              onRefresh={refreshVisible}
+            />
+          </div>
+        ) : null}
       </div>
 
       <ConfirmDialog

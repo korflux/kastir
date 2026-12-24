@@ -201,15 +201,15 @@ describe("Docker runtime configuration", () => {
     expect(compose).not.toMatch(/"6379:6379"/);
   });
 
-  it("runs quality gates on homolog as well as main", async () => {
+  it("runs quality gates on main, the only working branch", async () => {
     const workflow = await readProjectFile(".github/workflows/quality.yml");
     const onPush = workflow.match(
       /push:\s*\n\s*branches:\s*\n([\s\S]*?)(?=\n\S|\npermissions:)/,
     )?.[1];
 
-    expect(workflow).toMatch(/pull_request:[\s\S]*branches:[\s\S]*- homolog/);
-    expect(onPush).toContain("- homolog");
+    expect(workflow).toMatch(/pull_request:[\s\S]*branches:[\s\S]*- main/);
     expect(onPush).toContain("- main");
+    expect(workflow).not.toContain("homolog");
   });
 
   // Fase 34 / I1 (8eac1af): next build carrega sharp na coleta de page data.

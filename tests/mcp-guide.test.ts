@@ -110,7 +110,42 @@ describe("MCP guide", () => {
     expect(summaries.get("publishing")).toMatch(/patch/i);
   });
 
-  it("teaches the panel switch playbook: publish on changes, activate on the no-change refusal", () => {
+  it("A14: the pages, scripts and publishing topics teach pull, local edit, push and publish", () => {
+    for (const resource of ["pages", "scripts"] as const) {
+      const content = GUIDE_TOPICS[resource];
+
+      // Fluxo com shell: as quatro tools, o cabeçalho assinado e o corpo cru.
+      expect(content, resource).toContain(`kastir_${resource}_pull`);
+      expect(content, resource).toContain(`kastir_${resource}_push`);
+      expect(content, resource).toContain("X-Kastir-Signature");
+      expect(content, resource).toContain("curl");
+      expect(content, resource).toContain("--data-binary @");
+      expect(content, resource).toContain("X-Content-Sha256");
+
+      // Hash do pull ou do create vira a versão esperada do push.
+      expect(content, resource).toMatch(/pull or create/i);
+
+      // Nunca reenviar inline um arquivo local; sem cópia local, patch.
+      expect(content, resource).toMatch(/never .*inline/i);
+      expect(content, resource).toMatch(/no local copy/i);
+
+      // Validade e recusas das rotas.
+      expect(content, resource).toContain("300 s");
+      expect(content, resource).toContain("404");
+      expect(content, resource).toContain("409");
+      expect(content, resource).toMatch(/does not publish/i);
+    }
+
+    // publishing resume o ciclo inteiro e aponta o create.
+    expect(GUIDE_TOPICS.publishing).toContain("kastir_pages_pull");
+    expect(GUIDE_TOPICS.publishing).toContain("kastir_scripts_push");
+    expect(GUIDE_TOPICS.publishing).toMatch(/never .*inline/i);
+    expect(GUIDE_TOPICS.publishing).toMatch(/then publish/i);
+    expect(GUIDE_TOPICS.pages).toContain("kastir_pages_create");
+    expect(GUIDE_TOPICS.scripts).toContain("kastir_scripts_create");
+  });
+
+  it("teaches the editor switch playbook: publish on changes, activate on the no-change refusal", () => {
     for (const [topic, activate, unpublish] of [
       ["pages", "kastir_pages_activate", "kastir_pages_unpublish"],
       ["scripts", "kastir_scripts_activate", "kastir_scripts_unpublish"],

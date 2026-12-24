@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +15,7 @@ import { createPageFileStore } from "@/lib/Publishing/fileStore";
 import { cloudflarePurge } from "@/lib/Cdn/cloudflarePurge";
 import type { PageRecord } from "@/lib/Modules/Pages/Types";
 import type { SiteSettingsRecord } from "@/lib/Modules/Settings/Types";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 function page(
   id: string,
@@ -100,9 +101,7 @@ describe("settings rebuild worker", () => {
   const roots: string[] = [];
 
   afterEach(async () => {
-    await Promise.all(
-      roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-    );
+    await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
   });
 
   beforeEach(() => {

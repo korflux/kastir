@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,14 +10,13 @@ import {
   createMediaStorage,
   getMediaFilePath,
 } from "@/lib/Processing/mediaStorage";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 const temporaryRoots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    temporaryRoots
-      .splice(0)
-      .map((root) => rm(root, { recursive: true, force: true })),
+    temporaryRoots.splice(0).map((root) => removeTempDir(root)),
   );
 });
 

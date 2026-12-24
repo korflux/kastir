@@ -1,6 +1,6 @@
 <!--
   README público do Kastir.
-  Imagens: docs/assets/ (capturas do painel e GIF de demonstração, geradas com dados fictícios).
+  Imagens: docs/assets/ (capturas do painel com dados fictícios).
   Licença: FSL-1.1-ALv2 (ver LICENSE.md). Se a licença mudar, atualizar o badge, a seção "License" e o FAQ.
 -->
 
@@ -36,7 +36,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="Kastir demo: paste HTML, publish, open the live static page" width="100%" />
+  <img src="docs/assets/home.png" alt="Kastir home: pages waiting to be published, latest changes and site status" width="100%" />
 </p>
 
 ---
@@ -65,7 +65,7 @@ Kastir takes the opposite path:
   <tr>
     <td width="50%" valign="top">
       <h3>📄 Pages</h3>
-      Full-page HTML editor (CodeMirror), SEO fields, draft → publish, trash and restore, nested folders, duplicate, and private previews for drafts.
+      Full-page HTML editor (CodeMirror) with a private page view in desktop, tablet and phone sizes, image swap, SEO fields, draft → publish, trash and restore, nested folders, and duplicate.
     </td>
     <td width="50%" valign="top">
       <h3>⚡ Static publishing</h3>
@@ -113,7 +113,7 @@ Kastir takes the opposite path:
   <img src="docs/assets/split-tests.png" alt="Split tests" width="49%" />
 </p>
 
-There is also an admin bar on the live site for signed-in editors, a setup hub (settings, MCP connections, logs, backup export/import/restore), in-panel notifications, a guided tour on first login, and a panel in English and Brazilian Portuguese.
+Signed-in editors also get small floating buttons on the live site (edit this page, preview screen sizes, notifications). The panel has a home screen with what is waiting to be published, MCP connections, an activity log that tells people from agents, backup export/import/restore, notifications, a guided tour on first login, and a panel in English and Brazilian Portuguese.
 
 ---
 

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,6 +10,7 @@ vi.mock("@/lib/Cdn/cloudflarePurge", () => ({ cloudflarePurge: vi.fn() }));
 
 import { MediaService } from "@/lib/Modules/Media/Service";
 import { createMediaStorage } from "@/lib/Processing/mediaStorage";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 const PNG_BUFFER = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -20,9 +21,7 @@ describe("WebP setting gate", () => {
   const roots: string[] = [];
 
   afterEach(async () => {
-    await Promise.all(
-      roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-    );
+    await Promise.all(roots.splice(0).map((root) => removeTempDir(root)));
   });
 
   it("stores new raster uploads in their original format without enqueueing when disabled", async () => {

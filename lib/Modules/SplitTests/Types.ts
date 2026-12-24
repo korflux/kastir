@@ -70,6 +70,8 @@ export type SplitCampaignListItem = {
   authorId: string;
   author: SplitCampaignAuthor | null;
   activeDestinationCount: number;
+  /** Acessos por destino, na ordem de exibição, para a divisão de tráfego da lista. */
+  destinationHits: number[];
   totalHits: number;
   deletedAt: Date | null;
   deletedBy?: SplitCampaignAuthor | null;

@@ -1,6 +1,18 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-
-import { env } from "@/lib/env";
+/**
+ * URL assinada de download de mídia para o MCP: o agente recebe um link de
+ * curta duração (5 min) e baixa os bytes sem sessão. A assinatura vincula
+ * `mediaId` e o instante de expiração; a rota de download confere a validade
+ * e só então lê o banco e o disco.
+ *
+ * O HMAC em si vive em `Signature.ts` (fonte única). Aqui ficam só o payload
+ * `${mediaId}.${expiresAt}` e a URL. A mídia usa o modo legado (`purpose:
+ * null`, chave `NEXTAUTH_SECRET` sem derivação) e mantém payload e nomes
+ * exportados para que links já emitidos continuem válidos após a extração.
+ */
+import {
+  isValidMcpSignature,
+  signMcpPayload,
+} from "@/lib/Modules/Mcp/Signature";
 
 export const MCP_MEDIA_DOWNLOAD_TTL_SECONDS = 5 * 60;
 
@@ -12,9 +24,7 @@ export function createMcpMediaDownloadSignature(
   mediaId: string,
   expiresAt: number,
 ): string {
-  return createHmac("sha256", env.NEXTAUTH_SECRET)
-    .update(signaturePayload(mediaId, expiresAt))
-    .digest("base64url");
+  return signMcpPayload(null, signaturePayload(mediaId, expiresAt));
 }
 
 export function createMcpMediaDownloadUrl({
@@ -51,11 +61,9 @@ export function isValidMcpMediaDownloadSignature(
   const expiresAt = Number(expiresAtValue);
   if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) return false;
 
-  const expected = createMcpMediaDownloadSignature(mediaId, expiresAt);
-  const providedBytes = Buffer.from(signature);
-  const expectedBytes = Buffer.from(expected);
-  return (
-    providedBytes.length === expectedBytes.length &&
-    timingSafeEqual(providedBytes, expectedBytes)
+  return isValidMcpSignature(
+    null,
+    signaturePayload(mediaId, expiresAt),
+    signature,
   );
 }

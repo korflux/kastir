@@ -792,6 +792,67 @@ describe("MCP mutation tools", () => {
     expect(result.data).not.toHaveProperty("content");
   });
 
+  // phase-6:A11: o create devolve o hash e os bytes do conteúdo criado (inclusive o do template
+  // inicial), para o agente iniciar o primeiro pull, push ou update sem reler a página.
+  it("phase-6:A11: create de página devolve o contentSha256 e o contentBytes do conteúdo criado", async () => {
+    createPage.mockImplementationOnce(async (_userId, input) => ({
+      ...page,
+      content: (input as { content: string }).content,
+    }));
+
+    const result = await createMcpPage(context, {
+      title: "Landing",
+      content: SENT_BYTE_FOR_BYTE,
+      folderId: "folder-1",
+    });
+
+    expect(result.data).toMatchObject({
+      id: "page-1",
+      activationRequired: true,
+      contentSha256: sha256(SENT_BYTE_FOR_BYTE),
+      contentBytes: Buffer.byteLength(SENT_BYTE_FOR_BYTE, "utf8"),
+    });
+    expect(result.data).not.toHaveProperty("content");
+
+    getSettings.mockResolvedValue({ siteLanguage: "en" });
+    createPage.mockImplementationOnce(async (_userId, input) => ({
+      ...page,
+      content: (input as { content: string }).content,
+    }));
+    const seeded = await createMcpPage(context, {
+      title: "Landing",
+      folderId: "folder-1",
+    });
+    expect(seeded.data).toMatchObject({
+      usedStarterTemplate: true,
+      contentSha256: sha256(NEW_PAGE_TEMPLATE_EN),
+      contentBytes: Buffer.byteLength(NEW_PAGE_TEMPLATE_EN, "utf8"),
+    });
+  });
+
+  it("phase-6:A11: create de script devolve o contentSha256 e o contentBytes do código criado", async () => {
+    createSnippet.mockImplementationOnce(async (_userId, input) => ({
+      ...script,
+      status: "DRAFT" as const,
+      content: (input as { content: string }).content,
+    }));
+
+    const result = await createMcpScript(context, {
+      name: "Analytics",
+      location: "BODY_END",
+      content: SENT_BYTE_FOR_BYTE,
+    });
+
+    expect(result.data).toMatchObject({
+      id: "script-1",
+      activationRequired: true,
+      contentSha256: sha256(SENT_BYTE_FOR_BYTE),
+      contentBytes: Buffer.byteLength(SENT_BYTE_FOR_BYTE, "utf8"),
+    });
+    // O código em si não volta na resposta de mutation.
+    expect(result.data).not.toHaveProperty("content");
+  });
+
   it("does not expose irreversible folder deletion tools", async () => {
     const server = { registerTool: vi.fn() };
     registerPageTools(server as never, context);

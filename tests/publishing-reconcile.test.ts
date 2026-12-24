@@ -67,6 +67,25 @@ describe("reconcilePublishedSite", () => {
     expect(rebuildGlobal).not.toHaveBeenCalled();
   });
 
+  it("still restores missing static output when the revision backfill fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const rebuildGlobal = vi.fn().mockResolvedValue(undefined);
+
+    const result = await reconcilePublishedSite({
+      database: {
+        page: { findMany: vi.fn(async () => [publishedPage("1", "home")]) },
+      },
+      fileStore: fileStoreWith(new Set()),
+      rebuildGlobal,
+      backfill: vi.fn().mockRejectedValue(new Error("boom: secret")),
+    });
+
+    expect(result).toEqual({ checked: 1, missing: 1, rebuilt: true });
+    expect(rebuildGlobal).toHaveBeenCalledOnce();
+    expect(error.mock.calls[0]!.join(" ")).not.toContain("secret");
+    error.mockRestore();
+  });
+
   it("rebuilds the whole site when any published page is missing its static output", async () => {
     const rebuildGlobal = vi.fn().mockResolvedValue(undefined);
     const result = await reconcilePublishedSite({

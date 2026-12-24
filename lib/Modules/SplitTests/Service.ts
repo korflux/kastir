@@ -205,6 +205,7 @@ function toListItem(campaign: SplitCampaignRecord): SplitCampaignListItem {
     author: campaign.author ?? null,
     activeDestinationCount: destinations.filter((d) => d.status === "ACTIVE")
       .length,
+    destinationHits: destinations.map((d) => d.hitCount),
     totalHits: destinations.reduce((sum, d) => sum + d.hitCount, 0),
     deletedAt: campaign.deletedAt ?? null,
     deletedBy: campaign.deletedBy ?? null,

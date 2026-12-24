@@ -8,7 +8,7 @@ Equivalente a "Ajustes → Geral/Leitura" do WordPress: uma tela única com as c
 
 ## Onde vive no menu
 
-**7º item na sidebar**, **"Configurações"**, visível só para Administrador (Master ou comum) — mesma lógica de ocultação já usada para Usuários/Logs (ver [`PANEL.md`](./PANEL.md)). O menu principal passa de 6 para 7 itens; no mobile, cai dentro do item "Mais" do bottom nav junto com Usuários/Logs quando o usuário logado for Administrador.
+Item **Configurações** do grupo Sistema, no menu lateral, visível só para Administrador (Master ou comum); no mobile, dentro de "Mais". Ver [`PANEL.md`](./PANEL.md). Conexões MCP e Registro são itens próprios do mesmo grupo, não seções desta tela.
 
 ## Permissões
 
@@ -27,7 +27,7 @@ Texto livre, meta description do site. **Fallback** da SEO — Descrição por p
 ### 3. Ícone do Site (favicon)
 Seleciona uma imagem já enviada pela [Biblioteca de Mídia](./MEDIA.md) (reaproveita o mesmo seletor usado em outras telas) — recomenda-se PNG quadrado, mínimo 512×512px. Opcional; se não definido, nenhuma tag de ícone é injetada (comportamento padrão do navegador).
 
-**Injeção:** igual ao script da Barra Superior (`PANEL.md`), a tag `<link rel="icon">` é **injetada automaticamente pelo próprio sistema** no `<head>` de toda página compilada — não é um campo de [Código Customizado](./CUSTOM-CODE.md), é fixo. Trocar o ícone dispara o mesmo rebuild em massa assíncrono de `CUSTOM-CODE.md`.
+**Injeção:** igual ao script dos botões no site publicado (`PANEL.md`), a tag `<link rel="icon">` é **injetada automaticamente pelo próprio sistema** no `<head>` de toda página compilada — não é um campo de [Código Customizado](./CUSTOM-CODE.md), é fixo. Trocar o ícone dispara o mesmo rebuild em massa assíncrono de `CUSTOM-CODE.md`.
 
 ### 4. Endereço (URL)
 Normalmente **não precisa ser preenchido** — o Kastir detecta o domínio sozinho a partir do host da requisição (ver "Sem passo de domínio" em `ONBOARDING.md`). Este campo existe como **correção manual** para os casos em que a detecção automática erra (ex: proxies não convencionais) ou quando a instalação muda de domínio depois de já estar no ar.
@@ -102,7 +102,7 @@ Toggle único: **"Converter uploads para WebP automaticamente"**. Default: **lig
 
 ## Salvar — uma única ação, um único rebuild
 
-A tela tem um único formulário com um botão **"Salvar Alterações"** no final — não é campo por campo. Se a alteração incluir qualquer um dos campos que afetam o HTML compilado (Ícone do Site, Página Inicial, Indexável pelo Google, Permitir Crawlers de IA), o salvamento dispara **no máximo um** rebuild em massa cobrindo a união de tudo que mudou, em vez de um rebuild por campo alterado.
+A tela tem um único formulário dividido em quatro seções (Site, Buscadores e IA, Idioma e horário, Publicação), em `/admin/settings/general?section=`. Mexer num campo não grava: uma barra mostra quantas mudanças há, com **Descartar** e **Salvar**, e vale para as quatro seções juntas. Com mudança pendente, sair por um link do painel é barrado com aviso, e fechar a aba pede confirmação do navegador. Backup é a quinta entrada do menu, em rota própria, e age na hora. Se a alteração incluir qualquer um dos campos que afetam o HTML compilado (Ícone do Site, Página Inicial, Indexável pelo Google, Permitir Crawlers de IA), o salvamento dispara **no máximo um** rebuild em massa cobrindo a união de tudo que mudou, em vez de um rebuild por campo alterado.
 
 ## Registro em Logs
 
@@ -110,7 +110,7 @@ Salvar Configurações gera **um único registro** em [`LOGS.md`](./LOGS.md) (ex
 
 ## Decisões Fechadas
 
-- ✅ 7º item fixo na sidebar, visível só para Administrador.
+- ✅ Item do grupo Sistema no menu lateral, visível só para Administrador.
 - ✅ Fuso horário, formato de data/hora e "semana começa em" valem só para o painel — nenhum efeito sobre o conteúdo da página publicada.
 - ✅ Tela restrita a Administrador (Master e comuns); Editor sem acesso.
 - ✅ Título e Descrição do site servem de fallback para os campos de SEO por página quando estes estão vazios.

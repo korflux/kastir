@@ -26,6 +26,7 @@ describe("MCP access-token introspection", () => {
   it("returns trusted claims only for an active consented token", async () => {
     const now = new Date();
     findToken.mockResolvedValueOnce({
+      id: "token-row-1",
       clientId: "claude-client",
       sessionId: "session-1",
       userId: "user-1",
@@ -49,6 +50,7 @@ describe("MCP access-token introspection", () => {
       aud: "http://localhost:3000/api/mcp",
       client_id: "claude-client",
       sub: "user-1",
+      jti: "token-row-1",
       sid: "session-1",
       exp: Math.floor((now.getTime() + 60_000) / 1_000),
       iat: Math.floor((now.getTime() - 1_000) / 1_000),
@@ -59,6 +61,7 @@ describe("MCP access-token introspection", () => {
         token: createHash("sha256").update("test-token").digest("base64url"),
       },
       select: {
+        id: true,
         clientId: true,
         sessionId: true,
         userId: true,

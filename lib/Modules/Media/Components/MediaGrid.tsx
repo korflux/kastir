@@ -136,6 +136,7 @@ export function MediaGrid({
 
             {onToggle ? (
               <input
+                name="selected-media"
                 aria-label={label}
                 checked={selected}
                 className="accent-primary absolute top-2.5 left-2.5 z-10 size-4"

@@ -5,7 +5,7 @@ import { getPanelDictionary } from "@/lib/i18n/panel";
 import { logsService } from "@/lib/Modules/Logs/Service";
 import { settingsService } from "@/lib/Modules/Settings/Service";
 
-/** Aba Logs — antiga /admin/logs (reskin leve na Task 5). */
+/** Registro: item próprio do menu, só para administradores. */
 export default async function SetupLogsPage() {
   const { session } = await requirePanelAccess("/admin/settings/logs");
   const dictionary = getPanelDictionary(env.PANEL_LANGUAGE);

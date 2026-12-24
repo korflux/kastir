@@ -32,12 +32,15 @@ export function NotificationBell({
   buttonClassName,
   copy,
   initialUnreadCount,
+  label,
   locale,
   formatSettings,
 }: {
   buttonClassName?: string;
   copy: NotificationsCopy;
   initialUnreadCount: number;
+  /** Texto ao lado do sino, na linha do menu; sem ele o botão é só o ícone. */
+  label?: string;
   locale: string;
   formatSettings?: PanelFormatSettings;
 }) {
@@ -134,11 +137,16 @@ export function NotificationBell({
           />
         }
       >
-        <Bell />
+        <Bell className="size-4 shrink-0" />
+        {label ? <span>{label}</span> : null}
         {unreadCount > 0 ? (
           <Badge
             aria-hidden="true"
-            className="absolute -top-1 -right-1 min-w-5 px-1"
+            className={
+              label
+                ? "ml-auto min-w-5 px-1"
+                : "absolute -top-1 -right-1 min-w-5 px-1"
+            }
           >
             {formatNotificationBadge(unreadCount)}
           </Badge>

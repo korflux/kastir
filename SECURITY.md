@@ -23,4 +23,4 @@ Security fixes go into the latest release on `main`.
 - Keep `NEXTAUTH_SECRET` and database credentials in your secret manager, never in the image or the repository.
 - Set `AUTH_TRUST_PROXY=true` only behind a proxy that overwrites client IP headers.
 - Leave `MASTER_FORCE_RESET=false` outside recovery.
-- MCP connections act with the permissions of the user who approved them. Review them in **Setup → Connections**.
+- MCP connections act with the permissions of the user who approved them. Review them in **MCP connections**, in the panel menu.

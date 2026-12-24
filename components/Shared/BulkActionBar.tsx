@@ -9,6 +9,11 @@ import { BULK_IDS_MAX } from "@/lib/Modules/Shared/BulkConstants";
  * Cabeçalho compartilhado de seleção em massa.
  * Eixo E/D: `actions` (não-destrutivo) e `destructiveActions` (só destrutivo)
  * em slots distintos — callers não misturam lixeira no mesmo grupo do mover.
+ *
+ * Layout: abaixo de `sm` é uma grade de duas linhas com posição explícita (seleção e destrutivo
+ * na primeira, ações não-destrutivas na segunda), para a barra não passar de duas linhas a 375px.
+ * De `sm` em diante volta à faixa única em flex. Os botões dos slots têm 32px de altura (alvo de
+ * toque), qualquer que seja o `size` que o chamador passou.
  */
 export function BulkActionBar({
   allSelected,
@@ -70,13 +75,14 @@ export function BulkActionBar({
 
   return (
     <div
-      className="border-border bg-background flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"
+      className="border-border bg-background grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b px-3 py-2 sm:flex sm:flex-wrap sm:justify-between"
       data-testid="bulk-action-bar"
       role="toolbar"
     >
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div className="col-1 row-1 flex min-w-0 flex-wrap items-center gap-2">
         <label className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm">
           <input
+            name="select-all"
             ref={checkboxRef}
             aria-label={selectAllLabel}
             aria-checked={someSelected ? "mixed" : allSelected}
@@ -114,20 +120,20 @@ export function BulkActionBar({
             {formattedLimitLabel}
           </span>
         ) : null}
-        {/* Não-destrutivos ao lado da seleção (lado esquerdo do eixo E/D). */}
-        {hasSelection && hasActions ? (
-          <div
-            className="flex min-w-0 flex-wrap items-center gap-2"
-            data-slot="bulk-actions"
-          >
-            {actions}
-          </div>
-        ) : null}
       </div>
+      {/* Não-destrutivos ao lado da seleção (lado esquerdo do eixo E/D). */}
+      {hasSelection && hasActions ? (
+        <div
+          className="col-span-2 row-2 flex min-w-0 flex-wrap items-center gap-2 sm:flex-1 [&_button]:h-8"
+          data-slot="bulk-actions"
+        >
+          {actions}
+        </div>
+      ) : null}
       {/* Só destrutivo à direita — nunca no mesmo slot das ações de alterar. */}
       {hasSelection && hasDestructive ? (
         <div
-          className="flex min-w-0 flex-wrap items-center justify-end gap-2"
+          className="col-2 row-1 flex min-w-0 flex-wrap items-center justify-end gap-2 [&_button]:h-8"
           data-slot="bulk-destructive"
         >
           {destructiveActions}

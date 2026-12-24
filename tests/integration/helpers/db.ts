@@ -15,9 +15,10 @@
  *  1. Gate: `evaluateIntegrationGate` (puro, testado) e `describeIntegration`.
  *  2. Sincronização de teste: `deferred` e `waitFor` (espera por condição).
  *  3. `openIntegrationDatabase`: client Prisma por import dinâmico, fixtures
- *     (usuário, pasta, página e script com identificadores únicos), `holdRowLock`
- *     (dono de trava de linha, a barreira determinística das corridas de Save) e
- *     `close`, que solta as travas abertas e remove só o que este helper criou.
+ *     (usuário, pasta, página e script com identificadores únicos; conexão
+ *     OAuth com cliente, consent e access token), `holdRowLock` (dono de trava
+ *     de linha, a barreira determinística das corridas de Save) e `close`, que
+ *     solta as travas abertas e remove só o que este helper criou.
  *
  * Decisões não óbvias:
  *  - Corrida de Save não se prova com "dois pedidos ao mesmo tempo" e torcida
@@ -162,6 +163,17 @@ export type RowLockHolder = {
   release(changes?: RowLockChanges): Promise<void>;
 };
 
+/** Conexão OAuth de teste: o par usuário e cliente, com o consent e o token emissor dela. */
+export type OauthConnection = {
+  userId: string;
+  clientId: string;
+  consentId: string;
+  accessTokenId: string;
+};
+
+/** Papéis do painel que o fixture de conexão grava (o enum `Role` do Postgres não aceita outros). */
+type ConnectionRole = "ADMIN" | "EDITOR";
+
 export type IntegrationDatabase = {
   /** Client Prisma ligado ao banco de teste, para o que os fixtures não cobrem. */
   prisma: PrismaClient;
@@ -174,6 +186,26 @@ export type IntegrationDatabase = {
   createPage(content?: string): Promise<{ id: string; slug: string }>;
   /** Script DRAFT novo, com nome único. */
   createSnippet(content?: string): Promise<{ id: string; name: string }>;
+  /**
+   * Conexão OAuth nova (cliente, consent e access token ativo) de um usuário
+   * PRÓPRIO, nunca o autor das páginas: `Page.authorId` é `onDelete: Restrict`,
+   * então um teste que remove o usuário da conexão só pode fazê-lo se ele não
+   * for dono de página. Padrão: EDITOR com leitura e escrita de conteúdo.
+   */
+  createOauthConnection(options?: {
+    scopes?: readonly string[];
+    role?: ConnectionRole;
+  }): Promise<OauthConnection>;
+  /**
+   * Nova autorização do mesmo par: outro consent (com `updatedAt` mais novo,
+   * então ele vira o "mais recente" do par) e outro access token ativo. Serve
+   * para provar o que vale depois de uma revogação seguida de nova autorização
+   * e o que vale quando o consent mais novo tem menos escopos.
+   */
+  authorizeAgain(
+    connection: OauthConnection,
+    scopes?: readonly string[],
+  ): Promise<{ consentId: string; accessTokenId: string }>;
   /**
    * Segura a trava (`lockRowForUpdate`, a mesma dos Saves) da linha `id` de
    * `table` numa transação à parte, como uma gravação em andamento de outra
@@ -205,6 +237,7 @@ export async function openIntegrationDatabase(): Promise<IntegrationDatabase> {
   const snippetIds: string[] = [];
   const folderIds: string[] = [];
   const userIds: string[] = [];
+  const oauthClientIds: string[] = [];
   let ownerPromise: Promise<{ userId: string; folderId: string }> | undefined;
 
   /** Cria usuário e pasta uma única vez; chamadas concorrentes dividem o resultado. */
@@ -261,6 +294,90 @@ export async function openIntegrationDatabase(): Promise<IntegrationDatabase> {
     return snippet;
   }
 
+  const DEFAULT_CONNECTION_SCOPES = [
+    "cms:read",
+    "cms:pages:write",
+    "cms:scripts:write",
+  ] as const;
+
+  /** Grava consent e access token do par. `updatedAt` mais novo faz o consent virar o mais recente. */
+  async function grant(
+    userId: string,
+    clientId: string,
+    scopes: readonly string[],
+    consentUpdatedAt: Date,
+  ) {
+    const suffix = randomUUID();
+    const consent = await prisma.oauthConsent.create({
+      data: {
+        id: `it-consent-${suffix}`,
+        clientId,
+        userId,
+        scopes: [...scopes],
+        createdAt: consentUpdatedAt,
+        updatedAt: consentUpdatedAt,
+      },
+      select: { id: true },
+    });
+    const token = await prisma.oauthAccessToken.create({
+      data: {
+        id: `it-token-${suffix}`,
+        token: `it-token-hash-${suffix}`,
+        clientId,
+        userId,
+        scopes: [...scopes],
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        createdAt: new Date(),
+      },
+      select: { id: true },
+    });
+    return { consentId: consent.id, accessTokenId: token.id };
+  }
+
+  async function createOauthConnection(
+    options: { scopes?: readonly string[]; role?: ConnectionRole } = {},
+  ): Promise<OauthConnection> {
+    const suffix = randomUUID();
+    const scopes = options.scopes ?? DEFAULT_CONNECTION_SCOPES;
+    const user = await prisma.user.create({
+      data: {
+        id: `it-oauth-user-${suffix}`,
+        name: "Integration connection",
+        email: `it-oauth-${suffix}@integration.invalid`,
+        role: options.role ?? "EDITOR",
+      },
+      select: { id: true },
+    });
+    userIds.push(user.id);
+    const clientId = `it-client-${suffix}`;
+    await prisma.oauthClient.create({
+      data: {
+        id: clientId,
+        clientId,
+        name: "Integration client",
+        disabled: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    oauthClientIds.push(clientId);
+    const granted = await grant(user.id, clientId, scopes, new Date());
+    return { userId: user.id, clientId, ...granted };
+  }
+
+  function authorizeAgain(
+    connection: OauthConnection,
+    scopes: readonly string[] = DEFAULT_CONNECTION_SCOPES,
+  ) {
+    // +1 s sobre agora garante a ordem por `updatedAt` mesmo com relógio de milissegundos.
+    return grant(
+      connection.userId,
+      connection.clientId,
+      scopes,
+      new Date(Date.now() + 1000),
+    );
+  }
+
   /** Donos de trava ainda não soltos; `close` os solta antes de apagar os fixtures. */
   const openHolders: RowLockHolder[] = [];
 
@@ -311,9 +428,11 @@ export async function openIntegrationDatabase(): Promise<IntegrationDatabase> {
   /**
    * Ordem por dependência: travas abertas primeiro (um teste que falhou antes
    * de soltar a sua deixaria a linha travada até o timeout da transação), depois
-   * logs (sem FK) e páginas (revisões saem em cascata) antes de pasta e usuário,
+   * logs (sem FK), tokens, consents e clientes OAuth (o cliente leva o que sobrou
+   * em cascata) e páginas (revisões saem em cascata) antes de pasta e usuário,
    * que as páginas referenciam com Restrict. Só ids criados aqui; o log apagado
-   * é o gerado sobre eles ou pelo usuário de teste.
+   * é o gerado sobre eles ou pelo usuário de teste, e o que um teste já removeu
+   * (o usuário da conexão, por exemplo) simplesmente não casa.
    */
   async function close() {
     try {
@@ -328,6 +447,15 @@ export async function openIntegrationDatabase(): Promise<IntegrationDatabase> {
           ],
         },
       });
+      await prisma.oauthAccessToken.deleteMany({
+        where: { clientId: { in: oauthClientIds } },
+      });
+      await prisma.oauthConsent.deleteMany({
+        where: { clientId: { in: oauthClientIds } },
+      });
+      await prisma.oauthClient.deleteMany({
+        where: { clientId: { in: oauthClientIds } },
+      });
       await prisma.page.deleteMany({ where: { id: { in: pageIds } } });
       await prisma.snippet.deleteMany({ where: { id: { in: snippetIds } } });
       await prisma.pageFolder.deleteMany({ where: { id: { in: folderIds } } });
@@ -337,5 +465,14 @@ export async function openIntegrationDatabase(): Promise<IntegrationDatabase> {
     }
   }
 
-  return { prisma, owner, createPage, createSnippet, holdRowLock, close };
+  return {
+    prisma,
+    owner,
+    createPage,
+    createSnippet,
+    createOauthConnection,
+    authorizeAgain,
+    holdRowLock,
+    close,
+  };
 }

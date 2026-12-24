@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { default as Page } from "@/app/admin/(auth)/mcp/consent/page";
 
 const getSession = vi.hoisted(() => vi.fn());
 const getClient = vi.hoisted(() => vi.fn());
@@ -63,8 +64,6 @@ describe("MCP OAuth consent", () => {
       icon: null,
     });
 
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
     const element = (await Page({
       searchParams: Promise.resolve(signedQuery),
     })) as {
@@ -113,8 +112,6 @@ describe("MCP OAuth consent", () => {
       verified: false,
     });
 
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
     const element = (await Page({
       searchParams: Promise.resolve({
         ...signedQuery,
@@ -151,8 +148,6 @@ describe("MCP OAuth consent", () => {
       verified: true,
     });
 
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
     const element = (await Page({
       searchParams: Promise.resolve(signedQuery),
     })) as {
@@ -182,8 +177,6 @@ describe("MCP OAuth consent", () => {
       icon: null,
     });
 
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
     const element = (await Page({
       searchParams: Promise.resolve({
         ...signedQuery,
@@ -217,8 +210,6 @@ describe("MCP OAuth consent", () => {
       icon: null,
     });
 
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
     const element = (await Page({
       searchParams: Promise.resolve({
         ...signedQuery,
@@ -238,9 +229,6 @@ describe("MCP OAuth consent", () => {
 
   it("sends unauthenticated users back to login with the consent path", async () => {
     getSession.mockResolvedValueOnce(null);
-
-    const { default: Page } =
-      await import("@/app/admin/(auth)/mcp/consent/page");
 
     await expect(
       Page({ searchParams: Promise.resolve(signedQuery) }),

@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  trashMcpScript,
+  registerScriptTools,
+} from "@/lib/Modules/Mcp/Tools/Scripts";
 
 const trashSnippet = vi.hoisted(() => vi.fn());
 
@@ -27,7 +31,6 @@ describe("MCP script trash tool", () => {
       deletedAt,
       updatedAt: deletedAt,
     });
-    const { trashMcpScript } = await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     const result = await trashMcpScript(context, { scriptId: "script-1" });
 
@@ -46,7 +49,6 @@ describe("MCP script trash tool", () => {
 
   it("rejects a missing write scope before calling the service", async () => {
     trashSnippet.mockClear();
-    const { trashMcpScript } = await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     await expect(
       trashMcpScript(
@@ -59,8 +61,6 @@ describe("MCP script trash tool", () => {
 
   it("registers only the reversible delete with a strict schema", async () => {
     const server = { registerTool: vi.fn() };
-    const { registerScriptTools } =
-      await import("@/lib/Modules/Mcp/Tools/Scripts");
 
     registerScriptTools(server as never, context);
 

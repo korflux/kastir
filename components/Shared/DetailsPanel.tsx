@@ -1,6 +1,9 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { FileText } from "lucide-react";
 
+import { usePanelCommonCopy } from "@/components/Shared/PanelCommonCopy";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,10 +26,11 @@ export function DetailsPanel({
   details,
   detailsNotice,
   children,
-  detailsTitle = "Details",
+  detailsTitle,
   className,
   showIcon = true,
   flowOnMobile = false,
+  growDetailsOnMobile = false,
   wide = false,
 }: {
   details: ReactNode;
@@ -37,11 +41,18 @@ export function DetailsPanel({
    */
   detailsNotice?: ReactNode;
   children: ReactNode;
+  /** Padrão: `common.details` do idioma do painel ("Details" fora do layout do painel). */
   detailsTitle?: string;
   className?: string;
   showIcon?: boolean;
   /** Abaixo de `lg`, o painel cresce com o conteúdo e o contêiner pai rola (ver acima). */
   flowOnMobile?: boolean;
+  /**
+   * Com `flowOnMobile`, abaixo de `lg` o Details também cresce com o próprio conteúdo, sem o teto
+   * `max-h-64` e sem rolagem própria: uma única rolagem na página. Para Details curtos, como o do
+   * Split Test; os editores de Pages e Scripts mantêm a faixa com teto, que tem muitos campos.
+   */
+  growDetailsOnMobile?: boolean;
   /**
    * Coluna Details até 20rem (padrão 17,5rem). Para Details com linhas que não cabem em 17,5rem,
    * como o bloco Versões (data inteira + selo na mesma linha); alinha com os ~330px da proposta
@@ -49,6 +60,8 @@ export function DetailsPanel({
    */
   wide?: boolean;
 }) {
+  const common = usePanelCommonCopy();
+  const title = detailsTitle ?? common?.details ?? "Details";
   return (
     <div
       className={cn(
@@ -67,19 +80,29 @@ export function DetailsPanel({
       )}
       data-testid="details-panel"
     >
-      <aside className="bg-card/80 border-border flex h-auto max-h-64 min-h-0 flex-col overflow-hidden rounded-2xl border p-3 lg:h-full lg:max-h-none">
+      <aside
+        className={cn(
+          "bg-card/80 border-border flex h-auto min-h-0 flex-col overflow-hidden rounded-2xl border p-3 lg:h-full lg:max-h-none",
+          !growDetailsOnMobile && "max-h-64",
+        )}
+      >
         <h2 className="text-foreground mb-2 flex shrink-0 items-center gap-2 text-sm font-medium">
           {showIcon ? (
             <FileText aria-hidden className="size-4 opacity-80" />
           ) : null}
-          {detailsTitle}
+          {title}
         </h2>
         {detailsNotice ? (
           <div className="mb-2 shrink-0" data-testid="details-notice">
             {detailsNotice}
           </div>
         ) : null}
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-2.5",
+            growDetailsOnMobile ? "lg:overflow-y-auto" : "overflow-y-auto",
+          )}
+        >
           {details}
         </div>
       </aside>

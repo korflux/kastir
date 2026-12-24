@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,7 @@ import {
   type MediaDatabase,
   type MediaQueue,
 } from "@/lib/Modules/Media/Service";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 describe("media security boundaries", () => {
   it.each(["../image.png", "..\\image.png", "image\0.png", ".", ".."])(
@@ -130,9 +131,7 @@ describe("media security stored SVG pipeline", () => {
 
   afterEach(async () => {
     await Promise.all(
-      temporaryRoots
-        .splice(0)
-        .map((root) => rm(root, { recursive: true, force: true })),
+      temporaryRoots.splice(0).map((root) => removeTempDir(root)),
     );
   });
 

@@ -1,4 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  createMcpSplitTest,
+  updateMcpSplitTest,
+  createMcpSplitTestDestination,
+  updateMcpSplitTestDestination,
+  reorderMcpSplitTestDestinations,
+  trashMcpSplitTest,
+  registerSplitTestTools,
+} from "@/lib/Modules/Mcp/Tools/SplitTests";
+import { SplitTestsDomainError } from "@/lib/Modules/SplitTests/Types";
 
 const createCampaign = vi.hoisted(() => vi.fn());
 const updateCampaign = vi.hoisted(() => vi.fn());
@@ -46,8 +56,6 @@ describe("MCP Split Tests mutation tools", () => {
   it("passes the real actor and MCP audit context to the service", async () => {
     createCampaign.mockResolvedValueOnce({ ...campaign, status: "PAUSED" });
     updateCampaign.mockResolvedValueOnce(campaign);
-    const { createMcpSplitTest, updateMcpSplitTest } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     const created = await createMcpSplitTest(context, {
       name: "Campaign",
@@ -88,11 +96,6 @@ describe("MCP Split Tests mutation tools", () => {
     addDestination.mockResolvedValueOnce(campaign);
     updateDestination.mockResolvedValueOnce(campaign);
     reorderDestinations.mockResolvedValueOnce(campaign);
-    const {
-      createMcpSplitTestDestination,
-      updateMcpSplitTestDestination,
-      reorderMcpSplitTestDestinations,
-    } = await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     await createMcpSplitTestDestination(context, {
       campaignId: "c1",
@@ -138,14 +141,6 @@ describe("MCP Split Tests mutation tools", () => {
 
   it("blocks every write tool when the token lacks cms:split-tests:write", async () => {
     const noWrite = { ...context, scopes: ["cms:read"] as const };
-    const {
-      createMcpSplitTest,
-      updateMcpSplitTest,
-      createMcpSplitTestDestination,
-      updateMcpSplitTestDestination,
-      reorderMcpSplitTestDestinations,
-      trashMcpSplitTest,
-    } = await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     await expect(
       createMcpSplitTest(noWrite, {
@@ -182,16 +177,12 @@ describe("MCP Split Tests mutation tools", () => {
   });
 
   it("surfaces CONFLICT from the service when expectedUpdatedAt is stale", async () => {
-    const { SplitTestsDomainError } =
-      await import("@/lib/Modules/SplitTests/Types");
     updateCampaign.mockRejectedValueOnce(
       new SplitTestsDomainError(
         "CONFLICT",
         "Campaign was updated by another request",
       ),
     );
-    const { updateMcpSplitTest } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     await expect(
       updateMcpSplitTest(context, {
@@ -203,8 +194,6 @@ describe("MCP Split Tests mutation tools", () => {
   });
 
   it("surfaces VALIDATION_ERROR from the service when a destination URL is rejected", async () => {
-    const { SplitTestsDomainError } =
-      await import("@/lib/Modules/SplitTests/Types");
     addDestination.mockRejectedValueOnce(
       new SplitTestsDomainError(
         "VALIDATION_ERROR",
@@ -217,8 +206,6 @@ describe("MCP Split Tests mutation tools", () => {
         "Destination URL scheme is not allowed",
       ),
     );
-    const { createMcpSplitTestDestination, updateMcpSplitTestDestination } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     await expect(
       createMcpSplitTestDestination(context, {
@@ -243,8 +230,6 @@ describe("MCP Split Tests mutation tools", () => {
       status: "PAUSED",
       deletedAt,
     });
-    const { trashMcpSplitTest } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     const result = await trashMcpSplitTest(context, { campaignId: "c1" });
 
@@ -263,8 +248,6 @@ describe("MCP Split Tests mutation tools", () => {
 
   it("does not register a hard-delete tool for campaigns or destinations", async () => {
     const server = { registerTool: vi.fn() };
-    const { registerSplitTestTools } =
-      await import("@/lib/Modules/Mcp/Tools/SplitTests");
 
     registerSplitTestTools(server as never, context);
 

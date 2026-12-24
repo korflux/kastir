@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,7 @@ import {
 import { buildSitePackage } from "@/lib/Modules/Backup/PackageWriter";
 import { SnapshotStore } from "@/lib/Modules/Backup/SnapshotStore";
 import { readZip, writeZip } from "@/lib/Modules/Backup/Zip";
+import { removeTempDir } from "./helpers/removeTempDir";
 
 /**
  * Executa `body` com um diretório temporário e o remove ao terminar, mesmo se o teste falhar.
@@ -32,12 +33,7 @@ async function withTempDir(
   try {
     await body(dir);
   } finally {
-    await rm(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 100,
-    });
+    await removeTempDir(dir);
   }
 }
 

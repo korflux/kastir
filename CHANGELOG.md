@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+### Novidades
+
+- **Ver a página no editor:** o editor alterna entre Código e Página, em
+  computador, tablet ou celular, e mostra também o que ainda não foi salvo. A
+  página roda isolada da sessão do painel. A lista tem um botão Ver por linha.
+- **Troca de imagem no código:** uma miniatura ao lado da linha abre a troca,
+  compara a imagem atual com a nova e permite desfazer. Clicar no endereço só
+  posiciona o cursor.
+- **Botões flutuantes no site:** substituem a barra no topo das páginas
+  publicadas, só para quem está com sessão aberta. Podem ficar à esquerda ou à
+  direita. Páginas já publicadas recebem os botões sem republicar.
+- **Início:** mostra o que espera publicação, as últimas mudanças e a situação
+  do site.
+- **Registro:** agrupado por dia, com filtro de origem (painel ou agentes).
+- **MCP, pull e push de rascunho:** `kastir_pages_pull`, `kastir_pages_push`,
+  `kastir_scripts_pull` e `kastir_scripts_push` transferem o conteúdo por URL
+  assinada, sem passar pelo contexto do agente.
+- **MCP, listagens:** `kastir_pages_list` e `kastir_scripts_list` informam
+  `hasUnpublishedChanges` e `lastChange`; `kastir_split_tests_list` informa
+  `destinationHits`; `kastir_audit_logs_list` aceita `source`.
+
+### Mudanças
+
+- Identidade visual nova em todo o painel e nas telas de entrada.
+- Menu lateral no lugar da barra superior; abaixo de 1024 px, barra inferior.
+- Páginas, Scripts e Split tests usam a mesma lista. Publicar e tirar do ar
+  ficam no menu `⋯`, e a lixeira é a última opção dele.
+- Mídia: as pastas viraram um filtro.
+- Configurações: um formulário único, com Descartar e Salvar, no lugar da
+  gravação a cada campo.
+- Excluir um backup pede confirmação.
+
+### Segurança
+
+- Dependências atualizadas para as versões que corrigem os avisos altos e
+  críticos do `pnpm audit`.
+
+## 2.0.0
+
 ### Breaking
 
 - MCP `kastir_pages_update` e `kastir_scripts_update` deixam de publicar.

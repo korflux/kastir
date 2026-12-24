@@ -11,7 +11,7 @@ describe("WebP favicon delivery", () => {
       readFile("nginx.conf", "utf8"),
     ]);
 
-    expect(layout).toContain('url: "/icon.webp"');
+    expect(layout).toContain('url: "/icon.webp?v=2"');
     expect(route).toContain('join(process.cwd(), "app", "icon.webp")');
     expect(route).toContain('"Content-Type": "image/webp"');
     expect(nextConfig).toContain('source: "/icon.webp"');

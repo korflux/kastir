@@ -26,6 +26,42 @@ const media = {
 };
 
 describe("MCP signed media download", () => {
+  it("A13: preserva a assinatura de URLs de mídia já emitidas (vetor fixo)", async () => {
+    // Vetor gerado antes da extração do helper HMAC: HMAC-SHA256 do payload
+    // `media-1.1800000000` com o segredo de teste acima, sem derivação de chave.
+    const {
+      createMcpMediaDownloadSignature,
+      isValidMcpMediaDownloadSignature,
+    } = await import("@/lib/Modules/Mcp/MediaDownload");
+    const vector = "OTCeBeq1bEn155UGBjjknCOYw_t6gU9GpcXbh-IoMFc";
+
+    expect(createMcpMediaDownloadSignature("media-1", 1800000000)).toBe(vector);
+    expect(
+      isValidMcpMediaDownloadSignature(
+        "media-1",
+        "1800000000",
+        vector,
+        1799999999,
+      ),
+    ).toBe(true);
+    expect(
+      isValidMcpMediaDownloadSignature(
+        "media-2",
+        "1800000000",
+        vector,
+        1799999999,
+      ),
+    ).toBe(false);
+    expect(
+      isValidMcpMediaDownloadSignature(
+        "media-1",
+        "1800000000",
+        vector,
+        1800000000,
+      ),
+    ).toBe(false);
+  });
+
   it("rejects invalid signatures before reading the database or filesystem", async () => {
     const { GET } =
       await import("@/app/api/mcp/media/[mediaId]/download/route");

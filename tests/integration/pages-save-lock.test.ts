@@ -10,7 +10,8 @@
  *  - A9: hash lido continua valendo depois de um publish (muda o `updatedAt`);
  *  - A17: conteúdo gravado byte a byte, inclusive CRLF e espaços finais;
  *  - A18: `draftFingerprint` segue a fórmula do snapshot e as revisões
- *    continuam deduplicadas.
+ *    continuam deduplicadas;
+ *  - Restore: espera o Save em andamento e recebe CONFLICT, sem sobrescrevê-lo.
  *
  * Só roda com o gate do helper aberto (`DATABASE_URL` igual a
  * `TEST_DATABASE_URL`, loopback, banco `_test`); senão é pulado sem abrir
@@ -285,6 +286,40 @@ describeIntegration(
         expect(await countUpdates(id)).toBe(1);
       },
     );
+
+    /* ----------------------------- Restore ----------------------------- */
+
+    it("Restore: espera o Save em andamento e recebe CONFLICT sem sobrescrever o rascunho", async () => {
+      const { id } = await createAgedPage("v1");
+      await service.publishPage(userId, id);
+      const read = await readPage(id);
+      const holder = await db.holdRowLock("Page", id);
+
+      const pending = service
+        .restorePageRevision(
+          userId,
+          id,
+          read.publishedRevisionId!,
+          read.updatedAt,
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      await holder.waitForQueued(1);
+      await holder.release(async (tx) => {
+        await tx.page.update({
+          where: { id },
+          data: {
+            content: "da outra sessão",
+            updatedAt: new Date(Date.now() + 60_000),
+          },
+        });
+      });
+
+      expect(await pending).toMatchObject({ code: "CONFLICT" });
+      expect((await readPage(id)).content).toBe("da outra sessão");
+    });
 
     /* ------------------------------- A9 -------------------------------- */
 

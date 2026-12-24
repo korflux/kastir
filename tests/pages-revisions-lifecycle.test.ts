@@ -366,7 +366,7 @@ describe("PageService Save draft-only", () => {
     expect(database.page.update).not.toHaveBeenCalled();
   });
 
-  it("rejects a concurrent Save without overwriting the newer draft", async () => {
+  it("rejects a Save with a stale expected version without overwriting the newer draft", async () => {
     const { database, page } = createLifecycleDatabase({
       updatedAt: new Date("2026-08-13T15:00:00.000Z"),
     });
@@ -922,6 +922,30 @@ describe("PageService Restore and pin", () => {
           objectLabel: expect.not.stringContaining("<h1>"),
         }),
       }),
+    );
+  });
+
+  it("locks the Page row before reading it on restore", async () => {
+    const { database } = createLifecycleDatabase();
+    const { service } = createService(database);
+
+    await service
+      .restorePageRevision(
+        "master-id",
+        "page-1",
+        "missing-revision",
+        new Date("2026-08-13T12:00:00.000Z"),
+      )
+      .catch(() => undefined);
+
+    expect(database.$queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = database.$queryRaw.mock
+      .calls[0] as unknown as [TemplateStringsArray, ...unknown[]];
+    expect(strings.join("$")).toContain('FROM "Page"');
+    expect(strings.join("$")).toContain("FOR UPDATE");
+    expect(values).toEqual(["page-1"]);
+    expect(database.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      database.page.findUnique.mock.invocationCallOrder[0]!,
     );
   });
 

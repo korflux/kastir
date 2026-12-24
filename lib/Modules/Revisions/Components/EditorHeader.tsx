@@ -220,6 +220,7 @@ export function EditorHeader({
             disabled={!state.primary.enabled || inert}
             size="sm"
             type="button"
+            variant="go"
             onClick={onPrimary}
           >
             {primaryLabel}

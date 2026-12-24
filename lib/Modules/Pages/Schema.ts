@@ -93,6 +93,21 @@ export const patchPageSchema = z
   })
   .strict();
 
+/**
+ * Prévia embutida no painel: `content` é o texto do editor, ainda não salvo; sem ele vale o
+ * rascunho salvo de `pageId`. Página nova manda só `content`.
+ */
+export const previewPageSchema = z
+  .object({
+    pageId: z.string().trim().min(1).optional(),
+    content: pageContentSchema.optional(),
+  })
+  .strict()
+  .refine(
+    ({ pageId, content }) => pageId !== undefined || content !== undefined,
+    "A page or its content is required",
+  );
+
 export const createFolderSchema = z.object({
   name: z.string().trim().min(1).max(100),
   parentId: z.string().trim().min(1).nullable().optional(),

@@ -15,6 +15,7 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
 
 function PopoverContent({
   className,
+  anchor,
   sideOffset = 8,
   align = "start",
   // O padrão cobre os quick edits: entrada no primeiro campo e retorno ao
@@ -23,11 +24,12 @@ function PopoverContent({
   finalFocus = true,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, "align" | "sideOffset">) {
+  Pick<PopoverPrimitive.Positioner.Props, "align" | "anchor" | "sideOffset">) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         align={align}
+        anchor={anchor}
         className="isolate z-50 outline-none"
         sideOffset={sideOffset}
       >

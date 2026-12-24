@@ -31,7 +31,7 @@
 
 ## Variáveis de Ambiente
 
-Toda a configuração de instalação vem de variáveis de ambiente, lidas na subida do container — não existe wizard nem arquivo de config gerado interativamente (ver [`ONBOARDING.md`](./features/ONBOARDING.md)).
+Toda a configuração de instalação vem de variáveis de ambiente, lidas na subida do container — não existe wizard nem arquivo de config gerado interativamente (ver [`ONBOARDING.md`](./reference/features/ONBOARDING.md)).
 
 | Variável | Obrigatória | Uso |
 |---|---|---|
@@ -46,7 +46,7 @@ Toda a configuração de instalação vem de variáveis de ambiente, lidas na su
 | `SITE_TITLE` | Não | Valor inicial do campo Título do Site (`SETTINGS.md`); editável depois pelo painel |
 | `PANEL_LANGUAGE` | Não | Idioma da **interface do painel administrativo** (ex: `en`, `pt-BR`) — diferente do Idioma do Site (`SETTINGS.md#5-idioma-do-site`), que é por conteúdo publicado, não da UI. Lida em **todo boot** (não é dado de usuário salvo no banco, é config de deploy, igual `NEXTAUTH_SECRET`) — trocar o valor e reiniciar o container já muda o idioma da UI. Default: `en` se não definida |
 
-**Bootstrap do Master — só no primeiro boot:** ao subir, o container roda as migrations pendentes e verifica se já existe um usuário Master no banco. Se não existir, cria um com `MASTER_EMAIL`/`MASTER_PASSWORD`. Se já existir, essas duas variáveis são **ignoradas** nos boots seguintes — evita que um redeploy comum resete a senha do Master sem querer. Detalhes completos em [`USERS.md`](./features/USERS.md#a-senha-do-master--sempre-via-variável-de-ambiente).
+**Bootstrap do Master — só no primeiro boot:** ao subir, o container roda as migrations pendentes e verifica se já existe um usuário Master no banco. Se não existir, cria um com `MASTER_EMAIL`/`MASTER_PASSWORD`. Se já existir, essas duas variáveis são **ignoradas** nos boots seguintes — evita que um redeploy comum resete a senha do Master sem querer. Detalhes completos em [`USERS.md`](./reference/features/USERS.md#a-senha-do-master--sempre-via-variável-de-ambiente).
 
 ## Frontend
 
@@ -62,8 +62,8 @@ Toda a configuração de instalação vem de variáveis de ambiente, lidas na su
 | Item | Definição |
 |---|---|
 | Armazenamento | Pasta local dentro do container — `public/uploads/<mediaFileId>/<fileName>.<ext>` — **precisa ser um volume Docker persistente** mapeado pelo host (ver "Servidor em Produção" abaixo); sem volume, uploads e páginas publicadas somem a cada redeploy da imagem. O caminho usa o `id` do arquivo, não o nome/posição da pasta: pastas de Mídia (`MediaFolder`) são só organização no banco/UI, igual `PageFolder` já funciona hoje — renomear ou mover uma pasta nunca move arquivo em disco nem muda a URL pública já colada em uma página |
-| Tipos aceitos | Imagem raster (jpg/png/webp/gif), SVG, PDF, MP4 — lista branca, ver [`MEDIA.md`](./features/MEDIA.md) |
-| Processamento de imagem | `sharp` (libvips) converte para **WebP** — qualidade 82, effort 6 (máximo), `smartSubsample` ativo (conversão RGB→YUV mais lenta e precisa). Roda sempre na **fila assíncrona do Redis** (mesmo worker do rebuild, ver `CUSTOM-CODE.md`), nunca bloqueando a resposta do upload — necessário porque `effort 6` é a configuração mais lenta do WebP. Toggle liga/desliga em [`SETTINGS.md`](./features/SETTINGS.md#13-conversão-de-imagem-webp). Só se aplica à imagem raster; PDF/vídeo/SVG não passam por processamento |
+| Tipos aceitos | Imagem raster (jpg/png/webp/gif), SVG, PDF, MP4 — lista branca, ver [`MEDIA.md`](./reference/features/MEDIA.md) |
+| Processamento de imagem | `sharp` (libvips) converte para **WebP** — qualidade 82, effort 6 (máximo), `smartSubsample` ativo (conversão RGB→YUV mais lenta e precisa). Roda sempre na **fila assíncrona do Redis** (mesmo worker do rebuild, ver `CUSTOM-CODE.md`), nunca bloqueando a resposta do upload — necessário porque `effort 6` é a configuração mais lenta do WebP. Toggle liga/desliga em [`SETTINGS.md`](./reference/features/SETTINGS.md#13-conversão-de-imagem-webp). Só se aplica à imagem raster; PDF/vídeo/SVG não passam por processamento |
 
 ## Serviços Externos
 
@@ -82,7 +82,7 @@ Inglês. Duas convenções:
 
 | Contexto | Convenção | Exemplo |
 |---|---|---|
-| Pastas, arquivos e módulos de código | `PascalCase` | `CustomCode/`, `DataTable.tsx`, `Schema.ts` |
+| Pastas, arquivos e módulos de código | `PascalCase` | `CustomCode/`, `ContentList.tsx`, `Schema.ts` |
 | Rotas do App Router (URL) | `kebab-case` | `/admin/custom-code` |
 
 Exceções obrigatórias (fora do nosso controle, não são escolha de estilo):
@@ -111,7 +111,7 @@ app/
         [snippetId]/page.tsx
       users/page.tsx                    ← /admin/users (USERS.md)
       logs/page.tsx                      ← /admin/logs (LOGS.md)
-      settings/page.tsx                   ← /admin/settings (SETTINGS.md)
+      settings/                           ← /admin/settings/* (SETTINGS.md): conexões MCP, registro, configurações e backup
 components/
   ui/                                  ← primitivos shadcn/ui (Button, Input, Dialog, Badge...), tokens de DESIGN.md
   Shared/                              ← componentes Kastir reaproveitados por 2+ módulos (ver seção própria abaixo)
@@ -190,7 +190,7 @@ Exemplo — Formulários encaixaria como `prisma/schema/Forms.prisma` (Form, For
 
 - **`components/ui/`** — primitivos shadcn/ui puros (Button, Input, Dialog, Badge, Select...), consomem os tokens de `DESIGN.md` direto. Nunca editados à mão fora do fluxo do shadcn CLI.
 - **`components/Shared/`** — composto Kastir, usado por **2 ou mais módulos**. Exemplos já previsíveis pelas telas descritas nos docs:
-  - `DataTable` — listagens de Páginas, Mídia, Usuários, Logs, Scripts.
+  - `ContentList` — listagens de Páginas, Scripts e Split tests.
   - `ConfirmDialog` — exclusão de Página, Mídia, Pasta, Usuário.
   - `StatusToggle` — Rascunho/Publicado (Páginas e Scripts).
   - `ColorPicker` — cor de pasta (PageFolder e MediaFolder).
@@ -229,14 +229,13 @@ Regra única: **2+ módulos usam → `components/Shared/`. 1 módulo usa → fic
 
 ## Tooling e Decisões de Implementação
 
-Decisões fechadas nas specs de fase e espelhadas aqui para quem lê só `docs/`. Detalhes por fase continuam em [`spec/`](../spec/).
+Decisões fechadas nas specs de fase e espelhadas aqui para quem lê só `docs/`.
 
 | Área | Escolha | Onde se aplica |
 |---|---|---|
 | Runtime | **Node.js 22 LTS** (`engines.node` no `package.json`) | Todo o projeto |
 | Lint / Format | **ESLint + Prettier** | Todo o repositório |
 | Testes unit/integration | **Vitest** | `lib/`, utilitários, serviços |
-| Testes e2e | **Playwright** | Fluxos críticos de UI |
 | Hash de senha | **argon2id** | Auth (bootstrap Master, convite, reset) |
 | Sessão Better Auth | **Database session** (tabela `Session`, revogável) | Logout/remoção de usuário efetivos na hora |
 | Fila de jobs | **BullMQ** sobre Redis | Rebuild em massa, WebP, expiração Lixeira/Notificações |
@@ -250,7 +249,7 @@ Decisões fechadas nas specs de fase e espelhadas aqui para quem lê só `docs/`
 
 ## Bootstrap de `SiteSettings`
 
-No mesmo boot que cria o Master (primeiro boot ou entrypoint Docker), se ainda não existir a linha singleton de `SiteSettings`, o Kastir a cria com `siteTitle` = valor de `SITE_TITLE` (ou string vazia se a env não estiver definida). As demais defaults seguem [`SETTINGS.md`](./features/SETTINGS.md). Boots seguintes **não** sobrescrevem o título já salvo no banco a partir da env — só o primeiro seed.
+No mesmo boot que cria o Master (primeiro boot ou entrypoint Docker), se ainda não existir a linha singleton de `SiteSettings`, o Kastir a cria com `siteTitle` = valor de `SITE_TITLE` (ou string vazia se a env não estiver definida). As demais defaults seguem [`SETTINGS.md`](./reference/features/SETTINGS.md). Boots seguintes **não** sobrescrevem o título já salvo no banco a partir da env — só o primeiro seed.
 
 ## Pastas — duas árvores paralelas
 

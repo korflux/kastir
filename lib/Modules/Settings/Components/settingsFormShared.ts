@@ -4,7 +4,7 @@ import type {
   WeekStart,
 } from "@/lib/Modules/Settings/Types";
 
-/** Estado editável comum às abas General e Settings (PUT manda o objeto inteiro). */
+/** Estado editável do formulário de Configurações (o PUT manda o objeto inteiro). */
 export type SettingsFormState = {
   siteTitle: string;
   tagline: string;
@@ -124,10 +124,16 @@ export function applySettingsResponse(
   };
 }
 
-export function fieldClass(): string {
-  return "border-input bg-muted/40 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3";
+/** Campos do envio que diferem do salvo; é o número mostrado na barra de Salvar. */
+export function changedSettings(
+  base: SettingsFormState,
+  form: SettingsFormState,
+): string[] {
+  const before = buildSettingsPayload(base);
+  const after = buildSettingsPayload(form);
+  return Object.keys(after).filter((key) => before[key] !== after[key]);
 }
 
-export function labelClass(): string {
-  return "text-muted-foreground shrink-0 text-sm";
+export function fieldClass(): string {
+  return "border-input bg-card focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 disabled:opacity-50";
 }

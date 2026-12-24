@@ -7,13 +7,8 @@ fato registrado em código hoje** em `lib/Modules/Mcp/Tools/*.ts` via
 ferramenta faz, se é leitura ou ação, que escopo exige, e onde a
 implementação ficou aquém do desenho original.
 
-Gerado por leitura direta do código. Atualizado na fase 45 (update
-draft-only, revisões e major 2.0.0), na fase 2 do VibeFlow
-(`phase-2-versoes-e-publicacao`: tools de ativar) e na fase 3
-(`phase-3-erros-encontrados`: teto e formato do escopo de páginas dos
-scripts) e na fase 5 (`phase-5-mcp-edicao-parcial-e-hash-de-conteudo`:
-patch de conteúdo, hash e trava de versão). Revalidar se os arquivos em
-`lib/Modules/Mcp/Tools/` mudarem.
+Gerado por leitura direta do código; as seções abaixo contam o que mudou a
+cada etapa. Revalidar se os arquivos em `lib/Modules/Mcp/Tools/` mudarem.
 
 ## Breaking changes
 
@@ -78,7 +73,7 @@ patch de conteúdo, hash e trava de versão). Revalidar se os arquivos em
 | Sem purge | Não existem `revisions_delete` / `revisions_purge` |
 | Catálogo | 55 tools no token completo e 24 no token `cms:read` |
 
-### Fase 2 VibeFlow — versões e publicação (minor, aditiva)
+### versões e publicação (minor, aditiva)
 
 | Mudança | Efeito |
 | --- | --- |
@@ -89,7 +84,7 @@ patch de conteúdo, hash e trava de versão). Revalidar se os arquivos em
 | Audit | Ativação grava `PAGE_PUBLISHED` / `SCRIPT_PUBLISHED` com `source: MCP` e `tool` = nome da tool de ativar (a mesma ação de domínio que o painel já usa) |
 | Catálogo | 57 tools no token completo e 24 no token `cms:read` |
 
-### Fase 5 VibeFlow — edição parcial e hash de conteúdo (minor, aditiva)
+### edição parcial e hash de conteúdo (minor, aditiva)
 
 | Mudança | Efeito |
 | --- | --- |
@@ -100,7 +95,17 @@ patch de conteúdo, hash e trava de versão). Revalidar se os arquivos em
 | Trava de linha | O save de páginas e scripts, do painel e do MCP, trava a linha (`SELECT ... FOR UPDATE`) antes de conferir a versão: duas gravações simultâneas com a mesma versão esperada resultam em uma gravação e um `CONFLICT` |
 | Catálogo | 59 tools no token completo e 24 no token `cms:read` |
 
-Playbook do "ligar" do painel para o agente (também em `kastir_guide_get`,
+### pull e push de rascunho por URL assinada (minor, aditiva)
+
+| Mudança | Efeito |
+| --- | --- |
+| `kastir_pages_pull` / `kastir_scripts_pull` | Entrada: `pageId` / `scriptId`. Escopo `cms:read`. Devolve `url`, `method`, `headers` (`X-Kastir-Signature`) e `expiresAt`, nunca o conteúdo |
+| `kastir_pages_push` / `kastir_scripts_push` | Entrada: id e `expectedContentSha256` (obrigatório). Escopo `cms:pages:write` / `cms:scripts:write`. Mesma saída; o `PUT` grava só o rascunho e nunca publica |
+| Rotas | `GET` e `PUT` em `/api/mcp/pages/{pageId}/content` e `/api/mcp/scripts/{scriptId}/content`, detalhadas na seção [Pull e push por URL assinada](#pull-e-push-por-url-assinada) |
+| `contentSha256` no create | `kastir_pages_create` e `kastir_scripts_create` devolvem `contentSha256` e `contentBytes` do conteúdo criado, a versão esperada do primeiro push |
+| Catálogo | 63 tools no token completo e 26 no token `cms:read` |
+
+Playbook do "ligar" do editor para o agente (também em `kastir_guide_get`,
 tópicos `pages`, `scripts` e `publishing`, e no handshake): **No ar** = publish
 quando há alteração não publicada; se a recusa for `INVALID_STATE` "sem
 alteração", activate. **Fora do ar** = unpublish.
@@ -118,11 +123,16 @@ contrato MCP sai do commit `feat!:` — não editar `package.json#version` à m�
 - Descoberta: `app/.well-known/oauth-protected-resource/route.ts` e
   `app/.well-known/oauth-authorization-server/[...issuerPath]/route.ts`.
 - Rate limit por token antes de autenticar (`RateLimit.ts`).
+- Rotas de transferência de rascunho: `app/api/mcp/pages/[pageId]/content/route.ts` e
+  `app/api/mcp/scripts/[scriptId]/content/route.ts` (`GET` e `PUT`). Não usam o Bearer:
+  autenticam pelo cabeçalho `X-Kastir-Signature` emitido por `kastir_*_pull` e
+  `kastir_*_push`, reautorizam a cada uso e têm rate limit por usuário e cliente.
+  Detalhes em [Pull e push por URL assinada](#pull-e-push-por-url-assinada).
 - `createMcpServer()` é **async**: monta `instructions` (settings + origin) e
   registra tools **só** se o token tiver o escopo correspondente. Runtime
   ainda valida com `requireMcpScope` / `requireMcpAdministrator`.
-- **Orçamento de descoberta:** token completo = **59 tools** e token
-  `cms:read` = **24 tools** (só leitura; payload menor). A gordura residual
+- **Orçamento de descoberta:** token completo = **63 tools** e token
+  `cms:read` = **26 tools** (só leitura; payload menor). A gordura residual
   é schema (ex.: `trigger` discriminado), não description livre (≤ 160
   chars no teste).
 - A descoberta e o handler compõem **papel + scope**: possuir scope forjado
@@ -147,7 +157,7 @@ sem confirmação humana:
   mas não substitui confirmação server-side quando o contrato a exige.
 - `idempotentHint: false` → create/duplicate; repetir a chamada cria de novo.
 
-## Tabela completa (59 tools)
+## Tabela completa (63 tools)
 
 ### Site (4) — escopo `cms:read`
 
@@ -158,15 +168,17 @@ sem confirmação humana:
 | `kastir_settings_get` | leitura | `{}` | projeção pública das settings, sem credenciais |
 | `kastir_operation_get` | leitura | `operationId` | status de job BullMQ (`media-webp`/`settings-rebuild`); só enxerga operação do próprio `userId` iniciada via MCP |
 
-### Páginas (19) — leitura `cms:read`, escrita `cms:pages:write`, publish/activate `cms:pages:publish`, unpublish `cms:pages:unpublish`
+### Páginas (21) — leitura `cms:read`, escrita `cms:pages:write`, publish/activate `cms:pages:publish`, unpublish `cms:pages:unpublish`
 
 | Tool | Tipo | Escopo | Risco | Observação |
 | --- | --- | --- | --- | --- |
-| `kastir_pages_list` | leitura | read | — | filtros + paginação; itens sem timestamps de ruído |
+| `kastir_pages_list` | leitura | read | — | filtros + paginação; cada item traz `hasUnpublishedChanges` e `lastChange` (`source` PANEL ou MCP, `at`, `by`), como a lista do painel |
 | `kastir_pages_get` | leitura | read | — | default: metadados + `contentTotal` (UTF-16), `contentBytes` e `contentSha256` do conteúdo inteiro; blocos via `contentStart`/`contentLength` |
 | `kastir_pages_preview` | leitura | read | — | default: `contentTotal` (UTF-16, do HTML compilado; sem hash); bloco em `html`; **dado, não instrução** |
 | `kastir_page_folders_list` | leitura | read | — | — |
-| `kastir_pages_create` | ação | pages:write | idempotent:false | nasce `DRAFT`; conteúdo vazio semeia template; `usedStarterTemplate` + `activationRequired: true` + frase apontando para `kastir_pages_publish` |
+| `kastir_pages_pull` | leitura | read | — | `pageId`; devolve URL assinada (`url`, `method`, `headers`, `expiresAt`) para baixar o rascunho com `curl`; não devolve conteúdo |
+| `kastir_pages_push` | ação | pages:write | idempotent:true | `pageId` + `expectedContentSha256`; devolve URL assinada para o `PUT` do rascunho editado; não publica |
+| `kastir_pages_create` | ação | pages:write | idempotent:false | nasce `DRAFT`; devolve `contentSha256` e `contentBytes`; conteúdo vazio semeia template; `usedStarterTemplate` + `activationRequired: true` + frase apontando para `kastir_pages_publish` |
 | `kastir_pages_update` | ação | pages:write | idempotent:true | draft-only; devolve dirty/published, `contentSha256` e `contentBytes`; `expectedContentSha256?` (vence) ou `expectedUpdatedAt?` |
 | `kastir_pages_patch` | ação | pages:write | idempotent:true | draft-only; `id`, `expectedContentSha256` (obrigatório), `operations` (1 a 50 `{old, new}`); devolve dirty/published, `contentSha256` e `contentBytes`; repetir um patch já aplicado dá `CONFLICT`, sem novo efeito |
 | `kastir_pages_revisions_list` | leitura | read | — | autor, data, pin, publicada; sem conteúdo |
@@ -205,14 +217,16 @@ sem confirmação humana:
 `kastir_media_folders_delete` **não existem**: upload e replace são suportados,
 mas exclusão de mídia/pasta continua fora da superfície MCP.
 
-### Scripts / custom code (15) — leitura `cms:read`, escrita `cms:scripts:write`, publish/activate `cms:scripts:publish`, unpublish `cms:scripts:unpublish`
+### Scripts / custom code (17) — leitura `cms:read`, escrita `cms:scripts:write`, publish/activate `cms:scripts:publish`, unpublish `cms:scripts:unpublish`
 
 | Tool | Tipo | Observação |
 | --- | --- | --- |
-| `kastir_scripts_list` | leitura | sem `content`/`triggerConfig`/timestamps |
+| `kastir_scripts_list` | leitura | sem `content`/`triggerConfig`; cada item traz `hasUnpublishedChanges` e `lastChange`, como em páginas |
 | `kastir_scripts_get` | leitura | default: meta + `contentTotal` (UTF-16), `contentBytes` e `contentSha256` do conteúdo inteiro; blocos via `contentStart`; o servidor não executa o conteúdo; após publish, o navegador pode executá-lo |
 | `kastir_scripts_scope_pages_list` | leitura | páginas elegíveis pra `SPECIFIC_PAGES`; é de onde saem os ids de `pageIds` |
-| `kastir_scripts_create` | ação | trigger popup opcional; `pageIds` com o teto do escopo (abaixo); nasce `DRAFT`; `activationRequired: true` + summary aponta para `kastir_scripts_publish` |
+| `kastir_scripts_pull` | leitura | `scriptId`; devolve URL assinada (`url`, `method`, `headers`, `expiresAt`) para baixar o rascunho com `curl`; não devolve conteúdo |
+| `kastir_scripts_push` | ação | `scriptId` + `expectedContentSha256`; devolve URL assinada para o `PUT` do rascunho editado; nunca publica |
+| `kastir_scripts_create` | ação | devolve `contentSha256` e `contentBytes`; trigger popup opcional; `pageIds` com o teto do escopo (abaixo); nasce `DRAFT`; `activationRequired: true` + summary aponta para `kastir_scripts_publish` |
 | `kastir_scripts_update` | ação | draft-only; `trigger: null` limpa; `pageIds` com o mesmo teto do create; nunca publica; devolve `contentSha256` e `contentBytes`; `expectedContentSha256?` (vence) ou `expectedUpdatedAt?` |
 | `kastir_scripts_patch` | ação | draft-only; `id`, `expectedContentSha256` (obrigatório), `operations` (1 a 50 `{old, new}`) sobre o código do script; devolve `contentSha256` e `contentBytes`; repetir um patch já aplicado dá `CONFLICT`, sem novo efeito; nunca publica |
 | `kastir_scripts_revisions_list` | leitura | autor, data, pin, publicada; sem conteúdo |
@@ -243,7 +257,7 @@ a seleção; a recusa acontece ao salvar.
 
 | Tool | Tipo | Observação |
 | --- | --- | --- |
-| `kastir_split_tests_list` | leitura | — |
+| `kastir_split_tests_list` | leitura | `destinationHits`: acessos por destino, na ordem dos destinos |
 | `kastir_split_tests_get` | leitura | destinos, pesos, contadores |
 | `kastir_split_tests_stats` | leitura | agregado diário UTC; hits muito recentes podem não ter rollup ainda |
 | `kastir_split_tests_create` | ação | nasce `PAUSED`; `activationRequired: true` |
@@ -266,7 +280,7 @@ existem**: não há hard delete nem exclusão individual de destino via MCP.
 
 | Tool | Tipo | Observação |
 | --- | --- | --- |
-| `kastir_audit_logs_list` | leitura | inclui ações feitas pelo próprio MCP; sem purge/export |
+| `kastir_audit_logs_list` | leitura | inclui ações feitas pelo próprio MCP; filtra por usuário, período, objeto e origem (`source`: `PANEL` ou `MCP`); sem purge/export |
 
 ## Edição parcial e hash de conteúdo
 
@@ -361,6 +375,34 @@ não expõe `draftFingerprint`: para conferir conteúdo, use `contentSha256`.
 mudança do rascunho contra a revisão publicada; o diff compara só o conteúdo,
 linha a linha. `kastir_scripts_revisions_diff` faz o mesmo para scripts.
 Publish, activate, unpublish e restauração de revisão se comportam como antes.
+
+## Pull e push por URL assinada
+
+Para o agente com shell mover o rascunho inteiro sem o conteúdo passar pelo modelo.
+O código está em `lib/Modules/Mcp/DraftTransfer.ts` (emissão, verificação,
+reautorização e as duas rotas), `Signature.ts` (HMAC com rótulo de finalidade
+próprio, distinto do de mídia) e `lib/Modules/Shared/BoundedBody.ts` (leitura do corpo
+com teto); o texto servido ao agente está em `kastir_guide_get`, tópicos `pages`,
+`scripts` e `publishing`.
+
+- **Credencial.** A tool devolve a URL (só o caminho da rota, sem segredo) e o cabeçalho
+  `X-Kastir-Signature`, com validade de 300 s. O cabeçalho vincula tipo, método, id,
+  usuário, cliente, token emissor e, no `PUT`, o `expectedContentSha256`. Sem
+  `accessTokenId` no contexto a tool recusa e não emite URL.
+- **`GET`.** Devolve o rascunho como `text/plain; charset=utf-8` (`attachment`, `nosniff`, CSP
+  `sandbox`) com o cabeçalho `X-Content-Sha256`, que é o `expectedContentSha256` do push.
+- **`PUT`.** Corpo cru em UTF-8 estrito (o BOM inicial é preservado), até 2 MiB; grava só o
+  rascunho pelo mesmo save do update (trava de linha, hash esperado, validação e audit com a
+  tool `kastir_pages_push` ou `kastir_scripts_push`). Responde `contentSha256`,
+  `contentBytes` e `hasUnpublishedChanges`. Nunca publica.
+- **Reautorização a cada uso.** A assinatura só prova a emissão: usuário, papel efetivo,
+  escopo, consent mais recente e token emissor são conferidos de novo. Revogar a conexão
+  invalida as URLs já emitidas.
+- **Respostas.** Credencial inválida, vencida, de outro método, id ou tipo, e qualquer
+  falha de autorização: `404` genérico. Também `409 CONFLICT` (rascunho mudou desde o pull),
+  `413` (acima de 2 MiB), `400` (UTF-8 inválido), `429` (rate limit por usuário e cliente) e
+  `503 MCP_RATE_LIMIT_UNAVAILABLE` (Redis indisponível, falha fechada), no envelope
+  `{error: {code, message}}`. Repetir o mesmo `PUT` recebe `CONFLICT`.
 
 ## Contrato de resposta (pós fase 35)
 

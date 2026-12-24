@@ -5,8 +5,8 @@ está em [`mcp-cms-catalogo.md`](./mcp-cms-catalogo.md); conexão de clientes em
 [`mcp-clientes.md`](./mcp-clientes.md).
 
 O contrato implementado é o da versão major `2.0.0`, estendido de forma
-aditiva pelas tools de ativar (fase 2 do VibeFlow) e pelas tools de patch de
-conteúdo (fase 5): 59 tools no token completo e 24 com `cms:read`.
+aditiva pelas tools de ativar, pelas de patch de conteúdo e pelas de pull e
+push de rascunho: 63 tools no token completo e 26 com `cms:read`.
 `kastir_pages_update` e `kastir_scripts_update` gravam
 só o rascunho; o live exige `kastir_pages_publish` / `kastir_scripts_publish`.
 Para alterar um trecho sem reenviar o conteúdo, `kastir_pages_patch` e
@@ -15,7 +15,7 @@ Para alterar um trecho sem reenviar o conteúdo, `kastir_pages_patch` e
 [`mcp-cms-catalogo.md`](./mcp-cms-catalogo.md#edição-parcial-e-hash-de-conteúdo)).
 Para voltar ao ar o que já foi publicado, sem alteração nova, use
 `kastir_pages_activate` / `kastir_scripts_activate` (o "ligar" do switch do
-painel: No ar / Fora do ar). Hard deletes e purge/delete de revisão continuam
+editor: No ar / Fora do ar). Hard deletes e purge/delete de revisão continuam
 fora da superfície MCP.
 
 Contrato de resposta (fase 35): sem `structuredContent`; mutations com
@@ -333,7 +333,7 @@ Criação e duplicação produzem `DRAFT` e não publicam o artefato. A resposta
 inclui `data.activationRequired: true` e aponta para
 `kastir_pages_publish`. Fluxo live: `update` → `publish`.
 
-O "ligar" do switch do painel vira dois passos para o agente: `publish` quando
+O "ligar" do switch do editor (e o "Colocar no ar" do menu `⋯` das listas) vira dois passos para o agente: `publish` quando
 o rascunho tem alteração não publicada; se `publish` recusar com
 `INVALID_STATE` ("sem alteração não publicada"), `activate` religa a revisão já
 publicada, sem criar versão. `unpublish` é o "desligar" (Fora do ar).

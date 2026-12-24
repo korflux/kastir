@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Download, HardDriveDownload, RotateCcw, Trash2 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
+import { RowMenu } from "@/components/Shared/ContentList";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,11 +24,12 @@ import {
   RESTORE_CONFIRMATION_PHRASE,
 } from "@/lib/Modules/Backup/constants";
 import type { BackupJobRecord, SnapshotMeta } from "@/lib/Modules/Backup/Types";
+import { SettingsFrame } from "@/lib/Modules/Settings/Components/SettingsFrame";
+import type { SettingsArea } from "@/lib/Modules/Settings/nav";
 import {
   formatPanelDateTime,
   type PanelFormatSettings,
 } from "@/lib/Modules/Settings/format";
-import { cn } from "@/lib/utils";
 
 type BackupCopy = PanelDictionary["backup"];
 
@@ -41,6 +44,7 @@ export type BackupAutoScheduleState = {
 };
 
 type Props = {
+  area?: SettingsArea;
   copy: BackupCopy;
   initialSnapshots: SnapshotMeta[];
   initialSchedule: BackupAutoScheduleState;
@@ -61,11 +65,12 @@ function timeValue(hour: number, minute: number) {
 }
 
 /**
- * Seção Backup de Configurações: fazer agora, lista dos guardados, agendamento e importação.
- * Restaurar pede a frase escrita no diálogo; importar a pede no próprio formulário, depois de
- * conferir o arquivo; excluir pede confirmação simples.
+ * Seção Backup de Configurações: fazer agora e a lista dos guardados. Agendamento e importação abrem
+ * em diálogo; baixar avisa o que há no arquivo; restaurar e importar pedem a frase escrita; excluir
+ * pede confirmação simples.
  */
 export function BackupWorkspace({
+  area,
   copy,
   initialSnapshots,
   initialSchedule,
@@ -100,10 +105,11 @@ export function BackupWorkspace({
   const [scheduleTime, setScheduleTime] = useState(
     timeValue(initialSchedule.hour, initialSchedule.minute),
   );
-  const [scheduleTimezone, setScheduleTimezone] = useState(
-    initialSchedule.timezone,
-  );
   const [savingSchedule, setSavingSchedule] = useState(false);
+  /** O agendamento gravado no servidor: a linha da tela mostra este, não o que está sendo digitado. */
+  const [savedSchedule, setSavedSchedule] = useState(initialSchedule);
+  const [open, setOpen] = useState<"auto" | "import" | null>(null);
+  const [downloadId, setDownloadId] = useState<string | null>(null);
 
   const refreshSnapshots = useCallback(async () => {
     const response = await fetch("/api/admin/backup", { cache: "no-store" });
@@ -114,12 +120,7 @@ export function BackupWorkspace({
     }
     setSnapshots((body.snapshots as SnapshotMeta[]) ?? []);
     const schedule = body.schedule as BackupAutoScheduleState | undefined;
-    if (schedule) {
-      setScheduleEnabled(schedule.enabled);
-      setScheduleIntervalDays(String(schedule.intervalDays));
-      setScheduleTime(timeValue(schedule.hour, schedule.minute));
-      setScheduleTimezone(schedule.timezone);
-    }
+    if (schedule) setSavedSchedule(schedule);
   }, [copy.error]);
 
   useEffect(() => {
@@ -338,11 +339,9 @@ export function BackupWorkspace({
       }
       const schedule = body.schedule as BackupAutoScheduleState | undefined;
       if (schedule) {
-        setScheduleEnabled(schedule.enabled);
-        setScheduleIntervalDays(String(schedule.intervalDays));
-        setScheduleTime(timeValue(schedule.hour, schedule.minute));
-        setScheduleTimezone(schedule.timezone);
+        setSavedSchedule(schedule);
       }
+      setOpen(null);
       setMessage(
         schedule?.schedulerApplied === false
           ? copy.autoSavedSchedulerDeferred
@@ -358,27 +357,10 @@ export function BackupWorkspace({
   const formatDate = (value: string) =>
     formatPanelDateTime(value, formatSettings, locale);
 
-  return (
-    <div className="grid gap-6" data-testid="setup-backup">
-      <div className="grid gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-muted-foreground text-sm">
-            {copy.exportDescription}
-          </p>
-          <Button
-            disabled={exporting}
-            type="button"
-            variant="go"
-            onClick={() => void handleExport()}
-          >
-            {exporting ? copy.exportWorking : copy.createSnapshot}
-          </Button>
-        </div>
-        <p className="border-border bg-card rounded-lg border px-3 py-2 text-sm">
-          {copy.exportCredentialsWarning}
-        </p>
-      </div>
-
+  const importStaged = job?.kind === "import" && job.status === "queued";
+  /** Resultado da última operação; dentro do diálogo aberto, ou na tela quando não há um. */
+  const status = (
+    <>
       {error ? (
         <p className="text-destructive text-sm" role="alert">
           {error}
@@ -392,232 +374,350 @@ export function BackupWorkspace({
       {job ? (
         <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm">
           <span>
-            {copy.jobStatus}: {job.kind} — {job.status}
+            {copy.jobStatus}: {job.kind}, {job.status}
             {job.progress != null ? ` (${job.progress}%)` : ""}
             {job.dryRun
-              ? ` · ${copy.replacements}: ${job.dryRun.replacements}`
+              ? `, ${copy.replacements}: ${job.dryRun.replacements}`
               : ""}
           </span>
           {job.kind === "export" && job.status === "ready" && job.snapshotId ? (
-            <a
-              className="text-primary font-medium underline-offset-4 hover:underline"
-              href={`/api/admin/backup/snapshots/${job.snapshotId}`}
+            <button
+              className="text-foreground font-medium underline-offset-4 hover:underline"
+              type="button"
+              onClick={() => setDownloadId(job.snapshotId ?? null)}
             >
               {copy.downloadExport}
-            </a>
+            </button>
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+  const openDialog = (next: "auto" | "import") => {
+    setError(null);
+    setMessage(null);
+    if (next === "auto") {
+      setScheduleEnabled(savedSchedule.enabled);
+      setScheduleIntervalDays(String(savedSchedule.intervalDays));
+      setScheduleTime(timeValue(savedSchedule.hour, savedSchedule.minute));
+    }
+    setOpen(next);
+  };
 
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-medium">{copy.historyTitle}</h3>
+  return (
+    <SettingsFrame
+      action={
+        <>
+          <RowMenu
+            items={[
+              {
+                key: "import",
+                label: copy.importTitle,
+                icon: HardDriveDownload,
+                onSelect: () => openDialog("import"),
+              },
+            ]}
+            label={copy.more}
+            name=""
+          />
           <Button
+            disabled={exporting}
             type="button"
-            variant="ghost"
-            onClick={() => void refreshSnapshots()}
+            variant="go"
+            onClick={() => void handleExport()}
           >
-            {copy.refresh}
+            {exporting ? copy.exportWorking : copy.makeNow}
+          </Button>
+        </>
+      }
+      active="backup"
+      area={area}
+    >
+      <div className="grid gap-4" data-testid="setup-backup">
+        {open ? null : status}
+
+        <div
+          className="flex items-center justify-between gap-4 text-sm"
+          data-testid="setup-backup-auto"
+        >
+          <div className="min-w-0">
+            <p className="font-medium">{copy.autoTitle}</p>
+            <p className="text-muted-foreground">
+              {savedSchedule.enabled
+                ? copy.autoOn
+                    .replace("{days}", String(savedSchedule.intervalDays))
+                    .replace(
+                      "{time}",
+                      timeValue(savedSchedule.hour, savedSchedule.minute),
+                    )
+                : copy.autoOff}
+            </p>
+          </div>
+          <Button
+            aria-label={`${copy.change}: ${copy.autoTitle}`}
+            type="button"
+            variant="outline"
+            onClick={() => openDialog("auto")}
+          >
+            {copy.change}
           </Button>
         </div>
+
         {snapshots.length === 0 ? (
           <p className="border-border bg-card text-muted-foreground rounded-2xl border px-4 py-8 text-center text-sm">
             {copy.historyEmpty}
           </p>
         ) : (
           <ul className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
-            {snapshots.map((snap) => (
-              <li
-                className="flex flex-wrap items-center gap-2 p-4"
-                key={snap.id}
-              >
-                <div className="min-w-0 flex-1 basis-56 text-sm">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {formatDate(snap.createdAt)}
+            {snapshots.map((snap) => {
+              const when = formatDate(snap.createdAt);
+              return (
+                <li
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm"
+                  data-testid="backup-row"
+                  key={snap.id}
+                >
+                  <p
+                    className="min-w-0 flex-1"
+                    data-tip={`v${snap.kastirVersion}, ${snap.origin}`}
+                  >
+                    <span className="font-medium">{when}</span>{" "}
+                    <span className="text-muted-foreground">
+                      {(snap.sizeBytes / (1024 * 1024)).toLocaleString(locale, {
+                        maximumFractionDigits: 1,
+                        minimumFractionDigits: 1,
+                      })}{" "}
+                      MB
+                    </span>
                     {snap.safety ? (
                       <span
-                        className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs"
+                        className="bg-muted text-muted-foreground ml-2 rounded-full px-2 py-0.5 text-xs"
                         title={copy.recoveryHint}
                       >
                         {copy.recoveryBadge}
                       </span>
                     ) : null}
                   </p>
-                  <p className="text-muted-foreground mt-0.5 text-xs break-words">
-                    {(snap.sizeBytes / (1024 * 1024)).toLocaleString(locale, {
-                      maximumFractionDigits: 1,
-                      minimumFractionDigits: 1,
-                    })}{" "}
-                    MB · v{snap.kastirVersion} · {snap.origin}
-                  </p>
-                </div>
-                <a
-                  className={cn(buttonVariants({ variant: "outline" }))}
-                  href={`/api/admin/backup/snapshots/${snap.id}`}
-                >
-                  <Download aria-hidden />
-                  {copy.download}
-                </a>
-                <Button
-                  disabled={restoringId === snap.id}
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPendingRestoreId(snap.id)}
-                >
-                  {restoringId === snap.id ? copy.restoreWorking : copy.restore}
-                </Button>
-                <Button
-                  aria-label={`${copy.delete}: ${formatDate(snap.createdAt)}`}
-                  className="text-destructive"
-                  disabled={restoringId === snap.id || deleting}
-                  size="icon"
-                  title={copy.delete}
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setPendingDeleteId(snap.id)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </li>
-            ))}
+                  <RowMenu
+                    items={[
+                      {
+                        key: "download",
+                        label: copy.download,
+                        icon: Download,
+                        onSelect: () => setDownloadId(snap.id),
+                      },
+                      {
+                        key: "restore",
+                        label: copy.restore,
+                        icon: RotateCcw,
+                        disabled: restoringId === snap.id,
+                        onSelect: () => setPendingRestoreId(snap.id),
+                      },
+                      {
+                        key: "delete",
+                        label: copy.delete,
+                        icon: Trash2,
+                        destructive: true,
+                        disabled: restoringId === snap.id || deleting,
+                        onSelect: () => setPendingDeleteId(snap.id),
+                      },
+                    ]}
+                    name={when}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
-      <div className="grid gap-4" data-testid="setup-backup-auto">
-        <div className="flex items-center justify-between gap-4">
+      {/* Agendamento automático. */}
+      <Dialog
+        open={open === "auto"}
+        onOpenChange={(next) => {
+          if (!next && !savingSchedule) setOpen(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md" closeLabel={copy.close}>
+          <DialogHeader>
+            <DialogTitle>{copy.autoTitle}</DialogTitle>
+          </DialogHeader>
           <label
-            className="min-w-0 cursor-pointer text-sm"
+            className="flex cursor-pointer items-center justify-between gap-4 text-sm font-medium"
             htmlFor="backup-auto-enabled"
           >
-            <span className="block font-medium">{copy.autoEnabled}</span>
-            <span className="text-muted-foreground text-xs">
-              {copy.autoDescription}
-            </span>
+            {copy.autoEnabled}
+            <Switch
+              checked={scheduleEnabled}
+              id="backup-auto-enabled"
+              onCheckedChange={setScheduleEnabled}
+            />
           </label>
-          <Switch
-            checked={scheduleEnabled}
-            id="backup-auto-enabled"
-            onCheckedChange={setScheduleEnabled}
-          />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <label
-              className="text-sm font-medium"
-              htmlFor="backup-auto-interval"
-            >
-              {copy.autoIntervalDays}
-            </label>
-            <Input
-              className="bg-card h-9"
-              id="backup-auto-interval"
-              inputMode="numeric"
-              max={BACKUP_AUTO_INTERVAL_DAYS_MAX}
-              min={1}
-              step={1}
-              type="number"
-              value={scheduleIntervalDays}
-              onChange={(event) => setScheduleIntervalDays(event.target.value)}
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <label
+                className="text-sm font-medium"
+                htmlFor="backup-auto-interval"
+              >
+                {copy.autoIntervalDays}
+              </label>
+              <Input
+                className="bg-card h-9"
+                id="backup-auto-interval"
+                inputMode="numeric"
+                max={BACKUP_AUTO_INTERVAL_DAYS_MAX}
+                min={1}
+                step={1}
+                type="number"
+                value={scheduleIntervalDays}
+                onChange={(event) =>
+                  setScheduleIntervalDays(event.target.value)
+                }
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium" htmlFor="backup-auto-time">
+                {copy.autoTime}
+              </label>
+              <Input
+                className="bg-card h-9"
+                id="backup-auto-time"
+                type="time"
+                value={scheduleTime}
+                onChange={(event) => setScheduleTime(event.target.value)}
+              />
+            </div>
           </div>
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="backup-auto-time">
-              {copy.autoTime}
-            </label>
-            <Input
-              className="bg-card h-9"
-              id="backup-auto-time"
-              type="time"
-              value={scheduleTime}
-              onChange={(event) => setScheduleTime(event.target.value)}
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground text-xs">
-            {copy.autoTimezone.replace("{timezone}", scheduleTimezone)}
+            {copy.autoTimezone.replace("{timezone}", savedSchedule.timezone)}
           </p>
-          <Button
-            disabled={savingSchedule}
-            type="button"
-            variant="outline"
-            onClick={() => void handleSaveSchedule()}
-          >
-            {savingSchedule ? copy.autoSaving : copy.autoSave}
-          </Button>
-        </div>
-      </div>
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <DialogClose
+              render={<Button disabled={savingSchedule} variant="outline" />}
+            >
+              {copy.cancel}
+            </DialogClose>
+            <Button
+              disabled={savingSchedule}
+              type="button"
+              onClick={() => void handleSaveSchedule()}
+            >
+              {savingSchedule ? copy.autoSaving : copy.autoSave}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Importar: conferir o arquivo primeiro; a frase escrita libera a substituição. */}
-      <div className="border-border grid gap-4 border-t pt-6">
-        <div>
-          <h3 className="font-medium">{copy.importTitle}</h3>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {copy.importDescription}
-          </p>
-        </div>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="backup-file">
-            {copy.importChooseFile}
-          </label>
-          <Input
-            accept=".kastir,.zip,application/zip"
-            className="bg-card h-9"
-            id="backup-file"
-            type="file"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="target-origin">
-            {copy.targetOrigin}
-          </label>
-          <Input
-            className="bg-card h-9"
-            id="target-origin"
-            value={targetOrigin}
-            onChange={(event) => setTargetOrigin(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="confirm-import">
-            {copy.confirmationLabel}
-          </label>
-          <Input
-            autoComplete="off"
-            className="bg-card h-9"
-            id="confirm-import"
-            placeholder={copy.restoreConfirmPlaceholder}
-            value={importConfirmation}
-            onChange={(event) => setImportConfirmation(event.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!file || importing}
-            type="button"
-            variant="outline"
-            onClick={() => void handleStageImport()}
-          >
-            {importing ? copy.importWorking : copy.importStage}
-          </Button>
-          <Button
-            disabled={
-              !job ||
-              job.kind !== "import" ||
-              job.status !== "queued" ||
-              importConfirmation !== RESTORE_CONFIRMATION_PHRASE ||
-              importing
-            }
-            type="button"
-            variant="destructive"
-            onClick={() => void handleConfirmImport()}
-          >
-            {copy.importConfirm}
-          </Button>
-        </div>
-      </div>
+      <Dialog
+        open={open === "import"}
+        onOpenChange={(next) => {
+          if (!next && !importing) setOpen(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg" closeLabel={copy.close}>
+          <DialogHeader>
+            <DialogTitle>{copy.importTitle}</DialogTitle>
+            <DialogDescription>{copy.importDescription}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor="backup-file">
+              {copy.importChooseFile}
+            </label>
+            <Input
+              accept=".kastir,.zip,application/zip"
+              className="bg-card h-9"
+              id="backup-file"
+              type="file"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor="target-origin">
+              {copy.targetOrigin}
+            </label>
+            <Input
+              className="bg-card h-9"
+              id="target-origin"
+              value={targetOrigin}
+              onChange={(event) => setTargetOrigin(event.target.value)}
+            />
+          </div>
+          {importStaged ? (
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium" htmlFor="confirm-import">
+                {copy.confirmationLabel}
+              </label>
+              <Input
+                autoComplete="off"
+                className="bg-card h-9"
+                id="confirm-import"
+                placeholder={copy.restoreConfirmPlaceholder}
+                value={importConfirmation}
+                onChange={(event) => setImportConfirmation(event.target.value)}
+              />
+            </div>
+          ) : null}
+          {status}
+          <DialogFooter>
+            <Button
+              disabled={!file || importing}
+              type="button"
+              variant="outline"
+              onClick={() => void handleStageImport()}
+            >
+              {importing ? copy.importWorking : copy.importStage}
+            </Button>
+            {importStaged ? (
+              <Button
+                disabled={
+                  importConfirmation !== RESTORE_CONFIRMATION_PHRASE ||
+                  importing
+                }
+                type="button"
+                variant="destructive"
+                onClick={() => void handleConfirmImport()}
+              >
+                {copy.importConfirm}
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Baixar: o arquivo leva usuários e senhas criptografadas, então avisa antes. */}
+      <Dialog
+        open={downloadId !== null}
+        onOpenChange={(next) => {
+          if (!next) setDownloadId(null);
+        }}
+      >
+        <DialogContent closeLabel={copy.close}>
+          <DialogHeader>
+            <DialogTitle>{copy.downloadTitle}</DialogTitle>
+            <DialogDescription>
+              {copy.exportCredentialsWarning}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>
+              {copy.cancel}
+            </DialogClose>
+            <a
+              className={buttonVariants({ variant: "default" })}
+              href={`/api/admin/backup/snapshots/${downloadId}`}
+              onClick={() => setDownloadId(null)}
+            >
+              {copy.download}
+            </a>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Restore: ConfirmDialog com frase escrita. */}
       <ConfirmDialog
@@ -686,6 +786,6 @@ export function BackupWorkspace({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </SettingsFrame>
   );
 }

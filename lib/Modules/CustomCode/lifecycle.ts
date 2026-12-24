@@ -138,6 +138,7 @@ export function attachSnippetLifecycle(
 
 type PageSummary = {
   id: string;
+  folder?: { name: string } | null;
   title?: string;
   slug?: string;
   status: "DRAFT" | "PUBLISHED";
@@ -209,6 +210,7 @@ export type SnippetDatabase = {
     findUnique(args: { where: { id: string } }): Promise<PageSummary | null>;
     findMany(args?: {
       where?: unknown;
+      orderBy?: unknown;
       select?: unknown;
       skip?: number;
       take?: number;

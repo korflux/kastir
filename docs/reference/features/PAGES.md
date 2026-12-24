@@ -14,11 +14,11 @@ Referência de conteúdo: o fluxo que o time já usa hoje em WordPress + Element
 - O Postgres é a **fonte da verdade** do conteúdo.
 - **Limite máximo de 2MB de HTML por página**, medido em bytes UTF-8 (`contentBytes`; `contentTotal` conta unidades UTF-16 e não serve para o limite). Salvamento é bloqueado acima do limite, com aviso para usar a Biblioteca de Mídia (ver [`MEDIA.md`](./MEDIA.md)) em vez de colar imagens em base64 direto no HTML.
 - O conteúdo é gravado exatamente como chega: sem trim, sem normalizar CRLF nem Unicode e sem sanitizar. Por isso o hash do conteúdo gravado (`contentSha256`) corresponde byte a byte ao que o autor enviou. Versão esperada, trava e edição parcial estão em [Salvar o rascunho](#salvar-o-rascunho-versão-esperada-trava-e-edição-parcial).
-- **Revisões** — snapshots completos e imutáveis em `PageRevision`, com ponteiro `publishedRevisionId` para o que está no ar. Salvar só grava o rascunho; uma versão nasce só ao publicar. No painel, publicar é ligar o switch **No ar / Fora do ar** ou clicar **Salvar e publicar** (ver [Switch No ar / Fora do ar](#switch-no-ar--fora-do-ar)). Modelo e histórico em [`REVISIONS.md`](./REVISIONS.md).
+- **Revisões** — snapshots completos e imutáveis em `PageRevision`, com ponteiro `publishedRevisionId` para o que está no ar. Salvar só grava o rascunho; uma versão nasce só ao publicar. No painel, publicar é o botão **Publicar** (ver [Publicar e tirar do ar](#publicar-e-tirar-do-ar)). Modelo e histórico em [`REVISIONS.md`](./REVISIONS.md).
 
 ## Organização em Pastas
 
-Um filtro de pasta no topo da lista de Páginas, que abre a árvore. Nela também se cria, renomeia, colore, move e exclui pasta:
+Uma faixa de pastas no topo da lista de Páginas (ver [`PANEL.md`](./PANEL.md#pastas)). Nela também se cria, renomeia, colore, move e exclui pasta:
 
 - Existe uma pasta obrigatória chamada **"Base"** — toda página que não tiver uma pasta definida cai automaticamente nela. Ela não pode ser excluída (é o "sem categoria" do WordPress).
 - É possível criar outras pastas e **subpastas**, com **limite de 3 níveis de aninhamento** (Pasta → Subpasta → Sub-subpasta).
@@ -46,25 +46,20 @@ Um filtro de pasta no topo da lista de Páginas, que abre a árvore. Nela també
 
 ## Listagem de Páginas
 
-A lista segue o padrão comum do painel (abas, estados, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)) e abre mostrando todas as pastas. Em Páginas, cada linha mostra:
+A lista segue o padrão comum do painel (filtros, estados, pastas, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)) e abre mostrando todas as pastas. Em Páginas, cada linha mostra:
 
 | Parte | Conteúdo |
 |---|---|
 | Miniatura | Primeira imagem da página, ou um ícone. Clicar abre o **Ver** |
 | Nome | Título, que abre o editor, e o caminho (`/` na home, `/{slug}` nas demais) |
-| Pasta | Pasta atual, com a cor correspondente |
-| Estado | No ar, No ar com pendência, Rascunho, ou os mesmos com a marca do agente |
-| Última mudança | Quem mudou (pessoa, ou agente via MCP) e quando |
+| Estado | No ar ou Rascunho |
+| Última mudança | Quando; quem mudou aparece ao passar o mouse |
 
-O atalho **Publicar mudanças** aparece na linha só quando há pendência.
+Atalhos da linha: **Publicar**, só quando há pendência, e **Ver**, que mostra o rascunho salvo num diálogo, em computador, tablet ou celular, com atalhos para editar e para abrir em outra aba.
 
-Ações do menu `⋯`, nesta ordem (com **Edição rápida** depois de Editar e publicar ou tirar do ar antes da lixeira):
+Menu `⋯`: publicar ou tirar do ar, **Mudar nome e endereço** (avisa quando o link antigo vai parar de funcionar), **Mover para pasta**, **Duplicar** (cópia completa como **Rascunho**, com o sufixo `-copia` no slug) e, por último, **Mover para a lixeira**.
 
-- **Ver** — mostra o rascunho salvo num diálogo, sem sair da lista, com escolha de computador, tablet ou celular e atalhos para editar e para abrir em outra aba (a página no ar, ou `/p/<slug>` se estiver fora do ar)
-- **Editar** — abre o editor de código da página (ver seção abaixo)
-- **Duplicar** — cria uma cópia completa da página (conteúdo, SEO, pasta) como **Rascunho**, com o slug original + sufixo `-copia` (ex: `promo-black-friday` → `promo-black-friday-copia`)
-- **Copiar URL** — copia `origem + path`, mesmo com a página fora do ar
-- **Mover para a lixeira** — última opção, em vermelho (ver seção "Lixeira" abaixo). Não é uma exclusão imediata/definitiva.
+A pasta faz parte do conteúdo versionado: mover uma página no ar para outra pasta a deixa em **Para publicar**.
 
 ## Estados: Rascunho, Publicado e Lixeira
 
@@ -75,31 +70,28 @@ Ações do menu `⋯`, nesta ordem (com **Edição rápida** depois de Editar e 
 | **Lixeira** | Ninguém — nem Administrador, nem Editor, nem em preview | Arquivo `.html` (se havia) é removido do disco; conteúdo fica bloqueado até ser restaurado; excluída **permanentemente** após 30 dias |
 
 - **Editor publica direto** — não existe fluxo de aprovação do Administrador (ver [`USERS.md`](./USERS.md) para papéis completos).
-- **Tirar do ar** (desligar o switch; despublicar no servidor) remove o arquivo `.html` estático **imediatamente** do disco — a URL cai em 404 na hora, sem arquivo órfão. O rascunho, as versões e o ponteiro da versão publicada ficam.
+- **Tirar do ar** (despublicar no servidor) remove o arquivo `.html` estático **imediatamente** do disco — a URL cai em 404 na hora, sem arquivo órfão. O rascunho, as versões e o ponteiro da versão publicada ficam.
 - O 404 de uma página em rascunho não é um bloqueio ativo — é consequência natural de o arquivo ainda não existir no diretório público (ver arquitetura abaixo).
 
-### Switch No ar / Fora do ar
+### Publicar e tirar do ar
 
-O switch é o publicar no editor; na listagem, a mesma regra está em **Publicar** e
-**Tirar do ar**, no menu `⋯` (vale também para [Scripts](./CUSTOM-CODE.md)). Rótulos: **No ar**, **Fora do ar** e **Fora do
-ar · nunca publicada**. Item nunca publicado também pode ser ligado.
+A mesma regra vale no editor e na lista, e também para [Scripts](./CUSTOM-CODE.md).
 
-- **Ligar** coloca no ar exatamente o conteúdo do editor (na listagem, o
+- **Publicar** coloca no ar exatamente o conteúdo do editor (na lista, o
   rascunho salvo). Com edição não salva, ou em página nova, salva antes; se o
-  salvar falha, nada é publicado. Em seguida chama publicar. Se o servidor
+  salvar falhar, nada é publicado. Em seguida chama publicar. Se o servidor
   recusar com `INVALID_STATE` "… has no unpublished changes" (rascunho igual à
   versão publicada; a recusa acontece antes de qualquer efeito), chama ativar
   e essa versão volta ao ar sem criar versão nova. Quem decide se há alteração
-  não publicada é o servidor, nunca uma comparação no navegador. Avisos:
-  "Salvo e publicado.", "Publicado." ou "De volta ao ar.". Se a publicação
-  falha depois do salvar, o rascunho fica salvo, o switch volta a Fora do ar e
-  aparece a mensagem segura do servidor.
-- **Desligar** pede confirmação: "Tirar do ar? A URL passa a dar 404. O
-  rascunho e as versões ficam.". Confirmado, a página sai do ar e a edição não
-  salva continua no editor. Cancelado, nada muda.
+  não publicada é o servidor, nunca uma comparação no navegador. Se a publicação
+  falha depois do salvar, o rascunho fica salvo e aparece a mensagem segura do
+  servidor.
+- **Tirar do ar**, no menu `⋯`, pede confirmação: a URL passa a dar 404, e o
+  rascunho e as versões ficam. Confirmado, a edição não salva continua no
+  editor. Cancelado, nada muda.
 - Nenhum caminho da UI coloca no ar uma versão diferente do rascunho salvo ou
   do editor. Criar ou duplicar deixa a página fora do ar, sem prompt de
-  ativação; ligar o switch numa página nova cria e publica.
+  ativação.
 
 As regras de estado (`getEditorHeaderState`) e o encadeamento de ligar
 (`turnOn`) moram em `lib/Modules/Revisions/Components/revisionEditorState.ts`
@@ -107,10 +99,10 @@ e são compartilhados pelos dois editores e pelas duas listagens.
 
 **MCP (paridade):** `kastir_pages_create` e `kastir_pages_duplicate` retornam
 `data.activationRequired: true` e apontam para `kastir_pages_publish`.
-`kastir_pages_update` só grava o rascunho. O "ligar" do painel é
+`kastir_pages_update` só grava o rascunho. O **Publicar** do painel é
 `kastir_pages_publish` quando há alteração não publicada; na recusa
 `INVALID_STATE` sem alteração, `kastir_pages_activate` religa a versão
-publicada sem criar versão (e recusa página nunca publicada). Desligar é
+publicada sem criar versão (e recusa página nunca publicada). Tirar do ar é
 `kastir_pages_unpublish`. Histórico: `kastir_pages_revisions_*`.
 
 ## Lixeira (Exclusão em Duas Etapas)
@@ -140,16 +132,15 @@ Ao abrir uma página (via "Editar" na listagem), os campos editáveis são:
 | **SEO — Descrição** | Meta description. Se vazio, usa a Descrição (SEO) definida em [`SETTINGS.md`](./SETTINGS.md) como fallback |
 | **SEO — Palavra-chave** | Meta keywords (valor de SEO limitado nos buscadores atuais, mas incluído conforme solicitado) |
 
-Cabeçalho do editor (`EditorHeader`, compartilhado com Scripts):
+O editor tem uma barra só (`lib/Modules/Revisions/Components/EditorHeader.tsx`, compartilhada com Scripts), e o resto da tela é do código ou da página:
 
-- **Switch No ar / Fora do ar** ao lado do título — ver [Switch No ar / Fora do ar](#switch-no-ar--fora-do-ar).
-- **Botão principal**, cujo rótulo diz se mexe no ar: **Criar** em página nova; **Salvar** fora do ar (só grava o rascunho; aviso "Rascunho salvo. Continua fora do ar."); **Salvar e publicar** no ar (salva, se houver edição, e publica). No ar e sem pendência, **Salvar e publicar** fica desabilitado.
-- Indicador **Não salvo** ao lado do botão enquanto há edição não salva.
-- Faixa "Há alterações salvas que ainda não estão no ar." abaixo do cabeçalho quando a página está no ar com rascunho salvo diferente da versão publicada e sem edição não salva.
-- **Menu ⋯** com as ações raras. A primeira linha mostra "Versão no ar: <data e hora> · <autor>" (ou "Ainda não publicada"). **Salvar sem publicar** aparece só com a página no ar e edição não salva: grava o rascunho e o ar não muda. **Pré-visualizar** salva sem publicar, se houver edição, e abre `/p/<slug>` (pré-visualização autenticada existente) em nova aba; com erro no salvar, a aba não abre. Item indisponível não aparece no menu.
-- Controle indisponível fica desabilitado com o motivo visível (formulário inválido, nada a salvar, nada a publicar, página nova). Durante a comparação de versão, switch, botão e menu pausam com a dica "Pausado durante a comparação" (ver [`REVISIONS.md`](./REVISIONS.md)).
-- **Excluir** (lixeira) fica sozinho na ponta direita.
-- A área principal alterna entre **Código** e **Página**. Página mostra o que está no editor naquele momento, salvo ou não, na largura de computador (1280 px), tablet (768 px) ou celular (390 px), reduzida por escala quando não cabe. Nada é gravado, e voltar ao Código mantém desfazer, seleção e rolagem.
+- **À esquerda:** voltar, nome e estado. Tocar no nome abre **Dados da página**, com nome, endereço, pasta e, recolhido, **Como aparece no Google** (campos de SEO).
+- **No meio:** **Código** ou **Página**. Página mostra o que está no editor naquele momento, salvo ou não, na largura de computador (1280 px), tablet (768 px) ou celular (390 px), reduzida por escala quando não cabe. Nada é gravado, e voltar ao Código mantém desfazer, seleção e rolagem. No celular a troca desce para uma segunda linha e o tamanho de tela some.
+- **À direita:** **Salvar** e **Publicar**, que só existem quando há o que salvar ou publicar, com a marca **Não salvo**. Salvar grava só o rascunho, mesmo com a página no ar; Publicar salva, se preciso, e põe no ar.
+- **Menu `⋯`:** Imagens, Versões, Abrir no site, Duplicar, Tirar do ar e, por último, a lixeira, que pede confirmação. Item indisponível não aparece.
+- Os diálogos mudam o rascunho na hora; **Pronto** só fecha. Se salvar falhar por um campo, o diálogo daquele campo abre com o motivo.
+- O contador de tamanho só aparece quando o conteúdo passa do limite.
+- Durante a comparação de versão, salvar e publicar ficam pausados (ver [`REVISIONS.md`](./REVISIONS.md)).
 
 ### Imagens no código
 
@@ -233,7 +224,7 @@ Páginas e Scripts, em `lib/Modules/Revisions/lifecycle.ts`.
 ┌─────────────────────────────┐
 │   Painel Admin (Next.js)    │  ← autenticado, dinâmico (App Router / RSC)
 └──────────────┬──────────────┘
-               │ ao publicar (switch ou "Salvar e publicar")
+               │ ao publicar
                ▼
    compila HTML final (conteúdo + scripts globais de Código Customizado)
                │
@@ -260,7 +251,7 @@ Páginas e Scripts, em `lib/Modules/Revisions/lifecycle.ts`.
 - ✅ Slug em branco → auto-preenchido a partir do Título, nunca duplica. Slug digitado manualmente → precisa ser único, bloqueante se repetido.
 - ✅ 6 cores pré-definidas para pastas (Azul, Verde, Amarelo, Roxo, Laranja, Rosa), além do hex livre.
 - ✅ "Duplicar" copia tudo (conteúdo, SEO, pasta) com sufixo `-copia` no slug, sempre como Rascunho.
-- ✅ Publicar e tirar do ar direto na listagem, pelo menu `⋯`, sem precisar abrir o editor, com a mesma regra de ligar do editor.
+- ✅ Publicar e tirar do ar direto na listagem, sem abrir o editor, com a mesma regra do editor.
 - ✅ Excluir página é soft delete (Lixeira): Master, Administrador e Editor movem para Lixeira; **Excluir Permanentemente** (manual) é **só Master/Administrador**; o job de retenção de 30 dias apaga permanentemente no sistema (sem papel de usuário); ninguém acessa o conteúdo sem restaurar antes; visitante público cai em 404.
 - ✅ Excluir uma pasta move as páginas dela para a "Base" — não exclui as páginas. Editor também exclui pasta (exceto Base). Base pode ser renomeada; não pode ser excluída.
 - ✅ Árvore de pastas de Páginas é independente da de Mídia (mesmas regras de UX, dados separados).

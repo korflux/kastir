@@ -44,3 +44,66 @@ export async function chooseRowAction(
   await act(async () => item.click());
   await settle();
 }
+
+/** Abre o menu de filtro do cabeçalho (filtros, lixeira e ordenação) e devolve os itens. */
+export async function openListFilter(
+  container: ParentNode,
+): Promise<HTMLElement[]> {
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="list-filter"]')!
+      .click(),
+  );
+  await settle();
+  return [
+    ...document.body.querySelectorAll<HTMLElement>(
+      '[data-slot="dropdown-menu-item"]',
+    ),
+  ];
+}
+
+/** Escolhe um filtro do menu pelo nome interno ("live", "trash"). */
+export async function chooseTab(
+  container: ParentNode,
+  tab: string,
+): Promise<void> {
+  const item = (await openListFilter(container)).find(
+    (candidate) => candidate.dataset.tab === tab,
+  );
+  if (!item) throw new Error(`filtro "${tab}" ausente no menu`);
+  await act(async () => item.click());
+  await settle();
+}
+
+/** Inverte a ordenação por nome e devolve o texto que o item mostrava. */
+export async function toggleSort(container: ParentNode): Promise<string> {
+  const item = (await openListFilter(container)).find(
+    (candidate) => candidate.dataset.testid === "list-sort-toggle",
+  )!;
+  const label = item.textContent ?? "";
+  await act(async () => item.click());
+  await settle();
+  return label;
+}
+
+/** Preenche um campo controlado pelo React como quem digita. */
+export async function fill(
+  input: HTMLInputElement | HTMLSelectElement,
+  value: string,
+): Promise<void> {
+  const prototype =
+    input instanceof HTMLSelectElement
+      ? HTMLSelectElement.prototype
+      : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
+      input,
+      value,
+    );
+    input.dispatchEvent(
+      new Event(input instanceof HTMLSelectElement ? "change" : "input", {
+        bubbles: true,
+      }),
+    );
+  });
+}

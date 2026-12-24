@@ -823,17 +823,6 @@ export class SplitTestsService {
     return this.getCampaign(campaignId);
   }
 
-  /** Overview da Home: total de campanhas + PAUSED ("inactive") — ignora lixeira. */
-  async countOverview(): Promise<SplitTestsOverview> {
-    const [total, inactiveCount] = await Promise.all([
-      this.database.splitCampaign.count({ where: { deletedAt: null } }),
-      this.database.splitCampaign.count({
-        where: { status: "PAUSED", deletedAt: null },
-      }),
-    ]);
-    return { total, inactiveCount };
-  }
-
   /**
    * Hard-delete campanhas na lixeira além da retenção (paridade Pages).
    * Roda no mesmo scheduler diário de expire-trashed-pages.
@@ -891,10 +880,5 @@ export class SplitTestsService {
     return deleted;
   }
 }
-
-export type SplitTestsOverview = {
-  total: number;
-  inactiveCount: number;
-};
 
 export const splitTestsService = new SplitTestsService();

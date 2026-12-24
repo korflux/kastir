@@ -2,18 +2,20 @@ import { requirePanelAccess } from "@/lib/Modules/Panel/Authorization";
 import { getPanelDictionary } from "@/lib/i18n/panel";
 import { env } from "@/lib/env";
 import { McpWorkspace } from "@/lib/Modules/Mcp/Components/McpWorkspace";
+import { getSettingsArea } from "@/lib/Modules/Settings/nav";
 import { settingsService } from "@/lib/Modules/Settings/Service";
 import { getMcpResourceUrl } from "@/lib/Modules/Mcp/Scopes";
 
-/** Conexões MCP: item próprio do menu, aberto também ao Editor. */
+/** Agentes (conexões MCP), aberto também ao Editor. */
 export default async function SetupConnectionsPage() {
-  await requirePanelAccess("/admin/settings/connections");
+  const { role } = await requirePanelAccess("/admin/settings/connections");
 
   const dictionary = getPanelDictionary(env.PANEL_LANGUAGE);
   const settings = await settingsService.getSettings();
 
   return (
     <McpWorkspace
+      area={getSettingsArea(role, dictionary)}
       dictionary={dictionary.mcpConnections}
       endpoint={getMcpResourceUrl(env.BETTER_AUTH_URL)}
       formatSettings={{

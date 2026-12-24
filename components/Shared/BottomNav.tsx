@@ -18,7 +18,6 @@ import {
   AccountMenu,
   type AccountMenuProps,
 } from "@/components/Shared/AccountMenu";
-import { PanelFooter } from "@/components/Shared/PanelFooter";
 import { PanelIcon } from "@/components/Shared/PanelIcons";
 import { sideRowClass } from "@/components/Shared/sideRow";
 import { useMenuVisibility } from "@/components/Shared/useMenuVisibility";
@@ -27,7 +26,9 @@ import {
   partitionBottomNav,
   sideNavKeyForPath,
   visibleMenuItems,
-  visibleSystemItems,
+  isEditorPath,
+  isSettingsAreaPath,
+  settingsEntry,
 } from "@/lib/Modules/Panel/Permissions";
 import type { EffectiveRole } from "@/lib/Modules/Panel/Types";
 import { tourAnchorId } from "@/lib/Modules/Onboarding/tourAnchors";
@@ -37,8 +38,8 @@ import type { PanelDictionary } from "@/lib/i18n/panel";
  * Navegação fixa na base do painel para tablet e mobile (abaixo de `lg`, 1024px). De `lg` em
  * diante o `Sidebar` a substitui. Breakpoint compartilhado com o `pb-16` do `main`
  * (reserva a altura desta barra) e com o cartão do tour guiado: ver PanelLayout.
- * Itens fora de `PRIMARY_BOTTOM_NAV_KEYS` ficam no diálogo "Mais", junto das telas de sistema, da
- * conta e da versão, que nessa largura não têm outro lugar.
+ * Itens fora de `PRIMARY_BOTTOM_NAV_KEYS` ficam no diálogo "Mais", junto de Configurações e da
+ * conta, que nessa largura não têm outro lugar. Nos editores de página e script a barra some.
  *
  * Tour guiado: o diálogo só monta os itens de overflow quando aberto, então o passo de um desses
  * itens não teria elemento visível para destacar. O botão "Mais" declara em
@@ -66,8 +67,15 @@ export function BottomNav({
     [hiddenKeys, role],
   );
   const { primary, overflow } = partitionBottomNav(items);
-  const moreItems = [...overflow, ...visibleSystemItems(role)];
-  const activeKey = sideNavKeyForPath(pathname);
+  const settings = settingsEntry(role);
+  const inSettings = isSettingsAreaPath(pathname);
+  // Equipe fica dentro de Configurações; continua em `overflow` só para o tour achar o "Mais".
+  const moreItems = [
+    ...overflow.filter((item) => item.key !== "users"),
+    ...(settings ? [settings] : []),
+  ];
+  const activeKey = inSettings ? settings?.key : sideNavKeyForPath(pathname);
+  if (isEditorPath(pathname)) return null;
 
   return (
     <>
@@ -144,7 +152,6 @@ export function BottomNav({
               <AccountMenu {...account} />
             </div>
           ) : null}
-          <PanelFooter dictionary={dictionary} />
         </DialogContent>
       </Dialog>
     </>

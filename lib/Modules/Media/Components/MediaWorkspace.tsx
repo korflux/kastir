@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LayoutGrid, List } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import { useMutationLock } from "@/components/Shared/mutationLock";
+import { FolderChips } from "@/components/Shared/FolderChips";
+import { IconButton } from "@/components/Shared/IconButton";
+import { ListErrorBanner } from "@/components/Shared/ListErrorBanner";
+import { NoticeToast } from "@/components/Shared/NoticeToast";
 import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
+import { useFolderMoves } from "@/components/Shared/useFolderMoves";
+import { useListActions } from "@/components/Shared/useListActions";
 import { useRowSelection } from "@/components/Shared/useRowSelection";
-import { Button } from "@/components/ui/button";
 import { MediaDetailsPanel } from "@/lib/Modules/Media/Components/MediaDetailsPanel";
-import { MediaFolderFilter } from "@/lib/Modules/Media/Components/MediaFolderFilter";
 import { isWebpConvertible } from "@/lib/Modules/Media/Components/MediaGrid";
-import {
-  MediaLibrary,
-  MediaViewControls,
-} from "@/lib/Modules/Media/Components/MediaLibrary";
+import { MediaLibrary } from "@/lib/Modules/Media/Components/MediaLibrary";
 import { MediaUploadDropzone } from "@/lib/Modules/Media/Components/MediaUploadDropzone";
 import type {
   FolderCopy,
@@ -22,10 +23,10 @@ import type {
   MediaDto,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import { requestJson, type ApiError } from "@/lib/requestJson";
-import type { BulkResult } from "@/lib/Modules/Shared/Bulk";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import { cn } from "@/lib/utils";
 
+const API = "/api/admin/media";
 const MEDIA_PAGE_SIZE = 8;
 type PendingConfirmation = { kind: "delete-media"; ids: string[] };
 
@@ -50,17 +51,6 @@ export function mergeMediaPages<T extends { id: string }>(
   });
 }
 
-/** Substitui contagens nas mensagens da barra sem duplicar texto por idioma. */
-function formatBulkCopy(
-  template: string,
-  values: Record<string, number>,
-): string {
-  return Object.entries(values).reduce(
-    (copy, [key, value]) => copy.replace(`{${key}}`, String(value)),
-    template,
-  );
-}
-
 /** Orquestra filtros, seleção e ações entre os componentes focados de Mídia. */
 export function MediaWorkspace({
   bulkDictionary,
@@ -75,38 +65,36 @@ export function MediaWorkspace({
 }) {
   const [media, setMedia] = useState<MediaDto[]>([]);
   const [folders, setFolders] = useState<FolderDto[]>([]);
+  const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [mediaTotal, setMediaTotal] = useState(0);
   const [mediaPage, setMediaPage] = useState(1);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [bulkFolderId, setBulkFolderId] = useState("");
   const [activeMediaId, setActiveMediaId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const {
-    busyAction,
-    finish: finishMutation,
-    isBusy: mutationBusy,
-    start: beginMutation,
-  } = useMutationLock();
   const [error, setError] = useState<string | null>(null);
   // Sucesso some sozinho; erro (abaixo) fica fixo.
   const {
+    action: noticeAction,
     notice,
     show: showNotice,
     clear: clearNotice,
-  } = useDismissibleNotice();
+  } = useDismissibleNotice(4000);
   // Grid padrão; lista é só apresentação (sem persistir).
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(
     null,
   );
-  const [confirmationBusy, setConfirmationBusy] = useState(false);
   const mediaLenRef = useRef(0);
 
   const activeMedia = media.find((item) => item.id === activeMediaId) ?? null;
   const baseFolder = folders.find((folder) => folder.isBase) ?? null;
   const uploadFolderId = selectedFolderId ?? baseFolder?.id ?? "";
+  const countByFolder = useMemo(
+    () => new Map(Object.entries(folderCounts)),
+    [folderCounts],
+  );
   const hasMoreMedia = media.length < mediaTotal;
   const visibleIds = useMemo(() => media.map((item) => item.id), [media]);
   const selection = useRowSelection({
@@ -155,10 +143,11 @@ export function MediaWorkspace({
           return requestJson<{
             media: MediaDto[];
             folders: FolderDto[];
+            folderCounts: Record<string, number>;
             total: number;
             page: number;
             pageSize: number;
-          }>(`/api/admin/media?${params.toString()}`);
+          }>(`${API}?${params.toString()}`);
         };
         const payloads = await Promise.all(pagesToLoad.map(loadPage));
         const firstPayload = payloads[0]!;
@@ -168,6 +157,7 @@ export function MediaWorkspace({
 
         // O primeiro payload é a fonte única de folders e total da tela.
         setFolders(firstPayload.folders);
+        setFolderCounts(firstPayload.folderCounts);
         setMediaTotal(firstPayload.total);
         if (append) {
           setMedia((current) => {
@@ -218,7 +208,6 @@ export function MediaWorkspace({
   const selectFolder = (folderId: string | null) => {
     setSelectedFolderId(folderId);
     selection.clear();
-    setBulkFolderId("");
     setActiveMediaId(null);
     setMediaPage(1);
   };
@@ -231,95 +220,48 @@ export function MediaWorkspace({
     selection.toggle(mediaId);
   };
 
-  /** Convert por id — usado no Details e no botão hover do grid. */
-  const convertToWebp = async (mediaId?: string) => {
-    const targetId = mediaId ?? activeMedia?.id;
-    if (!targetId) return;
-    const target = media.find((item) => item.id === targetId);
-    if (!target || !isWebpConvertible(target)) return;
-    if (!beginMutation(`convert:${targetId}`)) return;
-    setError(null);
-    try {
-      await requestJson(`/api/admin/media/${targetId}/convert`, {
-        method: "POST",
-      });
-      showNotice(dictionary.processing);
-      await loadWorkspace({ refreshVisible: true });
-    } catch (convertError) {
-      setError((convertError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
+  /** Atualiza todas as páginas visíveis sem criar uma segunda cadeia de polling. */
+  const refreshVisible = useCallback(async () => {
+    await loadWorkspace({ refreshVisible: true });
+  }, [loadWorkspace]);
 
-  /** Converte os IDs carregados pelo endpoint canônico, preservando falhas. */
-  const convertSelected = async () => {
-    if (!selectedIds.length || !beginMutation("convert-bulk")) return;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>("/api/admin/media/bulk", {
-        method: "POST",
-        body: JSON.stringify({ action: "convert-webp", ids: selectedIds }),
-      });
-      selection.remove(result.ok);
-      await loadWorkspace({ refreshVisible: true });
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else if (result.ok.length) {
-        showNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-    } catch (convertError) {
-      setError((convertError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
+  const actions = useListActions({
+    bulkCopy: bulkDictionary,
+    bulkPath: `${API}/bulk`,
+    clearNotice,
+    deselect: selection.remove,
+    errorFallback: dictionary.error,
+    reload: refreshVisible,
+    setError,
+    showNotice,
+  });
+  const {
+    beginMutation,
+    busyAction,
+    finishMutation,
+    isBusy: mutationBusy,
+  } = actions;
+  const moves = useFolderMoves({
+    actions,
+    bulkPath: `${API}/bulk`,
+    folders,
+    items: media,
+    labels: folderDictionary,
+    moveOne: (id, folderId) =>
+      requestJson(`${API}/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ folderId }),
+      }),
+  });
 
-  /** Move os IDs visíveis para a pasta validada pelo serviço de mídia. */
-  const moveSelected = async () => {
-    if (!bulkFolderId || !selectedIds.length) return;
-    if (!beginMutation("move-bulk")) return;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>("/api/admin/media/bulk", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "move-folder",
-          ids: selectedIds,
-          folderId: bulkFolderId,
-        }),
-      });
-      selection.remove(result.ok);
-      await loadWorkspace({ refreshVisible: true });
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else if (result.ok.length) {
-        showNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-      setBulkFolderId("");
-    } catch (moveError) {
-      setError((moveError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
+  /** Converte o arquivo aberto; a troca termina em segundo plano e o polling a acompanha. */
+  const convertToWebp = (target: MediaDto) => {
+    if (!isWebpConvertible(target)) return;
+    void actions.run(
+      `convert:${target.id}`,
+      () => requestJson(`${API}/${target.id}/convert`, { method: "POST" }),
+      { notice: () => ({ message: dictionary.processing }) },
+    );
   };
 
   /** Abre confirmação somente quando existe ao menos uma mídia para excluir. */
@@ -328,59 +270,18 @@ export function MediaWorkspace({
     setConfirmation({ kind: "delete-media", ids });
   };
 
-  /** Executa o delete confirmado e recarrega exatamente o conjunto carregado. */
-  const performDeleteMedia = async (ids: string[]) => {
-    if (!beginMutation("delete")) return false;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>("/api/admin/media/bulk", {
-        method: "POST",
-        body: JSON.stringify({ action: "delete", ids }),
-      });
-      selection.remove(result.ok);
-      setActiveMediaId(null);
-      await loadWorkspace({ refreshVisible: true });
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else if (result.ok.length) {
-        showNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-    } catch (deleteError) {
-      setError((deleteError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-    return true;
-  };
-
-  /** Executa a exclusão em lote somente após a confirmação explícita. */
+  /** Executa a exclusão somente após a confirmação explícita. */
   const runConfirmation = async () => {
     if (!confirmation) return;
-    setConfirmationBusy(true);
-    try {
-      if (await performDeleteMedia(confirmation.ids)) setConfirmation(null);
-    } finally {
-      setConfirmationBusy(false);
+    if (await actions.runBulk({ action: "delete", ids: confirmation.ids })) {
+      setActiveMediaId(null);
     }
+    setConfirmation(null);
   };
 
   const bulkDeleteNeedsPhrase = Boolean(
     confirmation && confirmation.ids.length > 1,
   );
-
-  /** Atualiza todas as páginas visíveis sem criar uma segunda cadeia de polling. */
-  const refreshVisible = useCallback(async () => {
-    await loadWorkspace({ refreshVisible: true });
-  }, [loadWorkspace]);
 
   /** Atualiza uma mídia sem invalidar seleção, paginação ou as demais áreas. */
   const updateMedia = useCallback((updated: MediaDto) => {
@@ -410,26 +311,15 @@ export function MediaWorkspace({
       mutationBusy={mutationBusy}
       uploadBusy={busyAction === "upload"}
       viewControls={
-        <>
-          <MediaFolderFilter
-            busyAction={busyAction}
-            dictionary={dictionary}
-            folderDictionary={folderDictionary}
-            folders={folders}
-            selectedFolderId={selectedFolderId}
-            mediaFolderIds={media.map((item) => item.folderId)}
-            onBeginMutation={beginMutation}
-            onFinishMutation={finishMutation}
-            onError={setError}
-            onRefresh={() => loadWorkspace({ page: 1 }).then(() => undefined)}
-            onSelect={selectFolder}
-          />
-          <MediaViewControls
-            dictionary={dictionary}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-          />
-        </>
+        <IconButton
+          icon={viewMode === "grid" ? List : LayoutGrid}
+          label={
+            viewMode === "grid" ? dictionary.viewAsList : dictionary.viewAsGrid
+          }
+          onClick={() =>
+            setViewMode((mode) => (mode === "grid" ? "list" : "grid"))
+          }
+        />
       }
       onBeginMutation={beginMutation}
       onFinishMutation={finishMutation}
@@ -447,29 +337,31 @@ export function MediaWorkspace({
         );
       }}
     >
-      {error ? (
-        <div
-          className="border-destructive/40 bg-destructive/10 text-destructive flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
-          role="alert"
-        >
-          <span>{error}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void loadWorkspace()}
-          >
-            {dictionary.retry}
-          </Button>
-        </div>
-      ) : null}
-      {notice ? (
-        <div
-          className="border-primary/30 bg-primary/10 text-primary shrink-0 rounded-lg border px-3 py-2 text-sm"
-          role="status"
-        >
-          {notice}
-        </div>
-      ) : null}
+      <ListErrorBanner
+        error={error}
+        retryLabel={dictionary.retry}
+        onRetry={() => void loadWorkspace()}
+      />
+      <FolderChips
+        basePath={`${API}/folders`}
+        beginMutation={beginMutation}
+        busy={mutationBusy}
+        confirm={{
+          title: dictionary.confirmFolderDeleteTitle,
+          description: dictionary.confirmFolderDeleteDescription,
+          working: dictionary.working,
+        }}
+        counts={countByFolder}
+        errorFallback={dictionary.error}
+        finishMutation={finishMutation}
+        folders={folders}
+        labels={folderDictionary}
+        selectedId={selectedFolderId}
+        onDropItem={(id, folderId) => moves.move([id], folderId)}
+        onError={setError}
+        onRefresh={() => loadWorkspace({ page: 1 })}
+        onSelect={selectFolder}
+      />
 
       {/*
         Os detalhes só ocupam espaço com um arquivo aberto: coluna à direita de `xl` em diante; abaixo,
@@ -488,8 +380,6 @@ export function MediaWorkspace({
             busyAction={busyAction}
             canBulk={canBulk}
             dictionary={dictionary}
-            bulkFolderId={bulkFolderId}
-            folders={folders}
             hasMoreMedia={hasMoreMedia}
             loading={loading}
             loadingMore={loadingMore}
@@ -498,12 +388,15 @@ export function MediaWorkspace({
             selectionAtLimit={selection.atLimit}
             someSelected={selection.someSelected}
             viewMode={viewMode}
-            onConvert={(mediaId) => void convertToWebp(mediaId)}
-            onConvertSelected={() => void convertSelected()}
+            onConvertSelected={() =>
+              void actions.runBulk({
+                action: "convert-webp",
+                ids: [...selectedIds],
+              })
+            }
             onDeleteSelected={requestDeleteMedia}
-            onBulkFolderChange={setBulkFolderId}
             onClearSelection={selection.clear}
-            onMoveSelected={() => void moveSelected()}
+            onMoveSelected={() => moves.openDialog([...selectedIds], true)}
             onLoadMore={loadMore}
             onOpenDetails={openMediaDetails}
             onRefresh={refreshVisible}
@@ -512,19 +405,19 @@ export function MediaWorkspace({
           />
         </div>
         {activeMedia ? (
-          <div className="min-h-0 w-full xl:w-72 xl:shrink-0">
+          <div className="min-h-0 w-full xl:w-80 xl:shrink-0">
             <MediaDetailsPanel
               key={activeMedia.id}
               activeMedia={activeMedia}
               busyAction={busyAction}
               dictionary={dictionary}
-              folders={folders}
               onBeginMutation={beginMutation}
               onFinishMutation={finishMutation}
               onClose={() => setActiveMediaId(null)}
-              onConvert={() => void convertToWebp()}
+              onConvert={() => convertToWebp(activeMedia)}
               onDelete={requestDeleteMedia}
               onError={setError}
+              onMove={() => moves.openDialog([activeMedia.id])}
               onMediaChange={updateMedia}
               onNotice={showNotice}
               onRefresh={refreshVisible}
@@ -533,8 +426,15 @@ export function MediaWorkspace({
         ) : null}
       </div>
 
+      {moves.dialog}
+      <NoticeToast
+        action={noticeAction}
+        closeLabel={dictionary.close}
+        notice={notice}
+        onClose={clearNotice}
+      />
       <ConfirmDialog
-        busy={confirmationBusy}
+        busy={mutationBusy}
         busyLabel={dictionary.working}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
@@ -553,7 +453,7 @@ export function MediaWorkspace({
         title={dictionary.confirmDeleteTitle}
         onConfirm={() => void runConfirmation()}
         onOpenChange={(open) => {
-          if (!open && !confirmationBusy) setConfirmation(null);
+          if (!open && !mutationBusy) setConfirmation(null);
         }}
       />
     </MediaUploadDropzone>

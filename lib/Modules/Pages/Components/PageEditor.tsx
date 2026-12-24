@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import {
   autocompletion,
@@ -60,22 +66,23 @@ import {
 import { tags } from "@lezer/highlight";
 
 import { MediaPickerDialog } from "@/components/Shared/MediaPickerDialog";
+import { NoticeToast } from "@/components/Shared/NoticeToast";
 import { usePanelCommonCopy } from "@/components/Shared/PanelCommonCopy";
-import { Button } from "@/components/ui/button";
 
 import { mediaReferenceGutter } from "./mediaReferenceGutter";
-import type { MediaReferenceRange } from "./mediaReferenceRanges";
+import {
+  findMediaReferenceRanges,
+  type MediaReferenceRange,
+} from "./mediaReferenceRanges";
 
-// VS Code Dark+ / One Dark inspired palette — same hex family in both panel
-// themes since the syntax highlight sits on top of the shared card background,
-// not the OS light/dark toggle.
+/** Cores da sintaxe, por tema: as variáveis `--code-*` ficam em `app/globals.css`. */
 const SYNTAX_COLORS = {
-  tag: "#569cd6",
-  attribute: "#9cdcfe",
-  string: "#ce9178",
-  comment: "#6a9955",
-  keyword: "#c586c0",
-  number: "#b5cea8",
+  tag: "var(--code-tag)",
+  attribute: "var(--code-attribute)",
+  string: "var(--code-string)",
+  comment: "var(--code-comment)",
+  keyword: "var(--code-keyword)",
+  number: "var(--code-number)",
 };
 
 export const syntaxHighlightStyle = HighlightStyle.define([
@@ -467,7 +474,12 @@ function isDocumentDark(): boolean {
   return document.documentElement.classList.contains("dark");
 }
 
+/** Abre a troca da imagem na posição `index` entre as referências do código (lista "Imagens"). */
+export type PageEditorHandle = { swapImage: (index: number) => void };
+
 export function PageEditor({
+  ref,
+  hidden = false,
   value,
   onChange,
   ariaLabel = "Page HTML, CSS and JavaScript content",
@@ -485,6 +497,9 @@ export function PageEditor({
   mediaCancelLabel,
   mediaCloseLabel,
 }: {
+  ref?: Ref<PageEditorHandle>;
+  /** Esconde o código sem desmontar: preserva desfazer, seleção, rolagem e a troca de imagem. */
+  hidden?: boolean;
   value: string;
   onChange: (value: string) => void;
   ariaLabel?: string;
@@ -515,6 +530,35 @@ export function PageEditor({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  /** Abre o seletor para as referências dadas, com o endereço atual de cada uma. */
+  const openSwap = (ranges: MediaReferenceRange[], index: number) => {
+    const current = viewRef.current;
+    if (!current) return;
+    setSwap({
+      targets: ranges.map((range) => ({
+        ...range,
+        url: current.state.sliceDoc(range.from, range.to),
+      })),
+      index,
+    });
+  };
+
+  useImperativeHandle(ref, () => ({
+    swapImage(index) {
+      const range = findMediaReferenceRanges(
+        viewRef.current?.state.doc.toString() ?? "",
+      )[index];
+      if (range) openSwap([range], 0);
+    },
+  }));
+
+  const undoSwap = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    undo(view);
+    view.focus();
+  };
 
   useEffect(() => {
     fillRef.current = fill;
@@ -563,17 +607,7 @@ export function PageEditor({
         ]),
         html(),
         syntaxHighlighting(syntaxHighlightStyle),
-        mediaReferenceGutter((ranges, index) => {
-          const current = viewRef.current;
-          if (!current) return;
-          setSwap({
-            targets: ranges.map((range) => ({
-              ...range,
-              url: current.state.sliceDoc(range.from, range.to),
-            })),
-            index,
-          });
-        }, swapHintRef.current),
+        mediaReferenceGutter(openSwap, swapHintRef.current),
         keymap.of([indentWithTab]),
         editorPlaceholder(placeholderRef.current),
         themeCompartment.of(createPanelEditorTheme(isDocumentDark(), fillMode)),
@@ -622,49 +656,40 @@ export function PageEditor({
   }, [value]);
 
   return (
-    <div
-      className={
-        fill
-          ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
-          : "border-border bg-card text-card-foreground overflow-hidden rounded-lg border"
-      }
-    >
+    <>
       <div
         className={
-          fill
-            ? // Cadeia h-full até o .cm-editor — preenche a coluna do DetailsPanel.
-              "flex min-h-0 flex-1 cursor-text flex-col [&_.cm-editor]:h-full [&_.cm-editor]:min-h-0"
-            : "min-h-[28rem] cursor-text [&_.cm-editor]:h-[28rem] [&_.cm-editor]:max-h-[28rem]"
+          hidden
+            ? "hidden"
+            : fill
+              ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-transparent"
+              : "border-border bg-card text-card-foreground overflow-hidden rounded-lg border"
         }
-        onClick={() => viewRef.current?.focus()}
       >
         <div
-          className={fill ? "min-h-0 flex-1 [&_.cm-editor]:h-full" : undefined}
-          ref={containerRef}
-        />
+          className={
+            fill
+              ? // Cadeia h-full até o .cm-editor — preenche a tela do editor.
+                "flex min-h-0 flex-1 cursor-text flex-col [&_.cm-editor]:h-full [&_.cm-editor]:min-h-0"
+              : "min-h-[28rem] cursor-text [&_.cm-editor]:h-[28rem] [&_.cm-editor]:max-h-[28rem]"
+          }
+          onClick={() => viewRef.current?.focus()}
+        >
+          <div
+            className={
+              fill ? "min-h-0 flex-1 [&_.cm-editor]:h-full" : undefined
+            }
+            ref={containerRef}
+          />
+        </div>
       </div>
 
-      {swapped ? (
-        <div
-          className="border-border flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1 text-xs"
-          role="status"
-        >
-          {copy?.swapped ?? "Image swapped."}
-          <Button
-            size="xs"
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              const view = viewRef.current;
-              if (!view) return;
-              undo(view);
-              view.focus();
-            }}
-          >
-            {copy?.undo ?? "Undo"}
-          </Button>
-        </div>
-      ) : null}
+      <NoticeToast
+        action={{ label: copy?.undo ?? "Undo", onAction: undoSwap }}
+        closeLabel={mediaCloseLabel}
+        notice={swapped ? (copy?.swapped ?? "Image swapped.") : null}
+        onClose={() => setSwapped(false)}
+      />
 
       <MediaPickerDialog
         cancelLabel={mediaCancelLabel}
@@ -699,6 +724,6 @@ export function PageEditor({
           setSwap(null);
         }}
       />
-    </div>
+    </>
   );
 }

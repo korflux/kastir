@@ -73,9 +73,6 @@ export type MediaDatabase = {
       take?: number;
     }): Promise<MediaFileRecord[]>;
     count?(args?: { where?: MediaWhere }): Promise<number>;
-    aggregate?(args: {
-      _sum: { sizeBytes: true };
-    }): Promise<{ _sum: { sizeBytes: number | null } }>;
     create(args: { data: MediaFileRecord }): Promise<MediaFileRecord>;
     update(args: {
       where: { id: string };
@@ -1014,28 +1011,7 @@ export class MediaService {
       throw error;
     }
   }
-
-  /** Overview da Home: total de arquivos + soma de bytes. */
-  async countOverview(): Promise<MediaOverview> {
-    if (this.database.mediaFile.count && this.database.mediaFile.aggregate) {
-      const [total, sum] = await Promise.all([
-        this.database.mediaFile.count(),
-        this.database.mediaFile.aggregate({ _sum: { sizeBytes: true } }),
-      ]);
-      return { total, totalSizeBytes: sum._sum.sizeBytes ?? 0 };
-    }
-    const all = await this.database.mediaFile.findMany();
-    return {
-      total: all.length,
-      totalSizeBytes: all.reduce((acc, file) => acc + (file.sizeBytes ?? 0), 0),
-    };
-  }
 }
-
-export type MediaOverview = {
-  total: number;
-  totalSizeBytes: number;
-};
 
 export const mediaService = new MediaService();
 

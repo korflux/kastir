@@ -603,20 +603,6 @@ export class UsersService {
       });
     });
   }
-
-  /** Overview da Home: total de usuários + admins (sem Master no subtotal). */
-  async countOverview(): Promise<UsersOverview> {
-    const [total, adminCount] = await Promise.all([
-      this.database.user.count({}),
-      this.database.user.count({ where: { role: "ADMIN", isMaster: false } }),
-    ]);
-    return { total, adminCount };
-  }
 }
-
-export type UsersOverview = {
-  total: number;
-  adminCount: number;
-};
 
 export const usersService = new UsersService();

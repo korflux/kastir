@@ -1,5 +1,6 @@
 import { PageEditorScreen } from "@/lib/Modules/Pages/Components/PageEditorScreen";
 import { requirePanelAccess } from "@/lib/Modules/Panel/Authorization";
+import { getPublicOrigin } from "@/lib/Modules/Settings/publicOrigin";
 import { settingsService } from "@/lib/Modules/Settings/Service";
 import { env } from "@/lib/env";
 import { getPanelDictionary } from "@/lib/i18n/panel";
@@ -24,10 +25,15 @@ export default async function PageRoute({
   // Retenção e formatos de data do site: o bloco Versões mostra "X de <limite>" e datas no
   // fuso e formato configurados, como as listagens.
   const settings = await settingsService.getSettings();
+  const publicOrigin = getPublicOrigin({
+    siteUrl: settings.siteUrl,
+    fallbackOrigin: env.BETTER_AUTH_URL,
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PageEditorScreen
+        addressPrefix={`${publicOrigin.replace(/^https?:\/\//, "")}/`}
         dictionary={dictionary.pages}
         formatSettings={{
           timezone: settings.timezone,

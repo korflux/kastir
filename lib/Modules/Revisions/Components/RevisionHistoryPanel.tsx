@@ -163,7 +163,7 @@ export function RevisionHistoryPanel({
       data-testid="revision-history"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-medium" id="revision-history-heading">
+        <h3 className="sr-only" id="revision-history-heading">
           {copy.title}
         </h3>
         {showList ? (

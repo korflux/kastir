@@ -177,15 +177,18 @@ export function visibleSystemItems(
 }
 
 /**
- * Os dois grupos do menu lateral. Equipe é item de `MENU_ITEMS`, mas aparece em Sistema, entre
- * Conexões e Registro. Home sai daqui: é o "Ver site" do rodapé.
+ * Conteúdo do site e telas do sistema. O menu lateral mostra o primeiro grupo e resume o segundo em
+ * `settingsEntry`; a busca (Ctrl K) leva a todos. Equipe é item de `MENU_ITEMS`, mas vive em
+ * Configurações, e por isso não some com "Personalizar menu". Home sai daqui: é o "Ver site".
  */
 export function groupSideNav(
   role: EffectiveRole,
   hiddenKeys: readonly string[] = [],
 ): { content: PanelNavItem[]; system: PanelNavItem[] } {
   const menu = visibleMenuItems(role).filter(
-    (item) => item.key !== "home" && !hiddenKeys.includes(item.key),
+    (item) =>
+      item.key !== "home" &&
+      (item.key === "users" || !hiddenKeys.includes(item.key)),
   );
   const [connections, ...rest] = visibleSystemItems(role);
   return {
@@ -209,7 +212,21 @@ export function sideNavKeyForPath(
   return system?.key ?? findMenuItemForPath(path)?.key;
 }
 
-/** Tela de edição de uma página, script ou split test: ali o menu lateral recolhe. */
+/**
+ * Entrada única das telas do sistema no menu: Configurações para quem a acessa; para o Editor, a
+ * própria tela de Agentes, a única que ele tem.
+ */
+export function settingsEntry(role: EffectiveRole): PanelNavItem | undefined {
+  const system = visibleSystemItems(role);
+  return system.find((item) => item.key === "settings") ?? system[0];
+}
+
+/** Telas que dividem o menu interno de Configurações: Equipe e tudo em `/admin/settings`. */
+export function isSettingsAreaPath(pathname: string): boolean {
+  return /^\/admin\/(users|settings)(\/|$)/.test(pathname);
+}
+
+/** Editor de página ou script: a navegação do painel sai da tela para dar lugar ao conteúdo. */
 export function isEditorPath(pathname: string): boolean {
-  return /^\/admin\/(pages|custom-code|split-tests)\/[^/]+/.test(pathname);
+  return /^\/admin\/(pages|custom-code)\/[^/]+/.test(pathname);
 }

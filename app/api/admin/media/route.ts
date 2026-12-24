@@ -4,6 +4,7 @@ import { getMediaApiContext, mediaApiError } from "@/lib/Modules/Media/Api";
 import { mediaFolderService } from "@/lib/Modules/Media/FolderService";
 import { mediaService } from "@/lib/Modules/Media/Service";
 import type { MediaFileRecord } from "@/lib/Modules/Media/Types";
+import { countMediaByFolder } from "@/lib/Modules/Media/Usage";
 import {
   assertPanelMultipartLength,
   PanelMutationBodyError,
@@ -51,13 +52,15 @@ export async function GET(request: Request) {
         100,
         Math.max(1, Number.parseInt(pageSizeRaw ?? "8", 10) || 8),
       );
-      const [result, folders] = await Promise.all([
+      const [result, folders, folderCounts] = await Promise.all([
         mediaService.listMediaPaginated({ ...listOpts, page, pageSize }),
         mediaFolderService.listFolders(),
+        countMediaByFolder(),
       ]);
       return NextResponse.json({
         media: result.items,
         folders,
+        folderCounts,
         total: result.total,
         page: result.page,
         pageSize: result.pageSize,

@@ -11,12 +11,6 @@ export function formatGreeting(template: string, name: string): string {
   return template.replaceAll("{name}", () => name);
 }
 
-/** MB arredondado pro subtítulo de Medias ("files 183 MB"). */
-export function formatSizeMb(bytes: number): number {
-  if (!Number.isFinite(bytes) || bytes <= 0) return 0;
-  return Math.round(bytes / (1024 * 1024));
-}
-
 export function fillTemplate(
   template: string,
   values: Record<string, string | number>,

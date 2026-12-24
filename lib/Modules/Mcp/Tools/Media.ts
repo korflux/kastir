@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { mediaFolderService } from "@/lib/Modules/Media/FolderService";
 import { mediaService } from "@/lib/Modules/Media/Service";
+import { findMediaUses } from "@/lib/Modules/Media/Usage";
 import {
   createMediaFolderSchema,
   MEDIA_ALT_MAX_LENGTH,
@@ -210,7 +211,8 @@ export async function getMcpMedia(
   input: MediaIdInput,
 ): Promise<Record<string, unknown>> {
   requireReadScope(context);
-  return mediaDetail(await mediaService.getMedia(input.mediaId));
+  const media = await mediaService.getMedia(input.mediaId);
+  return { ...mediaDetail(media), usedIn: await findMediaUses(media.id) };
 }
 
 export async function downloadMcpMedia(
@@ -383,7 +385,7 @@ export function registerMediaTools(
       {
         title: "Get Media",
         description:
-          "Get one media metadata record (no processing tokens or filesystem paths).",
+          "Get one media metadata record, with usedIn: the pages and scripts whose draft or published content references the file. Check it before replacing.",
         inputSchema: mediaIdInputSchema,
         annotations: {
           readOnlyHint: true,

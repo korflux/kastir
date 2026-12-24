@@ -1,27 +1,22 @@
 "use client";
 
 import Image from "next/image";
-import { Pencil } from "lucide-react";
 
+import { folderDragProps } from "@/components/Shared/FolderChips";
+import type { MediaGridItem } from "@/lib/Modules/Media/Components/MediaGrid";
 import { cn } from "@/lib/utils";
-
-import {
-  isWebpConvertible,
-  type MediaGridItem,
-} from "@/lib/Modules/Media/Components/MediaGrid";
 
 /** Item de lista — inclui createdAt que o grid não precisa. */
 export type MediaListItem = MediaGridItem & {
   createdAt?: string;
 };
 
-/** Lista densa com as mesmas ações do MediaGrid (seleção/convert/details). */
+/** A mesma biblioteca em linhas, para quem procura por tamanho ou data. */
 export function MediaList({
   items,
   selectedIds = [],
   onToggle,
   onOpenDetails,
-  onConvert,
   selectionOnly = false,
   selectedLabel = "Select media",
   formatSize = (bytes) => bytes + " B",
@@ -31,9 +26,6 @@ export function MediaList({
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
   },
   statusLabel = (status) => status,
-  convertLabel = "Convert WebP",
-  convertingLabel = "Converting…",
-  convertingId = null,
   nameLabel = "Name",
   sizeLabel = "Size",
   dateLabel = "Date",
@@ -44,15 +36,11 @@ export function MediaList({
   selectedIds?: readonly string[];
   onToggle?: (id: string) => void;
   onOpenDetails?: (item: MediaListItem) => void;
-  onConvert?: (item: MediaListItem) => void;
   selectionOnly?: boolean;
   selectedLabel?: string | ((item: MediaListItem) => string);
   formatSize?: (bytes: number) => string;
   formatDate?: (item: MediaListItem) => string;
   statusLabel?: (status: MediaListItem["processingStatus"]) => string;
-  convertLabel?: string;
-  convertingLabel?: string;
-  convertingId?: string | null;
   nameLabel?: string;
   sizeLabel?: string;
   dateLabel?: string;
@@ -63,7 +51,7 @@ export function MediaList({
     <div className="overflow-x-auto" role="table">
       {/* Sem coluna dimensões — schema ainda não guarda width/height. */}
       <div
-        className="text-muted-foreground mb-1 grid min-w-[648px] grid-cols-[2.5rem_3rem_minmax(10rem,1.4fr)_5.5rem_7rem_auto] gap-3 px-1 text-sm"
+        className="text-muted-foreground mb-1 grid min-w-[648px] grid-cols-[2.5rem_3rem_minmax(10rem,1.4fr)_5.5rem_7rem] gap-3 px-1 text-sm"
         role="row"
       >
         <div role="columnheader" />
@@ -71,16 +59,12 @@ export function MediaList({
         <div role="columnheader">{nameLabel}</div>
         <div role="columnheader">{sizeLabel}</div>
         <div role="columnheader">{dateLabel}</div>
-        <div role="columnheader" />
       </div>
       <div className="divide-border min-w-[640px] divide-y" role="rowgroup">
         {items.map((item) => {
           const selected = selectedIds.includes(item.id);
           const image =
             item.category === "IMAGE_RASTER" || item.category === "IMAGE_SVG";
-          const canConvert =
-            !selectionOnly && onConvert && isWebpConvertible(item);
-          const converting = convertingId === item.id;
           const label =
             typeof selectedLabel === "function"
               ? selectedLabel(item)
@@ -88,12 +72,15 @@ export function MediaList({
 
           return (
             <div
+              key={item.id}
               className={cn(
-                "grid grid-cols-[2.5rem_3rem_minmax(10rem,1.4fr)_5.5rem_7rem_auto] items-center gap-3 py-2.5",
+                "grid grid-cols-[2.5rem_3rem_minmax(10rem,1.4fr)_5.5rem_7rem] items-center gap-3 py-2.5",
                 selected && "bg-primary/5",
               )}
+              {...(selectionOnly || selectionDisabled
+                ? {}
+                : folderDragProps(item.id))}
               data-testid="media-list-row"
-              key={item.id}
               role="row"
             >
               <div className="flex justify-center" role="cell">
@@ -150,12 +137,6 @@ export function MediaList({
                   }}
                 >
                   <span className="truncate font-medium">{item.name}</span>
-                  {!selectionOnly ? (
-                    <Pencil
-                      aria-hidden
-                      className="text-muted-foreground size-3.5 shrink-0 opacity-60"
-                    />
-                  ) : null}
                 </button>
               </div>
 
@@ -167,19 +148,6 @@ export function MediaList({
               </div>
               <div className="text-muted-foreground text-sm" role="cell">
                 {formatDate(item)}
-              </div>
-
-              <div className="flex justify-end" role="cell">
-                {canConvert ? (
-                  <button
-                    className="text-muted-foreground hover:text-foreground border-border rounded-full border px-2.5 py-1 text-[10px] font-medium whitespace-nowrap disabled:opacity-60"
-                    disabled={converting || selectionDisabled}
-                    type="button"
-                    onClick={() => onConvert(item)}
-                  >
-                    {converting ? convertingLabel : convertLabel}
-                  </button>
-                ) : null}
               </div>
             </div>
           );

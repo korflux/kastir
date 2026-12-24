@@ -1,232 +1,60 @@
 /**
- * Regras de estado do cabeçalho do editor de Pages e Scripts (fase 2: versões e publicação).
- *
- * Modelo: o switch No ar / Fora do ar é o "publicar"; o botão principal diz se mexe no ar
- * ("Salvar e publicar" com o item no ar, "Salvar" fora do ar, "Criar" em item novo) e o
- * menu ⋯ guarda as ações raras. Tudo aqui é puro (sem React, sem rede) e é a fonte única
- * consumida por PageEditorScreen, CustomCodeEditor e pelas listagens.
+ * Regras de estado dos editores de Páginas e Scripts. Tudo aqui é puro (sem React, sem rede) e é a
+ * fonte única de PageEditorScreen, CustomCodeEditor e das listagens.
  *
  * Seções deste arquivo:
- *   1. Cabeçalho: `getEditorHeaderState` e `statusSwitchLabelKey`.
- *   2. Linha Rascunho do bloco Versões: `draftRowState`.
- *   3. Ligar o switch: `turnOn` (salvar, publicar, ativar só na recusa) e seus apoios.
+ *   1. Barra: `getEditorHeaderState` ("Salvar" guarda, "Publicar" salva e põe no ar).
+ *   2. Linha Rascunho das Versões: `draftRowState`.
+ *   3. Pôr no ar: `turnOn` (salvar, publicar, ativar só na recusa) e seus apoios.
  *   4. Salvar com versão otimista: `attachExpectedUpdatedAt`, `isOptimisticSaveConflict`.
  *
- * Convenção de chaves de texto: os campos `label`, `disabledReason`, `versionInfo` e
- * `turnOnNoticeKey` devolvem a CHAVE do dicionário (`PublishingCopy` ou
- * `PanelDictionary["revisions"]`), para o componente fazer `copy[state.x]` sem tabela de
- * tradução própria. O tipo garante que a chave existe nos dois idiomas.
+ * `draftRowState` e `turnOnNoticeKey` devolvem a CHAVE do dicionário, para o componente fazer
+ * `copy[chave]`; o tipo garante que ela existe nos dois idiomas.
  */
 
 import type { PanelDictionary, PublishingCopy } from "@/lib/i18n/panel";
 
 /* -------------------------------------------------------------------------- */
-/* 1. Cabeçalho do editor                                                      */
+/* 1. Barra do editor                                                          */
 /* -------------------------------------------------------------------------- */
 
-/** Chave do rótulo do switch (No ar, Fora do ar, Fora do ar · nunca publicada). */
-export type SwitchLabelKey = Extract<
-  keyof PublishingCopy,
-  "switchLive" | "switchOff" | "switchNeverPublished"
->;
-
-/** Chave do rótulo do botão principal do cabeçalho. */
-export type PrimaryLabelKey = Extract<
-  keyof PublishingCopy,
-  "buttonCreate" | "buttonSave" | "buttonSaveAndPublish"
->;
-
-/** Motivo (chave de texto) de um controle do cabeçalho estar desabilitado. */
-export type HeaderReasonKey = Extract<
-  keyof PublishingCopy,
-  | "reasonInspecting"
-  | "reasonInvalidForm"
-  | "reasonNothingToSave"
-  | "reasonNothingToPublish"
-  | "reasonNewItem"
->;
-
-/** Linha de versão do menu ⋯: no ar, publicada porém fora do ar, ou nunca publicada. */
-export type MenuVersionInfoKey = Extract<
-  keyof PublishingCopy,
-  "menuLiveVersion" | "menuStoredVersion" | "menuNeverPublished"
->;
-
-/** Ação rara do menu ⋯. `preview` só existe para Pages. */
-export type HeaderMenuItem = "saveWithoutPublishing" | "preview";
-
-/** O que o componente sabe sobre o item e o formulário; tudo o mais é derivado. */
+/** O que a tela sabe sobre o item; a barra é derivada disto. */
 export type EditorStateInput = {
-  /** false enquanto o item ainda não existe no servidor (`/admin/pages/new`). */
-  hasResource: boolean;
-  /** O item já foi publicado alguma vez (ponteiro da versão publicada). */
-  hasPublishedRevision: boolean;
   /** O item está no ar agora (`status === "PUBLISHED"`). */
   live: boolean;
   /** Rascunho salvo difere da versão publicada. Vem do servidor, nunca de comparação local. */
   hasUnpublishedChanges: boolean;
-  /** Há edição ainda não salva no formulário. */
+  /** Há edição ainda não salva na tela (item novo conta como não salvo). */
   isDirty: boolean;
-  /** Comparação com uma versão aberta: o formulário e os controles ficam pausados. */
+  /** Comparação com uma versão aberta: os controles ficam pausados. */
   inspecting: boolean;
-  /** O formulário passa nas validações de salvar (nome, pasta, tamanho). */
-  formValid: boolean;
-  /** Pages tem Pré-visualizar no menu ⋯; Scripts não. */
-  canPreview: boolean;
 };
 
-/** Estado completo do cabeçalho; os componentes só renderizam, não decidem. */
+/** Estado da barra; o componente só mostra. */
 export type EditorHeaderState = {
-  /** Switch No ar / Fora do ar. Desligar nunca exige formulário válido; ligar exige. */
-  switch: {
-    on: boolean;
-    label: SwitchLabelKey;
-    enabled: boolean;
-    disabledReason: Extract<
-      HeaderReasonKey,
-      "reasonInspecting" | "reasonInvalidForm"
-    > | null;
-  };
-  /** Botão principal. `publishes` indica se o clique também atualiza o ar. */
-  primary: {
-    label: PrimaryLabelKey;
-    publishes: boolean;
-    enabled: boolean;
-    disabledReason: Exclude<HeaderReasonKey, "reasonNewItem"> | null;
-  };
-  /** Menu ⋯: trigger, linha de versão e as ações disponíveis (as indisponíveis não aparecem). */
-  menu: {
-    enabled: boolean;
-    disabledReason: Extract<
-      HeaderReasonKey,
-      "reasonInspecting" | "reasonNewItem"
-    > | null;
-    versionInfo: MenuVersionInfoKey;
-    items: HeaderMenuItem[];
-  };
-  /** Indicador "Não salvo" ao lado do botão principal. */
-  showUnsavedIndicator: boolean;
-  /** Faixa "Há alterações salvas que ainda não estão no ar." (no ar, salvo, sem edição). */
-  showPendingBanner: boolean;
-  /** Dica de pausa ao lado do título enquanto compara. */
-  showPausedHint: boolean;
+  unsaved: boolean;
+  /** "Salvar" existe só com algo a salvar. */
+  canSave: boolean;
+  /** "Publicar" existe quando o ar não é o que está no editor, inclusive fora do ar. */
+  canPublish: boolean;
+  paused: boolean;
 };
 
 /**
- * Rótulo do switch a partir só do que a listagem também conhece: no ar, ou fora do ar
- * com ou sem versão publicada guardada.
+ * Decide o que a barra oferece. Formulário incompleto não esconde nem trava botão: o clique abre o
+ * diálogo de dados e diz o que falta, então nenhum controle fica apagado sem explicação.
  */
-export function statusSwitchLabelKey(state: {
-  live: boolean;
-  hasPublishedRevision: boolean;
-}): SwitchLabelKey {
-  if (state.live) return "switchLive";
-  return state.hasPublishedRevision ? "switchOff" : "switchNeverPublished";
-}
-
-/**
- * Decide switch, botão principal, menu ⋯, indicador e faixas para um estado do editor.
- *
- * Matriz (cada linha vale com e sem edição não salva; em comparação tudo pausa):
- *   - item novo ............ switch "nunca publicada" (ligar = criar e publicar), botão "Criar"
- *   - nunca publicada ...... switch "nunca publicada", botão "Salvar" (só com edição)
- *   - fora do ar ........... switch "Fora do ar", botão "Salvar" (só com edição)
- *   - no ar em dia ......... switch "No ar", botão "Salvar e publicar" desabilitado sem edição
- *   - no ar com alteração .. como acima, botão habilitado e faixa de alteração salva
- * Controle indisponível devolve o motivo; nenhum controle some por estado, exceto as
- * ações do menu ⋯, que simplesmente não são listadas quando não se aplicam.
- */
-export function getEditorHeaderState(
-  input: EditorStateInput,
-): EditorHeaderState {
-  const {
-    hasResource,
-    hasPublishedRevision,
-    live,
-    hasUnpublishedChanges,
-    isDirty,
-    inspecting,
-    formValid,
-    canPreview,
-  } = input;
-
-  // Switch: desligar só tira do ar (sem validar o formulário); ligar salva e publica o que
-  // está no editor, então precisa de formulário válido.
-  const switchReason = inspecting
-    ? "reasonInspecting"
-    : !live && !formValid
-      ? "reasonInvalidForm"
-      : null;
-
-  // Botão principal: "o que ele faz" depende de existir, e de estar no ar.
-  let primaryLabel: PrimaryLabelKey;
-  let primaryReason: Exclude<HeaderReasonKey, "reasonNewItem"> | null;
-  if (!hasResource) {
-    primaryLabel = "buttonCreate";
-    primaryReason = inspecting
-      ? "reasonInspecting"
-      : !formValid
-        ? "reasonInvalidForm"
-        : null;
-  } else if (live) {
-    const pending = isDirty || hasUnpublishedChanges;
-    primaryLabel = "buttonSaveAndPublish";
-    primaryReason = inspecting
-      ? "reasonInspecting"
-      : !pending
-        ? "reasonNothingToPublish"
-        : !formValid
-          ? "reasonInvalidForm"
-          : null;
-  } else {
-    primaryLabel = "buttonSave";
-    primaryReason = inspecting
-      ? "reasonInspecting"
-      : !isDirty
-        ? "reasonNothingToSave"
-        : !formValid
-          ? "reasonInvalidForm"
-          : null;
-  }
-
-  // Menu ⋯: ações que salvam só são oferecidas com formulário válido.
-  const menuReason = inspecting
-    ? "reasonInspecting"
-    : !hasResource
-      ? "reasonNewItem"
-      : null;
-  const items: HeaderMenuItem[] = [];
-  if (live && isDirty && formValid) items.push("saveWithoutPublishing");
-  if (canPreview && hasResource && (!isDirty || formValid)) {
-    items.push("preview");
-  }
-
+export function getEditorHeaderState({
+  live,
+  hasUnpublishedChanges,
+  isDirty,
+  inspecting,
+}: EditorStateInput): EditorHeaderState {
   return {
-    switch: {
-      on: live,
-      label: statusSwitchLabelKey({ live, hasPublishedRevision }),
-      enabled: switchReason === null,
-      disabledReason: switchReason,
-    },
-    primary: {
-      label: primaryLabel,
-      publishes: primaryLabel === "buttonSaveAndPublish",
-      enabled: primaryReason === null,
-      disabledReason: primaryReason,
-    },
-    menu: {
-      enabled: menuReason === null,
-      disabledReason: menuReason,
-      versionInfo: live
-        ? "menuLiveVersion"
-        : hasPublishedRevision
-          ? "menuStoredVersion"
-          : "menuNeverPublished",
-      items,
-    },
-    showUnsavedIndicator: isDirty,
-    showPendingBanner: live && hasUnpublishedChanges && !isDirty,
-    showPausedHint: inspecting,
+    unsaved: isDirty,
+    canSave: isDirty,
+    canPublish: !live || isDirty || hasUnpublishedChanges,
+    paused: inspecting,
   };
 }
 
@@ -264,7 +92,7 @@ export function draftRowState(state: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 3. Ligar o switch                                                           */
+/* 3. Pôr no ar                                                                  */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -296,7 +124,7 @@ export type TurnOnResult<T> = {
 };
 
 /**
- * "Ligar" o switch: coloca no ar exatamente o rascunho (o do editor, quando há edição).
+ * Põe no ar exatamente o rascunho (o do editor, quando há edição).
  *
  *   1. `save`, se informado: grava a edição. Resolve `null` quando falhou (o chamador já
  *      mostrou o erro) e então NADA é publicado e o resultado é `null`.
@@ -338,7 +166,7 @@ export async function turnOn<T>(steps: {
   return { saved: didSave, outcome: "activated", resource };
 }
 
-/** Chave do aviso de sucesso de um "ligar" (`PublishingCopy`). */
+/** Chave do aviso de sucesso de pôr no ar (`PublishingCopy`). */
 export type TurnOnNoticeKey = Extract<
   keyof PublishingCopy,
   "noticeSavedAndPublished" | "noticePublished" | "noticeBackLive"

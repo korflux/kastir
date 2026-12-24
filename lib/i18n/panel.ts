@@ -1,3 +1,8 @@
+import {
+  editorCopyEn,
+  editorCopyPtBr,
+  type EditorCopy,
+} from "@/lib/i18n/editorCopy";
 import { listCopyEn, listCopyPtBr, type ListCopy } from "@/lib/i18n/listCopy";
 import type { McpScope } from "@/lib/Modules/Mcp/Scopes";
 import {
@@ -11,44 +16,16 @@ import {
   NEW_PAGE_TEMPLATE_PT_BR,
 } from "@/lib/Modules/Pages/newPageTemplate";
 
-export type ActivationPromptCopy = {
-  title: string;
-  description: string;
-  keepDraft: string;
-};
-
-const ACTIVATION_PROMPT_EN: ActivationPromptCopy = {
-  title: "Activate now?",
-  description:
-    "This item is saved as a draft and is not live yet. Activate it now, or continue editing as a draft.",
-  keepDraft: "Continue as draft",
-};
-
-const ACTIVATION_PROMPT_PT_BR: ActivationPromptCopy = {
-  title: "Ativar agora?",
-  description:
-    "Este item foi salvo como rascunho e ainda não está no ar. Ative agora ou continue editando como rascunho.",
-  keepDraft: "Continuar rascunho",
-};
-
 /**
- * Textos do ciclo "no ar / fora do ar" de Pages e Scripts: switch, confirmação de tirar do
+ * Textos do ciclo "no ar / fora do ar" de Pages e Scripts: ações, confirmação de tirar do
  * ar, avisos de resultado e cabeçalho do editor. Listagens e editores só recebem o
  * dicionário do próprio módulo, por isso o bloco mora em `pages.publishing` e
  * `customCode.publishing` (mesmas chaves, textos de módulo nos campos de
  * `PublishingModuleCopy`).
  *
- * Os campos `switch*`, `button*`, `menu*` e `reason*` são as chaves devolvidas por
- * `getEditorHeaderState` (revisionEditorState.ts): o componente lê `copy[state.campo]`.
- * Placeholders: `{date}` e `{author}` (formatados pelo componente).
+ * Os textos da barra do editor (Salvar, Publicar, menu) ficam em `editorCopy.ts`.
  */
 export type PublishingCopy = {
-  /** Switch: estado no ar. */
-  switchLive: string;
-  /** Switch: fora do ar, com versão publicada guardada. */
-  switchOff: string;
-  /** Switch: fora do ar e nunca publicada (texto com gênero do módulo). */
-  switchNeverPublished: string;
   /** Nome acessível do switch quando está fora do ar (a ação de ligar). */
   switchTurnOn: string;
   /** Nome acessível do switch quando está no ar (a ação de desligar). */
@@ -69,50 +46,23 @@ export type PublishingCopy = {
   noticeTakenOffline: string;
   noticeDraftSaved: string;
   noticeSavedNotPublished: string;
-  /** Botão principal do cabeçalho e seus estados ocupados. */
-  buttonSave: string;
-  buttonSaveAndPublish: string;
-  buttonCreate: string;
   buttonSaving: string;
   buttonPublishing: string;
-  /** Indicador de edição não salva e faixa de alteração salva não publicada. */
-  unsavedIndicator: string;
-  pendingBanner: string;
   /** Nome acessível e tooltip do trigger do menu ⋯. */
   moreActions: string;
-  /** Primeira linha do menu ⋯ (versão no ar, publicada fora do ar, nunca publicada). */
-  menuLiveVersion: string;
-  menuStoredVersion: string;
-  menuNeverPublished: string;
-  /** Ação "Salvar sem publicar" do menu ⋯ e sua linha de ajuda. */
-  menuSaveWithoutPublishing: string;
-  menuSaveWithoutPublishingHint: string;
   /** Motivos de um controle estar desabilitado (C4: nenhum bloqueio sem texto). */
   reasonInspecting: string;
-  reasonNothingToSave: string;
   reasonNothingToPublish: string;
   reasonInvalidForm: string;
-  reasonNewItem: string;
 };
 
 /** Campos de `PublishingCopy` cujo texto muda entre Pages e Scripts (gênero e vocabulário). */
 type PublishingModuleCopy = Pick<
   PublishingCopy,
-  | "switchNeverPublished"
-  | "menuNeverPublished"
-  | "unpublishDescription"
-  | "reasonInvalidForm"
+  "unpublishDescription" | "reasonInvalidForm"
 >;
 
-/** Pages acrescenta Pré-visualizar ao menu ⋯; Scripts não tem página própria. */
-export type PagesPublishingCopy = PublishingCopy & {
-  menuPreview: string;
-  menuPreviewHint: string;
-};
-
 const PUBLISHING_SHARED_EN: Omit<PublishingCopy, keyof PublishingModuleCopy> = {
-  switchLive: "Live",
-  switchOff: "Offline",
   switchTurnOn: "Put live",
   switchTurnOff: "Take offline",
   unpublishTitle: "Take offline?",
@@ -125,32 +75,18 @@ const PUBLISHING_SHARED_EN: Omit<PublishingCopy, keyof PublishingModuleCopy> = {
   noticeDraftSaved: "Draft saved. Still offline.",
   noticeSavedNotPublished:
     "Saved without publishing. The live version is unchanged.",
-  buttonSave: "Save",
-  buttonSaveAndPublish: "Save and publish",
-  buttonCreate: "Create",
   buttonSaving: "Saving…",
   buttonPublishing: "Publishing…",
-  unsavedIndicator: "Unsaved",
-  pendingBanner: "There are saved changes that are not live yet.",
   moreActions: "More actions",
-  menuLiveVersion: "Live version: {date} · {author}",
-  menuStoredVersion: "Published version (offline): {date} · {author}",
-  menuSaveWithoutPublishing: "Save without publishing",
-  menuSaveWithoutPublishingHint:
-    "Keeps your work; the live version only changes on the next Save and publish.",
   reasonInspecting: "Paused while comparing",
-  reasonNothingToSave: "Nothing to save.",
   reasonNothingToPublish:
     "Nothing to publish: what is in the editor is already live.",
-  reasonNewItem: "Available after you create it.",
 };
 
 const PUBLISHING_SHARED_PT_BR: Omit<
   PublishingCopy,
   keyof PublishingModuleCopy
 > = {
-  switchLive: "No ar",
-  switchOff: "Fora do ar",
   switchTurnOn: "Colocar no ar",
   switchTurnOff: "Tirar do ar",
   unpublishTitle: "Tirar do ar?",
@@ -163,24 +99,12 @@ const PUBLISHING_SHARED_PT_BR: Omit<
   noticeDraftSaved: "Rascunho salvo. Continua fora do ar.",
   noticeSavedNotPublished:
     "Salvo sem publicar. O ar continua com a versão anterior.",
-  buttonSave: "Salvar",
-  buttonSaveAndPublish: "Salvar e publicar",
-  buttonCreate: "Criar",
   buttonSaving: "Salvando…",
   buttonPublishing: "Publicando…",
-  unsavedIndicator: "Não salvo",
-  pendingBanner: "Há alterações salvas que ainda não estão no ar.",
   moreActions: "Mais ações",
-  menuLiveVersion: "Versão no ar: {date} · {author}",
-  menuStoredVersion: "Versão publicada (fora do ar): {date} · {author}",
-  menuSaveWithoutPublishing: "Salvar sem publicar",
-  menuSaveWithoutPublishingHint:
-    "Guarda o trabalho; o ar só muda no próximo Salvar e publicar.",
   reasonInspecting: "Pausado durante a comparação",
-  reasonNothingToSave: "Nada para salvar.",
   reasonNothingToPublish:
     "Nada para publicar: o que está no editor já está no ar.",
-  reasonNewItem: "Disponível depois de criar.",
 };
 
 export type PanelDictionary = {
@@ -221,14 +145,19 @@ export type PanelDictionary = {
     revokeHint: string;
   };
   mcpConnections: {
+    copyFailed: string;
+    connect: string;
+    connectTitle: string;
+    done: string;
+    viewPermissions: string;
+    viewActivity: string;
+    disconnect: string;
     title: string;
-    description: string;
     endpoint: string;
     created: string;
     lastTokenIssued: string;
     active: string;
     inactive: string;
-    revoke: string;
     revoking: string;
     empty: string;
     loading: string;
@@ -243,9 +172,7 @@ export type PanelDictionary = {
     copied: string;
     howTitle: string;
     how: Array<{ client: string; steps: string[] }>;
-    connected: string;
     by: string;
-    permissionsCount: string;
     emptyDetail: string;
     revokeTitle: string;
     revokeDescription: string;
@@ -272,18 +199,18 @@ export type PanelDictionary = {
     moveToTrash: string;
     convertWebp: string;
     delete: string;
-    save: string;
-    cancel: string;
-    working: string;
     success: string;
     partial: string;
     failed: string;
-    noPermission: string;
   };
   backup: {
-    exportDescription: string;
-    /** CTA do mockup ("Create a Snapshot"). */
-    createSnapshot: string;
+    makeNow: string;
+    more: string;
+    change: string;
+    autoTitle: string;
+    autoOn: string;
+    autoOff: string;
+    downloadTitle: string;
     exportWorking: string;
     exportCredentialsWarning: string;
     importTitle: string;
@@ -293,7 +220,6 @@ export type PanelDictionary = {
     importStage: string;
     importConfirm: string;
     importWorking: string;
-    historyTitle: string;
     historyEmpty: string;
     download: string;
     restore: string;
@@ -304,7 +230,6 @@ export type PanelDictionary = {
     targetOrigin: string;
     replacements: string;
     jobStatus: string;
-    refresh: string;
     error: string;
     successExport: string;
     successRestore: string;
@@ -318,8 +243,6 @@ export type PanelDictionary = {
     sessionEndedRestoreDescription: string;
     sessionEndedImportDescription: string;
     goToLogin: string;
-    /** Seção de agendamento de snapshot automático (fase 33). */
-    autoDescription: string;
     autoEnabled: string;
     autoIntervalDays: string;
     autoTime: string;
@@ -341,8 +264,6 @@ export type PanelDictionary = {
   };
   /** Textos de componentes compartilhados entre módulos (ver `PanelCommonCopyProvider`). */
   common: {
-    /** Título da coluna Details dos editores. */
-    details: string;
     /** Anunciado ao leitor de tela pela marca de campo obrigatório. */
     required: string;
     mediaPicker: {
@@ -354,29 +275,26 @@ export type PanelDictionary = {
       /** Troca de imagem no código: comparação, dica da miniatura e aviso com Desfazer. */
       current: string;
       replacement: string;
-      chooseBelow: string;
+      upload: string;
+      uploading: string;
+      uploadError: string;
       swapHint: string;
       swapped: string;
       undo: string;
     };
+    /** Editores de Páginas e Scripts (`lib/i18n/editorCopy.ts`). */
+    editor: EditorCopy;
     /** Listagens de Páginas, Scripts e Split tests (`lib/i18n/listCopy.ts`). */
     list: ListCopy;
   };
   shell: {
     brand: string;
     panel: string;
-    openMenu: string;
-    theme: string;
     switchToLight: string;
     switchToDark: string;
-    notifications: string;
     profile: string;
-    accessSite: string;
-    setup: string;
     more: string;
     closeMore: string;
-    /** Título do grupo de telas de sistema do menu lateral. */
-    system: string;
     /** Busca do painel (Ctrl K). */
     search: string;
     searchPlaceholder: string;
@@ -411,7 +329,6 @@ export type PanelDictionary = {
       EDITOR: string;
     };
     save: string;
-    saving: string;
     saved: string;
     invalidName: string;
     updateFailed: string;
@@ -420,10 +337,8 @@ export type PanelDictionary = {
   };
   footer: {
     version: string;
-    releases: string;
   };
   home: {
-    greeting: string;
     greetingMorning: string;
     greetingAfternoon: string;
     greetingEvening: string;
@@ -431,26 +346,12 @@ export type PanelDictionary = {
     /** Pendências de publicação. */
     pendingTitle: string;
     pendingEmpty: string;
-    pendingEmptyDetail: string;
     /** `{count}` itens além dos mostrados. */
     pendingMore: string;
     kindPage: string;
     kindScript: string;
     review: string;
     recentTitle: string;
-    recentEmpty: string;
-    viewAll: string;
-    siteTitle: string;
-    livePages: string;
-    activeScripts: string;
-    activeTests: string;
-    mediaFiles: string;
-    /** `{count}` arquivos e `{size}` em MB. */
-    mediaDetail: string;
-    people: string;
-    lastBackup: string;
-    noBackup: string;
-    agents: string;
     unavailable: string;
   };
   tour: {
@@ -470,40 +371,17 @@ export type PanelDictionary = {
     customCodeDescription: string;
     usersTitle: string;
     usersDescription: string;
-    logsTitle: string;
-    logsDescription: string;
   };
   pages: {
     title: string;
-    description: string;
     newPage: string;
     searchBy: string;
-    allPages: string;
-    /** Filtro de pasta da lista, sem pasta escolhida. */
-    allFolders: string;
-    folderDescription: string;
 
-    trashDescription: string;
-    titleLabel: string;
     /** Label do campo no editor (Figma: Name). */
     nameLabel: string;
-    pageColumn: string;
-    author: string;
-    /** Coluna na lixeira: quem moveu a página pro trash. */
-    deletedBy: string;
     folderLabel: string;
     createdAtLabel: string;
-    publishedAtLabel: string;
-    delete: string;
 
-    status: string;
-    activeSnippets: string;
-    published: string;
-    draft: string;
-    created: string;
-    deleted: string;
-    actions: string;
-    edit: string;
     /** Prévia dentro do painel: modo Página do editor e botão "Ver" da lista. */
     viewer: {
       modeLabel: string;
@@ -523,14 +401,7 @@ export type PanelDictionary = {
       retry: string;
       externalAssets: string;
     };
-    publicUrl: string;
-    copyUrl: string;
     back: string;
-    create: string;
-    folders: string;
-    trash: string;
-    deletedPages: string;
-    active: string;
 
     empty: string;
     loading: string;
@@ -539,8 +410,6 @@ export type PanelDictionary = {
     invalidForm: string;
     duplicate: string;
     moveToTrash: string;
-    quickEdit: string;
-    moveToFolder: string;
     confirmBulkTrashTitle: string;
     confirmBulkTrashDescription: string;
     confirmBulkPermanentTitle: string;
@@ -563,40 +432,32 @@ export type PanelDictionary = {
     confirmTrashDescription: string;
     confirmFolderDeleteTitle: string;
     confirmFolderDeleteDescription: string;
-    editorDescription: string;
     content: string;
     contentPlaceholder: string;
-    contentBytes: string;
     newPageTemplate: string;
     selectFolder: string;
-    seo: string;
-    seoTitle: string;
-    seoDescription: string;
-    seoKeyword: string;
     /** Switch, confirmação, avisos e cabeçalho do editor (fase 2). */
-    publishing: PagesPublishingCopy;
+    publishing: PublishingCopy;
   };
   media: {
+    usedIn: string;
+    usedNowhere: string;
+    usedInError: string;
+    moreDetails: string;
+    viewAsGrid: string;
+    viewAsList: string;
     title: string;
-    description: string;
-    allMedia: string;
-    allFolders: string;
-    folders: string;
-    folderDescription: string;
     upload: string;
     uploading: string;
-    chooseFiles: string;
     searchPlaceholder: string;
     empty: string;
     loading: string;
     error: string;
     retry: string;
     selected: string;
-    deleteSelected: string;
     delete: string;
     replace: string;
     convertToWebp: string;
-    convertAllToWebp: string;
     converting: string;
     copyLink: string;
     largeRaster: string;
@@ -604,18 +465,12 @@ export type PanelDictionary = {
     name: string;
     alt: string;
     descriptionLabel: string;
-    save: string;
     saving: string;
-    saved: string;
-    type: string;
     size: string;
-    status: string;
     ready: string;
     processing: string;
     failed: string;
     date: string;
-    viewGrid: string;
-    viewList: string;
     confirmDeleteTitle: string;
     confirmDeleteDescription: string;
     /** Frase exata exigida no delete em lote (2+). */
@@ -631,20 +486,25 @@ export type PanelDictionary = {
     moveToFolder: string;
   };
   settings: {
+    moreOptions: string;
+    dateFormats: string;
+    change: string;
+    done: string;
+    versionsKept: string;
+    versionsKeptValue: string;
+    cloudflareOn: string;
+    cloudflareOff: string;
     title: string;
     siteTitle: string;
     tagline: string;
-    taglineHelp: string;
     seoDescription: string;
     seoDescriptionHelp: string;
     favicon: string;
-    faviconHelp: string;
     faviconNone: string;
     selectMedia: string;
     clearMedia: string;
     url: string;
     urlHelp: string;
-    localization: string;
     siteLanguage: string;
     siteLanguageHelp: string;
     timezone: string;
@@ -653,11 +513,9 @@ export type PanelDictionary = {
     weekStartsOn: string;
     homePage: string;
     homePageNone: string;
-    homePageHelp: string;
     notFoundPage: string;
     /** Rótulo curto do mockup Settings ("404 Redirect"). */
     notFoundNone: string;
-    notFoundHelp: string;
     redirect404: string;
     /** Rótulo curto do mockup ("Redirect to Home Page"). */
     indexable: string;
@@ -671,7 +529,6 @@ export type PanelDictionary = {
     removeToken: string;
     cloudflareZoneId: string;
     webpConversion: string;
-    webpHelp: string;
     revisionRetentionLimit: string;
     revisionRetentionHelp: string;
     verifyPublished: string;
@@ -711,9 +568,7 @@ export type PanelDictionary = {
       backup: string;
     };
     sectionsLabel: string;
-    redirect404Help: string;
     indexableHelp: string;
-    sitemapHelp: string;
     allowAiCrawlersHelp: string;
     noResults: string;
     unsavedOne: string;
@@ -723,66 +578,27 @@ export type PanelDictionary = {
   };
   splitTests: {
     title: string;
-    description: string;
     newCampaign: string;
-    name: string;
-    /** Coluna da lista (Figma: Tests). */
-    testsColumn: string;
-    /** Coluna do editor de destinos (Figma: Page). */
-    pageColumn: string;
-    /** Coluna do editor de destinos (Figma: URL). */
-    urlColumn: string;
-    slug: string;
-    status: string;
-    /** ACTIVE no banco; UI/Figma: Published. */
-    published: string;
-    /** PAUSED no banco; UI/Figma: Draft — /s/slug → 404. */
-    draft: string;
+    defaultDestinationName: string;
+    /** `{count}` acessos somados. */
+    splitNote: string;
     publish: string;
     unpublish: string;
-    active: string;
-    paused: string;
-    activateCampaign: string;
-    pauseCampaign: string;
-    destinations: string;
-    /** Contagem na lista — ex.: "2 Urls". */
-    destinationsCount: string;
     destinationUrl: string;
     destinationLabel: string;
-    /** Seed do 1º destino ao criar campanha. */
-    defaultDestinationName: string;
-    /** Name + URL obrigatórios no form de destino. */
     destinationRequired: string;
-    newDestination: string;
     addDestination: string;
+    editDestination: string;
     removeDestination: string;
     pauseDestination: string;
+    pausedDestination: string;
     activateDestination: string;
-    editDestination: string;
-    saveDestination: string;
     cannotPauseLastActive: string;
     moveUp: string;
     moveDown: string;
-    theoretical: string;
-    real: string;
-    hits: string;
-    totalHits: string;
-    publicUrl: string;
     copyUrl: string;
-    copied: string;
     save: string;
     saved: string;
-    create: string;
-    edit: string;
-    quickEdit: string;
-    quickEditValidationError: string;
-    delete: string;
-    actions: string;
-    author: string;
-    created: string;
-    createdAtLabel: string;
-    updatedAtLabel: string;
-    search: string;
     searchBy: string;
     empty: string;
     loading: string;
@@ -790,11 +606,8 @@ export type PanelDictionary = {
     retry: string;
     back: string;
     working: string;
-    confirmDeleteTitle: string;
-    confirmDeleteDescription: string;
     confirmDeleteDestinationTitle: string;
     confirmDeleteDestinationDescription: string;
-    /** Soft delete (paridade Pages). */
     moveToTrash: string;
     confirmBulkTrashTitle: string;
     confirmBulkTrashDescription: string;
@@ -802,72 +615,48 @@ export type PanelDictionary = {
     confirmBulkPermanentDescription: string;
     confirmTrashTitle: string;
     confirmTrashDescription: string;
-    deletedCampaigns: string;
     restore: string;
     permanentlyDelete: string;
     confirmPermanentTitle: string;
     confirmPermanentDescription: string;
-    deleted: string;
-    deletedBy: string;
-    confirm: string;
     cancel: string;
-    /** Nome acessível do botão de fechar (X) dos diálogos deste módulo. */
     close: string;
-    atLeastOneDestination: string;
-    activationPrompt: ActivationPromptCopy;
   };
   customCode: {
+    onAllPages: string;
+    onOnePage: string;
+    onSomePages: string;
     title: string;
-    description: string;
     newSnippet: string;
     /** Canonical HTML seed for a brand-new script (base variant). */
     newScriptTemplate: string;
     /** Canonical popup seed for MCP `{ popup: true }` — not shown in the panel. */
     popupTemplate: string;
-    name: string;
-    /** Coluna da lista (Figma: Script). */
-    scriptColumn: string;
     location: string;
     header: string;
     bodyStart: string;
     bodyEnd: string;
     content: string;
-    priority: string;
     scope: string;
-    status: string;
     allPages: string;
     specificPages: string;
-    pages: string;
     selectPages: string;
     searchPages: string;
     save: string;
-    published: string;
-    draft: string;
     duplicate: string;
-    delete: string;
-    confirmDeleteTitle: string;
-    confirmDeleteDescription: string;
     /** Soft delete (paridade Pages). */
     moveToTrash: string;
-    quickEdit: string;
     confirmBulkTrashTitle: string;
     confirmBulkTrashDescription: string;
     confirmBulkPermanentTitle: string;
     confirmBulkPermanentDescription: string;
     confirmTrashTitle: string;
     confirmTrashDescription: string;
-    deletedScripts: string;
     restore: string;
     permanentlyDelete: string;
     confirmPermanentTitle: string;
     confirmPermanentDescription: string;
-    deleted: string;
-    deletedBy: string;
-    actions: string;
-    author: string;
     created: string;
-    updated: string;
-    searchSnippets: string;
     searchBy: string;
     loadMorePages: string;
     /** Estados do seletor de páginas do escopo (não reusam `empty`/`loading`/`error`, que falam de scripts). */
@@ -878,8 +667,6 @@ export type PanelDictionary = {
     loading: string;
     error: string;
     retry: string;
-    edit: string;
-    create: string;
     back: string;
     cancel: string;
     /** Nome acessível do botão de fechar (X) dos diálogos deste módulo. */
@@ -888,14 +675,7 @@ export type PanelDictionary = {
     chooseImage: string;
     selectImage: string;
     working: string;
-    quickEditValidationError: string;
-    contentHelp: string;
-    /** Sufixo do contador de bytes no rodapé do código do editor: `<bytes> <sufixo>` (limite de 2 MiB). */
-    contentLimit: string;
-    priorityHelp: string;
-    scopeHelp: string;
     trigger: string;
-    triggerHelp: string;
     triggerNone: string;
     triggerSelectorEvent: string;
     triggerPageLoad: string;
@@ -915,7 +695,6 @@ export type PanelDictionary = {
     triggerReferrerLabel: string;
     triggerReferrerPlaceholder: string;
     maxDisplaysLabel: string;
-    maxDisplaysHelp: string;
     displayResetDaysLabel: string;
     triggerValidationError: string;
     /** Switch, confirmação, avisos e cabeçalho do editor (fase 2). */
@@ -925,7 +704,6 @@ export type PanelDictionary = {
   };
   users: {
     title: string;
-    description: string;
     inviteTitle: string;
     inviteDescription: string;
     /** CTA ListHeader (Figma: + New User). */
@@ -937,7 +715,6 @@ export type PanelDictionary = {
     roleEditor: string;
     master: string;
     search: string;
-    searchBy: string;
     createInvite: string;
     inviteCreated: string;
     copyLink: string;
@@ -946,7 +723,6 @@ export type PanelDictionary = {
     editUser: string;
     saveUser: string;
     userSaved: string;
-    changeRole: string;
     resetPassword: string;
     resetLinkCreated: string;
     remove: string;
@@ -972,7 +748,6 @@ export type PanelDictionary = {
     linkHelp: string;
     done: string;
     you: string;
-    since: string;
     masterHelp: string;
     roleAdminHelp: string;
     roleEditorHelp: string;
@@ -980,8 +755,12 @@ export type PanelDictionary = {
     roleChanged: string;
   };
   logs: {
+    filter: string;
+    filterTitle: string;
+    removeFilter: string;
+    done: string;
+    close: string;
     title: string;
-    description: string;
     user: string;
     object: string;
     allUsers: string;
@@ -995,7 +774,6 @@ export type PanelDictionary = {
     previous: string;
     next: string;
     pageSummary: string;
-    totalCount: string;
     loading: string;
     empty: string;
     error: string;
@@ -1015,16 +793,26 @@ export type PanelDictionary = {
     yesterday: string;
   };
   folders: {
+    title: string;
+    all: string;
+    more: string;
+    createSub: string;
+    options: string;
+    inside: string;
+    noParent: string;
+    save: string;
+    move: string;
+    moveTitle: string;
+    cancel: string;
+    useColor: string;
+    customColor: string;
     create: string;
-    createRoot: string;
     name: string;
     color: string;
     rename: string;
-    moveToRoot: string;
     delete: string;
     reassignTo: string;
     reassignHint: string;
-    baseProtected: string;
     /** Nome acessível do botão de fechar (X) do diálogo de pasta. */
     close: string;
   };
@@ -1117,8 +905,6 @@ export type PanelDictionary = {
     backToEditing: string;
     restoreBlockedDirty: string;
     restoreBlockedIdentical: string;
-    /** Nota no topo do Details e rodapé do painel durante a comparação. */
-    formPausedNote: string;
     readOnlyFooter: string;
     /** Nome acessível da área de código somente leitura da comparação (distinto de `title`). */
     versionCode: string;
@@ -1135,7 +921,6 @@ export type PanelDictionary = {
     /** Avisos após restaurar e desfazer (ação "Desfazer" no aviso). */
     restored: string;
     undo: string;
-    undoing: string;
     undone: string;
   };
 };
@@ -1190,21 +975,26 @@ const dictionaries: Record<string, PanelDictionary> = {
       neverTitle: "Will never be able to",
       neverDelete: "Delete pages, scripts, tests, folders or media forever",
       technicalDetails: "Connection details",
-      revokeHint: "You can revoke this at any time in MCP connections.",
+      revokeHint: "You can revoke this at any time in Settings, Agents.",
     },
     mcpConnections: {
-      title: "MCP connections",
-      description: "AI agents that can work on this site.",
+      copyFailed: "Could not copy. Select the address and copy it.",
+      connect: "Connect",
+      connectTitle: "Connect an agent",
+      done: "Done",
+      viewPermissions: "See permissions",
+      viewActivity: "See in Activity",
+      disconnect: "Disconnect",
+      title: "Agents",
       endpoint: "Address for the agent",
       created: "Connected on",
       lastTokenIssued: "Last access issued",
       active: "Active",
       inactive: "Inactive",
-      revoke: "Revoke",
-      revoking: "Revoking…",
+      revoking: "Disconnecting…",
       empty: "No agent connected",
       loading: "Loading connections…",
-      error: "Unable to load MCP connections.",
+      error: "Unable to load the agents.",
       retry: "Try again",
       noTokenIssued: "No access issued yet",
       cancel: "Cancel",
@@ -1217,7 +1007,7 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Claude",
           steps: [
             "Open the Claude settings and go to Connectors.",
-            "Add a custom connector with the address above.",
+            "Add a custom connector with this address.",
             "Sign in to Kastir and authorize the access.",
           ],
         },
@@ -1225,7 +1015,7 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Codex",
           steps: [
             "Open the MCP server settings in Codex.",
-            "Add an HTTP server with the address above.",
+            "Add an HTTP server with this address.",
             "On the first connection, sign in to Kastir and authorize.",
           ],
         },
@@ -1233,16 +1023,15 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Other client",
           steps: [
             "Look for the remote MCP server option.",
-            "Use the address above. Authorization uses OAuth.",
+            "Use this address. Authorization uses OAuth.",
             "Sign in to Kastir and authorize the access.",
           ],
         },
       ],
-      connected: "Connected",
       by: "by {name}",
-      permissionsCount: "{count} permissions",
-      emptyDetail: "Follow the steps above to connect the first one.",
-      revokeTitle: "Revoke {client}?",
+      emptyDetail:
+        "Connect Claude or another agent and it can create pages for you.",
+      revokeTitle: "Disconnect {client}?",
       revokeDescription:
         "Its tokens are removed right away and the agent loses access.",
     },
@@ -1253,8 +1042,8 @@ const dictionaries: Record<string, PanelDictionary> = {
       media: "Media",
       scripts: "Scripts",
       splitTests: "Split tests",
-      users: "Users",
-      connections: "MCP connections",
+      users: "Team",
+      connections: "Agents",
       logs: "Activity log",
       settings: "Settings",
     },
@@ -1268,18 +1057,18 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToTrash: "Move to trash",
       convertWebp: "Convert WebP",
       delete: "Delete",
-      save: "Save",
-      cancel: "Cancel",
-      working: "Working…",
       success: "{count} item(s) completed.",
       partial: "{ok} completed; {failed} failed.",
       failed: "No item was completed.",
-      noPermission:
-        "Your role can view this list but cannot change these items.",
     },
     backup: {
-      exportDescription: "We keep the 5 most recent ones on this server.",
-      createSnapshot: "Back up now",
+      makeNow: "Back up now",
+      more: "More options",
+      change: "Change",
+      autoTitle: "Automatic backup",
+      autoOn: "Every {days} days, at {time}",
+      autoOff: "Off",
+      downloadTitle: "Download backup",
       exportWorking: "Backing up…",
       exportCredentialsWarning:
         "The file contains the users and their encrypted passwords. Keep it as a secret.",
@@ -1290,7 +1079,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       importStage: "Check file",
       importConfirm: "Import and Replace",
       importWorking: "Importing…",
-      historyTitle: "History",
       historyEmpty: "No backup yet.",
       download: "Download",
       restore: "Restore",
@@ -1300,7 +1088,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       targetOrigin: "Destination URL",
       replacements: "URL replacements",
       jobStatus: "Job status",
-      refresh: "Refresh",
       error: "Backup operation failed.",
       successExport: "Export ready.",
       successRestore: "Restore complete.",
@@ -1317,7 +1104,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       sessionEndedImportDescription:
         "The import replaced this installation's users, which signs everyone out on purpose — including you. This almost always means the import finished successfully. Sign in again and check the history to confirm.",
       goToLogin: "Go to login",
-      autoDescription: "Uses the same 5 places as the manual backups.",
       autoEnabled: "Back up on its own",
       autoIntervalDays: "Every (days)",
       autoTime: "Time of day",
@@ -1341,7 +1127,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       deleting: "Deleting…",
     },
     common: {
-      details: "Details",
       required: "required",
       mediaPicker: {
         folder: "Folder",
@@ -1349,29 +1134,26 @@ const dictionaries: Record<string, PanelDictionary> = {
         search: "Search media",
         empty: "No media found.",
         loading: "Loading…",
-        current: "Current",
+        current: "Current image",
         replacement: "New",
-        chooseBelow: "Choose below",
+        upload: "Upload from this computer",
+        uploading: "Uploading…",
+        uploadError: "Unable to upload the image.",
         swapHint: "Click to swap (Alt+Enter)",
         swapped: "Image swapped.",
         undo: "Undo",
       },
       list: listCopyEn,
+      editor: editorCopyEn,
     },
     shell: {
       brand: "Kastir",
       panel: "Panel",
-      openMenu: "Open panel menu",
-      theme: "Theme",
       switchToLight: "Switch to light theme",
       switchToDark: "Switch to dark theme",
-      notifications: "Notifications",
       profile: "Profile",
-      accessSite: "Access Site",
-      setup: "Setup",
       more: "More",
       closeMore: "Close more menu",
-      system: "System",
       search: "Search",
       searchPlaceholder: "Go to a screen or page",
       searchEmpty: "Nothing found.",
@@ -1406,7 +1188,6 @@ const dictionaries: Record<string, PanelDictionary> = {
         EDITOR: "Editor",
       },
       save: "Save name",
-      saving: "Saving…",
       saved: "Name updated.",
       invalidName: "Enter a name between 1 and 120 characters.",
       updateFailed: "Unable to update your name.",
@@ -1415,34 +1196,19 @@ const dictionaries: Record<string, PanelDictionary> = {
     },
     footer: {
       version: "Version",
-      releases: "View releases",
     },
     home: {
-      greeting: "Hi, {name}! What are we creating today?",
       greetingMorning: "Good morning, {name}.",
       greetingAfternoon: "Good afternoon, {name}.",
       greetingEvening: "Good evening, {name}.",
       newPage: "New page",
-      pendingTitle: "Waiting for you to publish",
+      pendingTitle: "To publish",
       pendingEmpty: "Everything is published",
-      pendingEmptyDetail: "The site matches what you last edited.",
-      pendingMore: "And {count} more",
+      pendingMore: "Show {count} more",
       kindPage: "Page",
       kindScript: "Script",
       review: "Review",
-      recentTitle: "Latest changes",
-      recentEmpty: "No changes recorded yet.",
-      viewAll: "View all",
-      siteTitle: "Site",
-      livePages: "Live pages",
-      activeScripts: "Active scripts",
-      activeTests: "Active tests",
-      mediaFiles: "Media",
-      mediaDetail: "{count} files, {size} MB",
-      people: "People",
-      lastBackup: "Last backup",
-      noBackup: "None yet",
-      agents: "Connected agents",
+      recentTitle: "What changed",
       unavailable: "Could not load",
     },
     tour: {
@@ -1466,38 +1232,16 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Manage snippets that are injected into published pages.",
       usersTitle: "Users",
       usersDescription: "Invite teammates and manage their panel roles.",
-      logsTitle: "Logs",
-      logsDescription: "Review the audit trail of changes made in the panel.",
     },
     pages: {
       title: "Pages",
-      description:
-        "Create static pages and publish them directly from the panel.",
       newPage: "New page",
       searchBy: "Search by",
-      allPages: "All pages",
-      allFolders: "All folders",
-      folderDescription: "Organize pages into nested folders.",
 
-      trashDescription: "Restore or permanently remove deleted pages.",
-      titleLabel: "Title",
       nameLabel: "Name",
-      pageColumn: "Page",
-      author: "Author",
-      deletedBy: "Deleted by",
       folderLabel: "Folder",
       createdAtLabel: "Created At",
-      publishedAtLabel: "Published At",
-      delete: "Delete",
 
-      status: "Status",
-      activeSnippets: "Active scripts",
-      published: "Published",
-      draft: "Draft",
-      created: "Created",
-      deleted: "Deleted",
-      actions: "Actions",
-      edit: "Edit",
       viewer: {
         modeLabel: "Editor view",
         code: "Code",
@@ -1517,14 +1261,7 @@ const dictionaries: Record<string, PanelDictionary> = {
         externalAssets:
           "Fonts, styles and scripts from other sites do not load in the preview. They work on the live page.",
       },
-      publicUrl: "Public URL",
-      copyUrl: "Copy URL",
       back: "Back to pages",
-      create: "Create page",
-      folders: "Folders",
-      trash: "Trash",
-      deletedPages: "Deleted Pages",
-      active: "Active pages",
 
       empty: "No pages in this folder yet.",
       loading: "Loading pages…",
@@ -1533,8 +1270,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       invalidForm: "Complete the title and folder fields.",
       duplicate: "Duplicate",
       moveToTrash: "Move to trash",
-      quickEdit: "Quick edit",
-      moveToFolder: "Move to folder",
       confirmBulkTrashTitle: "Move selected pages to trash?",
       confirmBulkTrashDescription:
         "{count} page(s) will leave the active list and can be restored later.",
@@ -1560,73 +1295,52 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmFolderDeleteTitle: "Delete folder?",
       confirmFolderDeleteDescription:
         "Pages and nested folders will be moved to Base.",
-      editorDescription:
-        "Edit the source that will be written to the public static file.",
       content: "HTML, CSS and JavaScript",
       contentPlaceholder: "Paste or type HTML, CSS and JavaScript here…",
-      contentBytes: "{count} bytes of 2 MiB",
       // Canonical HTML lives in Pages/newPageTemplate — panel only reuses it.
       newPageTemplate: NEW_PAGE_TEMPLATE_EN,
       selectFolder: "Select a folder",
-      seo: "SEO metadata",
-      seoTitle: "SEO title",
-      seoDescription: "SEO description",
-      seoKeyword: "SEO keyword",
       publishing: {
         ...PUBLISHING_SHARED_EN,
-        switchNeverPublished: "Offline · never published",
         unpublishDescription:
           "The URL will return 404. The draft and versions are kept.",
-        menuNeverPublished: "Not published yet",
         reasonInvalidForm:
           "Complete the name and folder, and keep the content under 2 MiB.",
-        menuPreview: "Preview",
-        menuPreviewHint:
-          "Opens the draft in a new tab without publishing. Saves first if there are unsaved edits.",
       },
     },
     media: {
+      usedIn: "Used in",
+      usedNowhere: "No page uses this file.",
+      usedInError: "Could not check where it is used.",
+      moreDetails: "More details",
+      viewAsGrid: "View as grid",
+      viewAsList: "View as list",
       title: "Media",
-      description: "Drag files here or use the button.",
-      allMedia: "All media",
-      allFolders: "All folders",
-      folders: "Folders",
-      folderDescription:
-        "Folders organize the library without changing public URLs.",
       upload: "Upload Media",
       uploading: "Uploading…",
-      chooseFiles: "Choose files",
       searchPlaceholder: "Search by",
       empty: "No media files match this view.",
       loading: "Loading media…",
       error: "Unable to load media.",
       retry: "Retry",
       selected: "selected",
-      deleteSelected: "Delete selected",
       delete: "Delete",
       replace: "Replace File",
       convertToWebp: "Convert WebP",
-      convertAllToWebp: "Convert All to WebP",
       converting: "Converting…",
       copyLink: "Copy link",
       largeRaster:
         "This raster image is larger than 1 MiB and will be optimized in the background.",
       details: "Details",
       name: "Name",
-      alt: "Alt Text",
+      alt: "Text for people who can't see the image",
       descriptionLabel: "Description",
-      save: "Save",
       saving: "Saving…",
-      saved: "Details saved.",
-      type: "Type",
       size: "Size",
-      status: "Status",
       ready: "Ready",
       processing: "Processing",
       failed: "Failed",
       date: "Date",
-      viewGrid: "Grid view",
-      viewList: "List view",
       confirmDeleteTitle: "Delete media?",
       confirmDeleteDescription:
         "This file may be referenced in published pages. Deleting it can break those links. This cannot be undone.",
@@ -1643,21 +1357,25 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToFolder: "Move to folder",
     },
     settings: {
+      moreOptions: "More options",
+      dateFormats: "Dates in the panel",
+      change: "Change",
+      done: "Done",
+      versionsKept: "Versions kept",
+      versionsKeptValue: "{count} per item",
+      cloudflareOn: "Token configured",
+      cloudflareOff: "Not configured",
       title: "Settings",
       siteTitle: "Site name",
       tagline: "Tagline",
-      taglineHelp: "Goes with the name in the home page title.",
       seoDescription: "Default description",
       seoDescriptionHelp: "Used on pages without their own description.",
       favicon: "Site Icon",
-      faviconHelp:
-        "Recommended: a 512×512 px WebP image. This recommendation is informational.",
       faviconNone: "No site icon",
       selectMedia: "Select media",
       clearMedia: "Clear selection",
       url: "Site address",
       urlHelp: "Changing it affects every full link. We ask you to confirm.",
-      localization: "Only in the panel",
       siteLanguage: "Site Language",
       siteLanguageHelp:
         "Tells browsers and search engines. It does not translate the content.",
@@ -1667,10 +1385,8 @@ const dictionaries: Record<string, PanelDictionary> = {
       weekStartsOn: "Week starts on",
       homePage: "Home page",
       homePageNone: "None",
-      homePageHelp: "Shown at the main address of the site.",
       notFoundPage: "404 error page",
       notFoundNone: "Default server 404",
-      notFoundHelp: "Shown when the address does not exist.",
       redirect404: "Send missing addresses to the home page",
       indexable: "Show up on Google and other search engines",
       allowAiCrawlers: "Allow AI crawlers",
@@ -1684,7 +1400,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       removeToken: "Remove the configured token",
       cloudflareZoneId: "Zone ID",
       webpConversion: "Convert new images to WebP",
-      webpHelp: "Existing files do not change.",
       revisionRetentionLimit: "Versions kept per item",
       revisionRetentionHelp:
         "From 5 to 30, for pages and scripts. Pinned versions, up to 3 per item, do not count. The new limit applies at the next automatic cleanup.",
@@ -1726,11 +1441,9 @@ const dictionaries: Record<string, PanelDictionary> = {
         backup: "Backup",
       },
       sectionsLabel: "Sections",
-      redirect404Help: "Used in place of the error page.",
       indexableHelp: "When off, the whole site asks not to be indexed.",
-      sitemapHelp: "Helps search engines find new pages.",
       allowAiCrawlersHelp:
-        "Covers training crawlers such as GPTBot and ClaudeBot. It does not affect MCP connections.",
+        "Covers training crawlers such as GPTBot and ClaudeBot. It does not affect connected agents.",
       noResults: "No page found.",
       unsavedOne: "1 unsaved change",
       unsavedMany: "{count} unsaved changes",
@@ -1739,134 +1452,77 @@ const dictionaries: Record<string, PanelDictionary> = {
     },
     splitTests: {
       title: "Split tests",
-      description:
-        "Route ad traffic across destination URLs with balanced split campaigns.",
       newCampaign: "New test",
-      name: "Name",
-      testsColumn: "Tests",
-      pageColumn: "Page",
-      urlColumn: "URL",
-      slug: "Slug",
-      status: "Status",
-      published: "Published",
-      draft: "Draft",
-      publish: "Publish campaign",
-      unpublish: "Unpublish campaign",
-      active: "Active",
-      paused: "Paused",
-      activateCampaign: "Activate campaign",
-      pauseCampaign: "Pause campaign",
-      destinations: "Destinations",
-      destinationsCount: "{count} Urls",
-      destinationUrl: "URL",
+      defaultDestinationName: "Page 1",
+      splitNote:
+        "{count} visits, split evenly. Conversions are not measured here.",
+      publish: "Activate test",
+      unpublish: "Pause test",
+      destinationUrl: "Address",
       destinationLabel: "Name",
-      defaultDestinationName: "Destination 1",
-      destinationRequired: "Name and URL are required for each destination.",
-      newDestination: "New Destination",
-      addDestination: "Insert destinations",
-      removeDestination: "Remove",
+      destinationRequired: "Fill in the name and the address.",
+      addDestination: "Add page",
+      editDestination: "Change page",
+      removeDestination: "Remove from test",
       pauseDestination: "Pause",
+      pausedDestination: "paused",
       activateDestination: "Activate",
-      editDestination: "Edit",
-      saveDestination: "Save destination",
-      cannotPauseLastActive: "Keep at least one active destination.",
+      cannotPauseLastActive: "Keep at least one page active",
       moveUp: "Move up",
       moveDown: "Move down",
-      theoretical: "Theoretical %",
-      real: "Real %",
-      hits: "Hits",
-      totalHits: "Total hits",
-      publicUrl: "Public URL",
-      copyUrl: "Copy URL",
-      copied: "Copied",
-      save: "Save campaign",
-      saved: "Campaign saved.",
-      create: "Create campaign",
-      edit: "Edit",
-      quickEdit: "Quick edit",
-      quickEditValidationError: "Complete the campaign name and slug.",
-      delete: "Delete",
-      actions: "Actions",
-      author: "Author",
-      created: "Created",
-      createdAtLabel: "Created At",
-      updatedAtLabel: "Updated At",
-      search: "Search campaigns",
-      searchBy: "Search by",
-      empty: "No campaigns match this view.",
-      loading: "Loading campaigns…",
-      error: "Unable to load campaigns.",
-      retry: "Retry",
+      copyUrl: "Copy link",
+      save: "Save",
+      saved: "Saved.",
+      searchBy: "Search tests",
+      empty: "No tests here yet.",
+      loading: "Loading tests…",
+      error: "Could not load the tests.",
+      retry: "Try again",
       back: "Back to Split tests",
       working: "Working…",
-      confirmDeleteTitle: "Delete this campaign?",
-      confirmDeleteDescription:
-        "The public /s/ URL and all destinations will be removed.",
-      confirmDeleteDestinationTitle: "Remove this destination?",
+      confirmDeleteDestinationTitle: "Remove this page from the test?",
       confirmDeleteDestinationDescription:
-        "Hit history for this destination will be deleted.",
+        "The visits it has received stop being counted here. The page itself is not deleted.",
       moveToTrash: "Move to trash",
-      confirmBulkTrashTitle: "Move selected campaigns to trash?",
+      confirmBulkTrashTitle: "Move the selected tests to trash?",
       confirmBulkTrashDescription:
-        "{count} campaign(s) will leave the active list and can be restored later.",
-      confirmBulkPermanentTitle: "Permanently delete selected campaigns?",
+        "{count} test(s) leave the list and can be restored later.",
+      confirmBulkPermanentTitle: "Permanently delete the selected tests?",
       confirmBulkPermanentDescription:
-        "This cannot be undone. The selected campaigns and their destinations will be removed forever.",
-      confirmTrashTitle: "Move campaign to trash?",
+        "This cannot be undone. The tests and their visit counts are removed forever.",
+      confirmTrashTitle: "Move this test to trash?",
       confirmTrashDescription:
-        "The public /s/ URL stops working. You can restore it later from Deleted Split tests.",
-      deletedCampaigns: "Deleted Split tests",
+        "The test link stops working. If you restore it, it comes back paused.",
       restore: "Restore",
       permanentlyDelete: "Delete permanently",
-      confirmPermanentTitle: "Permanently delete this campaign?",
+      confirmPermanentTitle: "Permanently delete this test?",
       confirmPermanentDescription:
-        "This cannot be undone. The campaign and its destinations will be removed forever.",
-      deleted: "Deleted",
-      deletedBy: "Deleted by",
-      confirm: "Confirm",
+        "This cannot be undone. The test and its visit counts are removed forever.",
       cancel: "Cancel",
       close: "Close",
-      atLeastOneDestination: "Add at least one destination URL.",
-      activationPrompt: {
-        ...ACTIVATION_PROMPT_EN,
-        title: "Activate campaign now?",
-        description:
-          "This campaign is a draft. Activating it makes /s/{slug} respond with a 307 redirect; continue as a draft if you still need to edit it.",
-      },
     },
     customCode: {
-      title: "Custom scripts",
-      description:
-        "Manage small HTML, CSS and JavaScript snippets injected into published pages.",
+      onAllPages: "Whole site",
+      onOnePage: "On 1 page",
+      onSomePages: "On {count} pages",
+      title: "Scripts",
       newSnippet: "New script",
       // Canonical HTML lives in CustomCode/newScriptTemplate — panel only reuses it.
       newScriptTemplate: NEW_SCRIPT_TEMPLATE_EN,
       popupTemplate: NEW_POPUP_TEMPLATE_EN,
-      name: "Name",
-      scriptColumn: "Script",
-      location: "Injection",
-      header: "Header",
-      bodyStart: "Body start",
-      bodyEnd: "Body end",
+      location: "Place",
+      header: editorCopyEn.zones.HEADER.title,
+      bodyStart: editorCopyEn.zones.BODY_START.title,
+      bodyEnd: editorCopyEn.zones.BODY_END.title,
       content: "Code",
-      priority: "Priority",
-      scope: "Scope",
-      status: "Status",
-      allPages: "All published pages",
-      specificPages: "Selected pages",
-      pages: "Pages",
+      scope: "Pages",
+      allPages: "Whole site",
+      specificPages: "Only some pages",
       selectPages: "Select pages",
       searchPages: "Search pages",
       save: "Save script",
-      published: "Published",
-      draft: "Draft",
       duplicate: "Duplicate",
-      delete: "Delete",
-      confirmDeleteTitle: "Delete this script?",
-      confirmDeleteDescription:
-        "The script will be removed and affected published pages will be rebuilt.",
       moveToTrash: "Move to trash",
-      quickEdit: "Quick edit",
       confirmBulkTrashTitle: "Move selected scripts to trash?",
       confirmBulkTrashDescription:
         "{count} script(s) will leave the active list and can be restored later.",
@@ -1876,19 +1532,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmTrashTitle: "Move script to trash?",
       confirmTrashDescription:
         "The script will leave published pages. You can restore it later from Deleted Scripts.",
-      deletedScripts: "Deleted Scripts",
       restore: "Restore",
       permanentlyDelete: "Delete permanently",
       confirmPermanentTitle: "Permanently delete this script?",
       confirmPermanentDescription:
         "This cannot be undone. The script will be removed forever.",
-      deleted: "Deleted",
-      deletedBy: "Deleted by",
-      actions: "Actions",
-      author: "Author",
       created: "Created",
-      updated: "Last updated",
-      searchSnippets: "Search scripts",
       searchBy: "Search by",
       loadMorePages: "Load more pages",
       pagesLoading: "Loading pages…",
@@ -1898,31 +1547,18 @@ const dictionaries: Record<string, PanelDictionary> = {
       loading: "Loading scripts…",
       error: "Unable to load scripts.",
       retry: "Retry",
-      edit: "Edit",
-      create: "Create script",
       back: "Back to scripts",
       cancel: "Cancel",
       close: "Close",
       chooseImage: "Choose image",
       selectImage: "Select",
       working: "Working…",
-      quickEditValidationError:
-        "Complete the script name and use a valid priority.",
-      contentHelp:
-        "HTML tags, CSS and JavaScript are stored exactly as entered. Maximum 2 MiB.",
-      contentLimit: "/ 2 MiB",
-      priorityHelp:
-        "Lower numbers run first. Equal priorities use creation time.",
-      scopeHelp:
-        "Changing scope rebuilds the union of old and new published pages.",
-      trigger: "Trigger",
-      triggerHelp:
-        "Optional: choose when the popup runtime should show this script.",
-      triggerNone: "None (always visible, current behavior)",
-      triggerSelectorEvent: "On selector interaction",
-      triggerPageLoad: "On page load",
-      triggerScroll: "On scroll",
-      triggerReferrer: "Coming from a specific URL",
+      trigger: "Show",
+      triggerNone: "Always",
+      triggerSelectorEvent: "When someone uses an element",
+      triggerPageLoad: "When the page opens",
+      triggerScroll: "When the page is scrolled",
+      triggerReferrer: "When coming from an address",
       triggerSelectorLabel: "CSS selector",
       triggerSelectorPlaceholder: "#my-button",
       chooseSelector: "Choose selector",
@@ -1936,25 +1572,20 @@ const dictionaries: Record<string, PanelDictionary> = {
       triggerPercentageLabel: "Scroll (%)",
       triggerReferrerLabel: "Referrer URL contains",
       triggerReferrerPlaceholder: "instagram.com",
-      maxDisplaysLabel: "Show X times",
-      maxDisplaysHelp:
-        "Counted per browser (localStorage), leave empty for no limit.",
-      displayResetDaysLabel: "Reset every X days",
+      maxDisplaysLabel: "At most (times)",
+      displayResetDaysLabel: "Start over after (days)",
       triggerValidationError:
-        "Fill in the required trigger field (selector, or a scroll percentage between 1 and 100).",
+        "Fill in when to show it: the element, or a scroll percentage between 1 and 100.",
       publishing: {
         ...PUBLISHING_SHARED_EN,
-        switchNeverPublished: "Offline · never published",
         unpublishDescription:
           "The script stops being injected into the site. The draft and versions are kept.",
-        menuNeverPublished: "Not published yet",
         reasonInvalidForm: "Complete the name to continue.",
       },
       pageUnavailable: "Page unavailable (deleted or in the trash)",
     },
     users: {
       title: "Team",
-      description: "Who can enter the panel, and what each person does.",
       inviteTitle: "Invite to the team",
       inviteDescription: "Kastir creates a link and you send it to the person.",
       newUser: "Invite",
@@ -1965,7 +1596,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       roleEditor: "Editor",
       master: "Master",
       search: "Search the team",
-      searchBy: "Name or email",
       createInvite: "Create link",
       inviteCreated: "Invite created",
       copyLink: "Copy link",
@@ -1974,7 +1604,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       editUser: "Edit person",
       saveUser: "Save changes",
       userSaved: "User updated.",
-      changeRole: "Change role",
       resetPassword: "Create new password link",
       resetLinkCreated: "New password for {name}",
       remove: "Remove from the team",
@@ -2003,7 +1632,6 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Send this link to the person. It is shown only now and works once.",
       done: "Done",
       you: "You",
-      since: "Since {date}",
       masterHelp:
         "Owns the installation. Changes only through the server variables.",
       roleAdminHelp:
@@ -2014,8 +1642,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       roleChanged: "Role changed.",
     },
     logs: {
+      filter: "Filter",
+      filterTitle: "Filter activity",
+      removeFilter: "Remove filter: {filter}",
+      done: "Done",
+      close: "Close",
       title: "Activity log",
-      description: "Who changed what, and when.",
       user: "User",
       object: "Object",
       allUsers: "Anyone",
@@ -2103,7 +1735,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       previous: "Previous",
       next: "Next",
       pageSummary: "Page {page} of {pages}",
-      totalCount: "{total} events",
       loading: "Loading logs…",
       empty: "Nothing in this filter",
       error: "Unable to load audit logs.",
@@ -2123,16 +1754,26 @@ const dictionaries: Record<string, PanelDictionary> = {
       yesterday: "Yesterday",
     },
     folders: {
-      create: "Create folder",
-      createRoot: "New root folder",
+      title: "Folders",
+      all: "All",
+      more: "{count} more",
+      createSub: "New subfolder",
+      options: "Options for folder {name}",
+      inside: "Inside",
+      noParent: "None, main folder",
+      save: "Save",
+      move: "Move",
+      moveTitle: "Move to folder",
+      cancel: "Cancel",
+      useColor: "Use color {color}",
+      customColor: "Custom color",
+      create: "New folder",
       name: "Folder name",
       color: "Folder color",
-      rename: "Rename folder",
-      moveToRoot: "Move to root",
+      rename: "Edit folder",
       delete: "Delete folder",
       reassignTo: "Move contents to",
       reassignHint: "Choose where pages or files from this folder should go.",
-      baseProtected: "Base cannot be deleted.",
       close: "Close",
     },
     stubs: {
@@ -2206,14 +1847,14 @@ const dictionaries: Record<string, PanelDictionary> = {
         seoTitle: "SEO title",
         seoDescription: "SEO description",
         seoKeyword: "SEO keyword",
-        location: "Injection",
-        priority: "Priority",
-        scope: "Scope",
-        scopedPages: "Pages in scope",
-        trigger: "Trigger",
-        triggerConfig: "Trigger settings",
-        maxDisplays: "Show X times",
-        displayResetDays: "Reset every X days",
+        location: "Place",
+        priority: "Order",
+        scope: "Where it runs",
+        scopedPages: "Pages",
+        trigger: "Show",
+        triggerConfig: "Show settings",
+        maxDisplays: "At most (times)",
+        displayResetDays: "Start over after (days)",
       },
       fieldEmpty: "(empty)",
       noDifference: "Content identical to the draft.",
@@ -2221,7 +1862,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       backToEditing: "Back to editing",
       restoreBlockedDirty: "Save or discard your unsaved changes to restore.",
       restoreBlockedIdentical: "This version is identical to the draft.",
-      formPausedNote: "Editing is paused while you compare.",
       readOnlyFooter: "Read-only · {code} · {author}",
       versionCode: "Version code",
       restore: "Restore",
@@ -2237,7 +1877,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       restored:
         "Version from {date} restored to the draft. Nothing was published.",
       undo: "Undo",
-      undoing: "Undoing…",
       undone: "Restore undone.",
     },
   },
@@ -2293,21 +1932,26 @@ const dictionaries: Record<string, PanelDictionary> = {
       neverDelete:
         "Excluir para sempre páginas, scripts, testes, pastas ou mídias",
       technicalDetails: "Dados da conexão",
-      revokeHint: "Você pode revogar quando quiser em Conexões MCP.",
+      revokeHint: "Você pode revogar quando quiser em Configurações, Agentes.",
     },
     mcpConnections: {
-      title: "Conexões MCP",
-      description: "Agentes de IA que podem trabalhar neste site.",
+      copyFailed: "Não foi possível copiar. Selecione o endereço e copie.",
+      connect: "Conectar",
+      connectTitle: "Conectar agente",
+      done: "Pronto",
+      viewPermissions: "Ver permissões",
+      viewActivity: "Ver no Registro",
+      disconnect: "Desconectar",
+      title: "Agentes",
       endpoint: "Endereço para o agente",
       created: "Conectado em",
       lastTokenIssued: "Último acesso emitido",
       active: "Ativo",
       inactive: "Inativo",
-      revoke: "Revogar",
-      revoking: "Revogando…",
+      revoking: "Desconectando…",
       empty: "Nenhum agente conectado",
       loading: "Carregando conexões…",
-      error: "Não foi possível carregar as conexões MCP.",
+      error: "Não foi possível carregar os agentes.",
       retry: "Tentar novamente",
       noTokenIssued: "Nenhum acesso emitido ainda",
       cancel: "Cancelar",
@@ -2320,7 +1964,7 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Claude",
           steps: [
             "Abra as configurações do Claude e vá em Conectores.",
-            "Adicione um conector personalizado com o endereço acima.",
+            "Adicione um conector personalizado com este endereço.",
             "Entre no Kastir e autorize o acesso.",
           ],
         },
@@ -2328,7 +1972,7 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Codex",
           steps: [
             "Abra as configurações de servidores MCP do Codex.",
-            "Adicione um servidor do tipo HTTP com o endereço acima.",
+            "Adicione um servidor do tipo HTTP com este endereço.",
             "Na primeira conexão, entre no Kastir e autorize.",
           ],
         },
@@ -2336,14 +1980,12 @@ const dictionaries: Record<string, PanelDictionary> = {
           client: "Outro cliente",
           steps: [
             "Procure a opção de servidor MCP remoto.",
-            "Use o endereço acima. A autorização é por OAuth.",
+            "Use este endereço. A autorização é por OAuth.",
             "Entre no Kastir e autorize o acesso.",
           ],
         },
       ],
-      connected: "Conectados",
       by: "por {name}",
-      permissionsCount: "{count} permissões",
       emptyDetail: "Siga os passos acima para conectar o primeiro.",
       revokeTitle: "Revogar {client}?",
       revokeDescription:
@@ -2357,7 +1999,7 @@ const dictionaries: Record<string, PanelDictionary> = {
       scripts: "Scripts",
       splitTests: "Split tests",
       users: "Equipe",
-      connections: "Conexões MCP",
+      connections: "Agentes",
       logs: "Registro",
       settings: "Configurações",
     },
@@ -2371,18 +2013,18 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToTrash: "Mover para lixeira",
       convertWebp: "Converter WebP",
       delete: "Excluir",
-      save: "Salvar",
-      cancel: "Cancelar",
-      working: "Processando…",
       success: "{count} item(ns) concluído(s).",
       partial: "{ok} concluído(s); {failed} falhou(aram).",
       failed: "Nenhum item foi concluído.",
-      noPermission:
-        "Seu papel pode consultar esta lista, mas não pode alterar estes itens.",
     },
     backup: {
-      exportDescription: "Guardamos os 5 mais recentes neste servidor.",
-      createSnapshot: "Fazer backup agora",
+      makeNow: "Fazer agora",
+      more: "Mais opções",
+      change: "Mudar",
+      autoTitle: "Backup automático",
+      autoOn: "A cada {days} dias, às {time}",
+      autoOff: "Desligado",
+      downloadTitle: "Baixar backup",
       exportWorking: "Fazendo backup…",
       exportCredentialsWarning:
         "O arquivo contém os usuários e as senhas criptografadas. Guarde como um segredo.",
@@ -2393,7 +2035,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       importStage: "Conferir arquivo",
       importConfirm: "Importar e substituir",
       importWorking: "Importando…",
-      historyTitle: "Histórico",
       historyEmpty: "Nenhum backup ainda.",
       download: "Baixar",
       restore: "Restaurar",
@@ -2403,7 +2044,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       targetOrigin: "URL de destino",
       replacements: "Substituições de URL",
       jobStatus: "Status do job",
-      refresh: "Atualizar",
       error: "Falha na operação de backup.",
       successExport: "Exportação pronta.",
       successRestore: "Restauração concluída.",
@@ -2421,7 +2061,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       sessionEndedImportDescription:
         "A importação substituiu os usuários desta instalação, o que encerra todas as sessões de propósito — inclusive a sua. Isso normalmente significa que a importação foi concluída com sucesso. Faça login novamente e confira o histórico para confirmar.",
       goToLogin: "Ir para o login",
-      autoDescription: "Usa os mesmos 5 lugares dos backups manuais.",
       autoEnabled: "Fazer backup sozinho",
       autoIntervalDays: "A cada (dias)",
       autoTime: "Horário",
@@ -2443,7 +2082,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       deleting: "Excluindo…",
     },
     common: {
-      details: "Detalhes",
       required: "obrigatório",
       mediaPicker: {
         folder: "Pasta",
@@ -2451,29 +2089,26 @@ const dictionaries: Record<string, PanelDictionary> = {
         search: "Buscar mídia",
         empty: "Nenhuma mídia encontrada.",
         loading: "Carregando…",
-        current: "Atual",
+        current: "Imagem atual",
         replacement: "Nova",
-        chooseBelow: "Escolha abaixo",
+        upload: "Enviar do computador",
+        uploading: "Enviando…",
+        uploadError: "Não foi possível enviar a imagem.",
         swapHint: "Clique para trocar (Alt+Enter)",
         swapped: "Imagem trocada.",
         undo: "Desfazer",
       },
       list: listCopyPtBr,
+      editor: editorCopyPtBr,
     },
     shell: {
       brand: "Kastir",
       panel: "Painel",
-      openMenu: "Abrir menu do painel",
-      theme: "Tema",
       switchToLight: "Mudar para tema claro",
       switchToDark: "Mudar para tema escuro",
-      notifications: "Notificações",
       profile: "Perfil",
-      accessSite: "Acessar Site",
-      setup: "Setup",
       more: "Mais",
       closeMore: "Fechar menu Mais",
-      system: "Sistema",
       search: "Buscar",
       searchPlaceholder: "Ir para uma tela ou página",
       searchEmpty: "Nada encontrado.",
@@ -2508,7 +2143,6 @@ const dictionaries: Record<string, PanelDictionary> = {
         EDITOR: "Editor",
       },
       save: "Salvar nome",
-      saving: "Salvando…",
       saved: "Nome atualizado.",
       invalidName: "Informe um nome entre 1 e 120 caracteres.",
       updateFailed: "Não foi possível atualizar seu nome.",
@@ -2517,34 +2151,19 @@ const dictionaries: Record<string, PanelDictionary> = {
     },
     footer: {
       version: "Versão",
-      releases: "Ver releases",
     },
     home: {
-      greeting: "Olá, {name}! O que vamos criar hoje?",
       greetingMorning: "Bom dia, {name}.",
       greetingAfternoon: "Boa tarde, {name}.",
       greetingEvening: "Boa noite, {name}.",
       newPage: "Nova página",
-      pendingTitle: "Esperando você publicar",
+      pendingTitle: "Falta publicar",
       pendingEmpty: "Tudo publicado",
-      pendingEmptyDetail: "O site está igual ao que você editou por último.",
-      pendingMore: "E mais {count}",
+      pendingMore: "Ver mais {count}",
       kindPage: "Página",
       kindScript: "Script",
       review: "Revisar",
-      recentTitle: "Últimas mudanças",
-      recentEmpty: "Nenhuma mudança registrada ainda.",
-      viewAll: "Ver todas",
-      siteTitle: "Site",
-      livePages: "Páginas no ar",
-      activeScripts: "Scripts ativos",
-      activeTests: "Testes ativos",
-      mediaFiles: "Mídia",
-      mediaDetail: "{count} arquivos, {size} MB",
-      people: "Pessoas",
-      lastBackup: "Último backup",
-      noBackup: "Nenhum ainda",
-      agents: "Agentes conectados",
+      recentTitle: "O que mudou",
       unavailable: "Não foi possível ler",
     },
     tour: {
@@ -2569,39 +2188,16 @@ const dictionaries: Record<string, PanelDictionary> = {
       usersTitle: "Equipe",
       usersDescription:
         "Convide pessoas do time e gerencie os papéis do painel.",
-      logsTitle: "Logs",
-      logsDescription:
-        "Consulte o histórico de auditoria das alterações feitas no painel.",
     },
     pages: {
       title: "Páginas",
-      description:
-        "Crie páginas estáticas e publique-as diretamente pelo painel.",
       newPage: "Nova página",
       searchBy: "Buscar por",
-      allPages: "Todas as páginas",
-      allFolders: "Todas as pastas",
-      folderDescription: "Organize páginas em pastas aninhadas.",
 
-      trashDescription: "Restaure ou remova permanentemente páginas excluídas.",
-      titleLabel: "Título",
       nameLabel: "Nome",
-      pageColumn: "Página",
-      author: "Autor",
-      deletedBy: "Excluída por",
       folderLabel: "Pasta",
       createdAtLabel: "Criado em",
-      publishedAtLabel: "Publicado em",
-      delete: "Excluir",
 
-      status: "Status",
-      activeSnippets: "Scripts ativos",
-      published: "Publicada",
-      draft: "Rascunho",
-      created: "Criada em",
-      deleted: "Excluída em",
-      actions: "Ações",
-      edit: "Editar",
       viewer: {
         modeLabel: "Modo do editor",
         code: "Código",
@@ -2621,14 +2217,7 @@ const dictionaries: Record<string, PanelDictionary> = {
         externalAssets:
           "Fontes, estilos e scripts de outros sites não carregam na prévia. Na página no ar eles funcionam.",
       },
-      publicUrl: "URL pública",
-      copyUrl: "Copiar URL",
       back: "Voltar para páginas",
-      create: "Criar página",
-      folders: "Pastas",
-      trash: "Lixeira",
-      deletedPages: "Páginas excluídas",
-      active: "Páginas ativas",
 
       empty: "Ainda não há páginas nesta pasta.",
       loading: "Carregando páginas…",
@@ -2637,8 +2226,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       invalidForm: "Preencha os campos de título e pasta.",
       duplicate: "Duplicar",
       moveToTrash: "Mover para lixeira",
-      quickEdit: "Edição rápida",
-      moveToFolder: "Mover para pasta",
       confirmBulkTrashTitle: "Mover as páginas selecionadas para a lixeira?",
       confirmBulkTrashDescription:
         "{count} página(s) sairão da lista ativa e poderão ser restaurada(s) depois.",
@@ -2665,73 +2252,52 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmFolderDeleteTitle: "Excluir pasta?",
       confirmFolderDeleteDescription:
         "As páginas e pastas aninhadas serão movidas para a Base.",
-      editorDescription:
-        "Edite a fonte que será gravada no arquivo estático público.",
       content: "HTML, CSS e JavaScript",
       contentPlaceholder: "Cole ou digite HTML, CSS e JavaScript aqui…",
-      contentBytes: "{count} bytes de 2 MiB",
       // Canonical HTML lives in Pages/newPageTemplate — panel only reuses it.
       newPageTemplate: NEW_PAGE_TEMPLATE_PT_BR,
       selectFolder: "Selecione uma pasta",
-      seo: "Metadados de SEO",
-      seoTitle: "Título de SEO",
-      seoDescription: "Descrição de SEO",
-      seoKeyword: "Palavra-chave de SEO",
       publishing: {
         ...PUBLISHING_SHARED_PT_BR,
-        switchNeverPublished: "Fora do ar · nunca publicada",
         unpublishDescription:
           "A URL passa a dar 404. O rascunho e as versões ficam.",
-        menuNeverPublished: "Ainda não publicada",
         reasonInvalidForm:
           "Preencha o nome e a pasta e mantenha o conteúdo abaixo de 2 MiB.",
-        menuPreview: "Pré-visualizar",
-        menuPreviewHint:
-          "Abre o rascunho em outra aba, sem publicar. Salva antes se houver edição não salva.",
       },
     },
     media: {
+      usedIn: "Aparece em",
+      usedNowhere: "Nenhuma página usa este arquivo.",
+      usedInError: "Não foi possível verificar onde é usado.",
+      moreDetails: "Mais detalhes",
+      viewAsGrid: "Ver em grade",
+      viewAsList: "Ver em lista",
       title: "Mídia",
-      description: "Arraste arquivos para cá ou use o botão.",
-      allMedia: "Todas as mídias",
-      allFolders: "Todas as pastas",
-      folders: "Pastas",
-      folderDescription:
-        "As pastas organizam a biblioteca sem alterar as URLs públicas.",
       upload: "Enviar mídia",
       uploading: "Enviando…",
-      chooseFiles: "Escolher arquivos",
       searchPlaceholder: "Buscar por",
       empty: "Nenhum arquivo de mídia corresponde a esta visão.",
       loading: "Carregando mídia…",
       error: "Não foi possível carregar a mídia.",
       retry: "Tentar novamente",
       selected: "selecionado(s)",
-      deleteSelected: "Excluir selecionados",
       delete: "Excluir",
       replace: "Substituir arquivo",
       convertToWebp: "Convert WebP",
-      convertAllToWebp: "Converter tudo para WebP",
       converting: "Convertendo…",
       copyLink: "Copiar link",
       largeRaster:
         "Esta imagem raster é maior que 1 MiB e será otimizada em segundo plano.",
       details: "Detalhes",
       name: "Nome",
-      alt: "Texto alternativo",
+      alt: "Texto para quem não vê a imagem",
       descriptionLabel: "Descrição",
-      save: "Salvar",
       saving: "Salvando…",
-      saved: "Detalhes salvos.",
-      type: "Tipo",
       size: "Tamanho",
-      status: "Status",
       ready: "Pronta",
       processing: "Processando",
       failed: "Falhou",
       date: "Data",
-      viewGrid: "Visualização em grade",
-      viewList: "Visualização em lista",
       confirmDeleteTitle: "Excluir mídia?",
       confirmDeleteDescription:
         "Este arquivo pode estar em uso em páginas publicadas. Excluí-lo pode quebrar esses links. Esta ação não pode ser desfeita.",
@@ -2748,21 +2314,25 @@ const dictionaries: Record<string, PanelDictionary> = {
       moveToFolder: "Mover para pasta",
     },
     settings: {
+      moreOptions: "Mais opções",
+      dateFormats: "Datas no painel",
+      change: "Mudar",
+      done: "Pronto",
+      versionsKept: "Versões guardadas",
+      versionsKeptValue: "{count} por item",
+      cloudflareOn: "Token configurado",
+      cloudflareOff: "Não configurado",
       title: "Configurações",
       siteTitle: "Nome do site",
       tagline: "Frase curta",
-      taglineHelp: "Acompanha o nome no título da página inicial.",
       seoDescription: "Descrição padrão",
       seoDescriptionHelp: "Usada nas páginas que não têm descrição própria.",
       favicon: "Ícone do site",
-      faviconHelp:
-        "Recomendação: imagem WebP de 512×512 px. Esta recomendação é apenas informativa.",
       faviconNone: "Sem ícone do site",
       selectMedia: "Selecionar mídia",
       clearMedia: "Limpar seleção",
       url: "Endereço do site",
       urlHelp: "Mudar afeta todos os links completos. Pedimos confirmação.",
-      localization: "Só no painel",
       siteLanguage: "Idioma do site publicado",
       siteLanguageHelp:
         "Avisa navegadores e buscadores. Não traduz o conteúdo.",
@@ -2772,10 +2342,8 @@ const dictionaries: Record<string, PanelDictionary> = {
       weekStartsOn: "Semana começa em",
       homePage: "Página inicial",
       homePageNone: "Nenhuma",
-      homePageHelp: "Aparece no endereço principal do site.",
-      notFoundPage: "Página de erro 404",
+      notFoundPage: 'Página de "não encontrado"',
       notFoundNone: "404 padrão do servidor",
-      notFoundHelp: "Aparece quando o endereço não existe.",
       redirect404: "Levar endereços inexistentes para a página inicial",
       indexable: "Aparecer no Google e em outros buscadores",
       allowAiCrawlers: "Permitir leitura por robôs de IA",
@@ -2789,7 +2357,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       removeToken: "Remover o token configurado",
       cloudflareZoneId: "ID da zona",
       webpConversion: "Converter imagens novas para WebP",
-      webpHelp: "Arquivos antigos não mudam.",
       revisionRetentionLimit: "Versões guardadas por item",
       revisionRetentionHelp:
         "De 5 a 30, em páginas e scripts. As fixadas, até 3 por item, não contam. O novo limite vale na próxima limpeza automática.",
@@ -2831,11 +2398,9 @@ const dictionaries: Record<string, PanelDictionary> = {
         backup: "Backup",
       },
       sectionsLabel: "Seções",
-      redirect404Help: "Vale no lugar da página de erro.",
       indexableHelp: "Desligado, o site inteiro pede para não ser indexado.",
-      sitemapHelp: "Ajuda buscadores a achar páginas novas.",
       allowAiCrawlersHelp:
-        "Vale para treinamento, como GPTBot e ClaudeBot. Não afeta as conexões MCP.",
+        "Vale para treinamento, como GPTBot e ClaudeBot. Não afeta os agentes conectados.",
       noResults: "Nenhuma página encontrada.",
       unsavedOne: "1 mudança não salva",
       unsavedMany: "{count} mudanças não salvas",
@@ -2844,135 +2409,78 @@ const dictionaries: Record<string, PanelDictionary> = {
     },
     splitTests: {
       title: "Split tests",
-      description:
-        "Distribua o tráfego de campanhas entre URLs de destino com balanceamento automático.",
       newCampaign: "Novo teste",
-      name: "Nome",
-      testsColumn: "Testes",
-      pageColumn: "Página",
-      urlColumn: "URL",
-      slug: "Slug",
-      status: "Status",
-      published: "Publicado",
-      draft: "Rascunho",
-      publish: "Publicar campanha",
-      unpublish: "Despublicar campanha",
-      active: "Ativa",
-      paused: "Pausada",
-      activateCampaign: "Ativar campanha",
-      pauseCampaign: "Pausar campanha",
-      destinations: "Destinos",
-      destinationsCount: "{count} Urls",
-      destinationUrl: "URL",
+      defaultDestinationName: "Página 1",
+      splitNote:
+        "{count} acessos, divididos por igual. Conversões não são medidas aqui.",
+      publish: "Ativar teste",
+      unpublish: "Pausar teste",
+      destinationUrl: "Endereço",
       destinationLabel: "Nome",
-      defaultDestinationName: "Destino 1",
-      destinationRequired: "Nome e URL são obrigatórios em cada destino.",
-      newDestination: "Novo destino",
-      addDestination: "Inserir destinos",
-      removeDestination: "Remover",
+      destinationRequired: "Preencha o nome e o endereço.",
+      addDestination: "Adicionar página",
+      editDestination: "Mudar página",
+      removeDestination: "Remover do teste",
       pauseDestination: "Pausar",
+      pausedDestination: "pausada",
       activateDestination: "Ativar",
-      editDestination: "Editar",
-      saveDestination: "Salvar destino",
-      cannotPauseLastActive: "Mantenha pelo menos um destino ativo.",
+      cannotPauseLastActive: "Deixe pelo menos uma página ativa",
       moveUp: "Mover para cima",
       moveDown: "Mover para baixo",
-      theoretical: "% teórica",
-      real: "% real",
-      hits: "Hits",
-      totalHits: "Hits totais",
-      publicUrl: "URL pública",
-      copyUrl: "Copiar URL",
-      copied: "Copiado",
-      save: "Salvar campanha",
-      saved: "Campanha salva.",
-      create: "Criar campanha",
-      edit: "Editar",
-      quickEdit: "Edição rápida",
-      quickEditValidationError: "Preencha o nome e o slug da campanha.",
-      delete: "Excluir",
-      actions: "Ações",
-      author: "Autor",
-      created: "Criado",
-      createdAtLabel: "Criado em",
-      updatedAtLabel: "Atualizado em",
-      search: "Buscar campanhas",
-      searchBy: "Buscar por",
-      empty: "Nenhuma campanha corresponde a esta visão.",
-      loading: "Carregando campanhas…",
-      error: "Não foi possível carregar as campanhas.",
+      copyUrl: "Copiar link",
+      save: "Salvar",
+      saved: "Salvo.",
+      searchBy: "Buscar testes",
+      empty: "Nenhum teste por aqui ainda.",
+      loading: "Carregando testes…",
+      error: "Não foi possível carregar os testes.",
       retry: "Tentar novamente",
       back: "Voltar para Split tests",
       working: "Processando…",
-      confirmDeleteTitle: "Excluir esta campanha?",
-      confirmDeleteDescription:
-        "A URL pública /s/ e todos os destinos serão removidos.",
-      confirmDeleteDestinationTitle: "Remover este destino?",
+      confirmDeleteDestinationTitle: "Remover esta página do teste?",
       confirmDeleteDestinationDescription:
-        "O histórico de hits deste destino será excluído.",
+        "Os acessos que ela recebeu deixam de ser contados aqui. A página em si não é excluída.",
       moveToTrash: "Mover para lixeira",
-      confirmBulkTrashTitle: "Mover as campanhas selecionadas para a lixeira?",
+      confirmBulkTrashTitle: "Mover os testes selecionados para a lixeira?",
       confirmBulkTrashDescription:
-        "{count} campanha(s) sairão da lista ativa e poderão ser restaurada(s) depois.",
+        "{count} teste(s) sairão da lista e poderão ser restaurados depois.",
       confirmBulkPermanentTitle:
-        "Excluir as campanhas selecionadas permanentemente?",
+        "Excluir os testes selecionados permanentemente?",
       confirmBulkPermanentDescription:
-        "Isso não pode ser desfeito. As campanhas selecionadas e seus destinos serão removidos para sempre.",
-      confirmTrashTitle: "Mover campanha para a lixeira?",
+        "Isso não pode ser desfeito. Os testes e as contagens de acesso são removidos para sempre.",
+      confirmTrashTitle: "Mover este teste para a lixeira?",
       confirmTrashDescription:
-        "A URL pública /s/ para de funcionar. Você pode restaurar depois em Split tests excluídos.",
-      deletedCampaigns: "Split tests excluídos",
+        "O link do teste para de funcionar. Se for restaurado, ele volta pausado.",
       restore: "Restaurar",
       permanentlyDelete: "Excluir permanentemente",
-      confirmPermanentTitle: "Excluir esta campanha permanentemente?",
+      confirmPermanentTitle: "Excluir este teste permanentemente?",
       confirmPermanentDescription:
-        "Isso não pode ser desfeito. A campanha e os destinos serão removidos para sempre.",
-      deleted: "Excluída em",
-      deletedBy: "Excluída por",
-      confirm: "Confirmar",
+        "Isso não pode ser desfeito. O teste e as contagens de acesso são removidos para sempre.",
       cancel: "Cancelar",
       close: "Fechar",
-      atLeastOneDestination: "Adicione pelo menos uma URL de destino.",
-      activationPrompt: {
-        ...ACTIVATION_PROMPT_PT_BR,
-        title: "Ativar campanha agora?",
-        description:
-          "Esta campanha está em rascunho. Ativá-la fará /s/{slug} responder com um redirecionamento 307; continue como rascunho se ainda precisar editá-la.",
-      },
     },
     customCode: {
-      title: "Scripts personalizados",
-      description:
-        "Gerencie pequenos trechos de HTML, CSS e JavaScript injetados nas páginas publicadas.",
+      onAllPages: "No site todo",
+      onOnePage: "Em 1 página",
+      onSomePages: "Em {count} páginas",
+      title: "Scripts",
       newSnippet: "Novo script",
       // Canonical HTML lives in CustomCode/newScriptTemplate — panel only reuses it.
       newScriptTemplate: NEW_SCRIPT_TEMPLATE_PT_BR,
       popupTemplate: NEW_POPUP_TEMPLATE_PT_BR,
-      name: "Nome",
-      scriptColumn: "Script",
-      location: "Injeção",
-      header: "Cabeçalho",
-      bodyStart: "Início do body",
-      bodyEnd: "Fim do body",
+      location: "Lugar",
+      header: editorCopyPtBr.zones.HEADER.title,
+      bodyStart: editorCopyPtBr.zones.BODY_START.title,
+      bodyEnd: editorCopyPtBr.zones.BODY_END.title,
       content: "Código",
-      priority: "Prioridade",
-      scope: "Escopo",
-      status: "Status",
-      allPages: "Todas as páginas publicadas",
-      specificPages: "Páginas selecionadas",
-      pages: "Páginas",
+      scope: "Páginas",
+      allPages: "No site todo",
+      specificPages: "Só em algumas páginas",
       selectPages: "Selecionar páginas",
       searchPages: "Buscar páginas",
       save: "Salvar script",
-      published: "Publicado",
-      draft: "Rascunho",
       duplicate: "Duplicar",
-      delete: "Excluir",
-      confirmDeleteTitle: "Excluir este script?",
-      confirmDeleteDescription:
-        "O script será removido e as páginas publicadas afetadas serão recompiladas.",
       moveToTrash: "Mover para lixeira",
-      quickEdit: "Edição rápida",
       confirmBulkTrashTitle: "Mover os scripts selecionados para a lixeira?",
       confirmBulkTrashDescription:
         "{count} script(s) sairão da lista ativa e poderão ser restaurado(s) depois.",
@@ -2983,19 +2491,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       confirmTrashTitle: "Mover script para a lixeira?",
       confirmTrashDescription:
         "O script sai das páginas publicadas. Você pode restaurar depois em Scripts excluídos.",
-      deletedScripts: "Scripts excluídos",
       restore: "Restaurar",
       permanentlyDelete: "Excluir permanentemente",
       confirmPermanentTitle: "Excluir este script permanentemente?",
       confirmPermanentDescription:
         "Isso não pode ser desfeito. O script será removido para sempre.",
-      deleted: "Excluído em",
-      deletedBy: "Excluído por",
-      actions: "Ações",
-      author: "Autor",
       created: "Criado",
-      updated: "Última atualização",
-      searchSnippets: "Buscar scripts",
       searchBy: "Buscar por",
       loadMorePages: "Carregar mais páginas",
       pagesLoading: "Carregando páginas…",
@@ -3005,32 +2506,19 @@ const dictionaries: Record<string, PanelDictionary> = {
       loading: "Carregando scripts…",
       error: "Não foi possível carregar os scripts.",
       retry: "Tentar novamente",
-      edit: "Editar",
-      create: "Criar script",
       back: "Voltar para scripts",
       cancel: "Cancelar",
       close: "Fechar",
       chooseImage: "Escolher imagem",
       selectImage: "Selecionar",
       working: "Processando…",
-      quickEditValidationError:
-        "Preencha o nome do script e informe uma prioridade válida.",
-      contentHelp:
-        "Tags HTML, CSS e JavaScript são armazenados exatamente como informados. Máximo de 2 MiB.",
       // "/" e "MiB" valem nos dois idiomas; a chave existe para o texto acompanhar o dicionário.
-      contentLimit: "/ 2 MiB",
-      priorityHelp:
-        "Números menores executam primeiro. Empates usam a data de criação.",
-      scopeHelp:
-        "Ao mudar o escopo, a união das páginas antiga e nova será recompilada.",
-      trigger: "Gatilho",
-      triggerHelp:
-        "Opcional: escolha quando o runtime de popup deve mostrar este script.",
-      triggerNone: "Nenhum (sempre visível, comportamento atual)",
-      triggerSelectorEvent: "Ao interagir com um seletor",
-      triggerPageLoad: "Ao carregar a página",
+      trigger: "Mostrar",
+      triggerNone: "Sempre",
+      triggerSelectorEvent: "Ao usar um elemento da página",
+      triggerPageLoad: "Ao abrir a página",
       triggerScroll: "Ao rolar a página",
-      triggerReferrer: "Ao vir de uma URL específica",
+      triggerReferrer: "Ao vir de um endereço",
       triggerSelectorLabel: "Seletor CSS",
       triggerSelectorPlaceholder: "#meu-botao",
       chooseSelector: "Escolher seletor",
@@ -3044,25 +2532,20 @@ const dictionaries: Record<string, PanelDictionary> = {
       triggerPercentageLabel: "Rolagem (%)",
       triggerReferrerLabel: "URL de origem contém",
       triggerReferrerPlaceholder: "instagram.com",
-      maxDisplaysLabel: "Mostrar X vezes",
-      maxDisplaysHelp:
-        "Contado por navegador (localStorage); deixe em branco para sem limite.",
-      displayResetDaysLabel: "Reset a cada X dias",
+      maxDisplaysLabel: "No máximo (vezes)",
+      displayResetDaysLabel: "Recomeçar após (dias)",
       triggerValidationError:
-        "Preencha o campo obrigatório do gatilho (seletor, ou uma porcentagem de scroll entre 1 e 100).",
+        "Preencha quando mostrar: o elemento, ou uma porcentagem de rolagem entre 1 e 100.",
       publishing: {
         ...PUBLISHING_SHARED_PT_BR,
-        switchNeverPublished: "Fora do ar · nunca publicado",
         unpublishDescription:
           "O script deixa de ser injetado no site. O rascunho e as versões ficam.",
-        menuNeverPublished: "Ainda não publicado",
         reasonInvalidForm: "Preencha o nome para continuar.",
       },
       pageUnavailable: "Página indisponível (excluída ou na lixeira)",
     },
     users: {
       title: "Equipe",
-      description: "Quem entra no painel e o que cada pessoa faz.",
       inviteTitle: "Convidar para a equipe",
       inviteDescription: "O Kastir cria um link e você envia para a pessoa.",
       newUser: "Convidar",
@@ -3073,7 +2556,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       roleEditor: "Editor",
       master: "Master",
       search: "Buscar na equipe",
-      searchBy: "Nome ou e-mail",
       createInvite: "Criar link",
       inviteCreated: "Convite criado",
       copyLink: "Copiar link",
@@ -3082,7 +2564,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       editUser: "Editar pessoa",
       saveUser: "Salvar alterações",
       userSaved: "Usuário atualizado.",
-      changeRole: "Alterar papel",
       resetPassword: "Criar link de nova senha",
       resetLinkCreated: "Nova senha para {name}",
       remove: "Remover da equipe",
@@ -3111,7 +2592,6 @@ const dictionaries: Record<string, PanelDictionary> = {
         "Envie este link para a pessoa. Ele aparece só agora e vale uma vez.",
       done: "Pronto",
       you: "Você",
-      since: "Desde {date}",
       masterHelp: "Dono da instalação. Só muda pelas variáveis do servidor.",
       roleAdminHelp:
         "Faz tudo, menos alterar o Master e outros administradores.",
@@ -3121,8 +2601,12 @@ const dictionaries: Record<string, PanelDictionary> = {
       roleChanged: "Papel alterado.",
     },
     logs: {
+      filter: "Filtrar",
+      filterTitle: "Filtrar registro",
+      removeFilter: "Remover filtro: {filter}",
+      done: "Pronto",
+      close: "Fechar",
       title: "Registro",
-      description: "Quem mudou o quê, e quando.",
       user: "Usuário",
       object: "Objeto",
       allUsers: "Qualquer pessoa",
@@ -3210,7 +2694,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       previous: "Anterior",
       next: "Próxima",
       pageSummary: "Página {page} de {pages}",
-      totalCount: "{total} eventos",
       loading: "Carregando logs…",
       empty: "Nada neste filtro",
       error: "Não foi possível carregar os logs.",
@@ -3230,16 +2713,26 @@ const dictionaries: Record<string, PanelDictionary> = {
       yesterday: "Ontem",
     },
     folders: {
-      create: "Criar pasta",
-      createRoot: "Nova pasta raiz",
+      title: "Pastas",
+      all: "Todas",
+      more: "Mais {count}",
+      createSub: "Nova subpasta",
+      options: "Opções da pasta {name}",
+      inside: "Dentro de",
+      noParent: "Nenhuma, pasta principal",
+      save: "Salvar",
+      move: "Mover",
+      moveTitle: "Mover para pasta",
+      cancel: "Cancelar",
+      useColor: "Usar a cor {color}",
+      customColor: "Outra cor",
+      create: "Nova pasta",
       name: "Nome da pasta",
       color: "Cor da pasta",
-      rename: "Renomear pasta",
-      moveToRoot: "Mover para a raiz",
+      rename: "Editar pasta",
       delete: "Excluir pasta",
       reassignTo: "Mover conteúdo para",
       reassignHint: "Escolha para onde vão as páginas ou arquivos desta pasta.",
-      baseProtected: "A Base não pode ser excluída.",
       close: "Fechar",
     },
     stubs: {
@@ -3313,14 +2806,14 @@ const dictionaries: Record<string, PanelDictionary> = {
         seoTitle: "Título de SEO",
         seoDescription: "Descrição de SEO",
         seoKeyword: "Palavra-chave de SEO",
-        location: "Injeção",
-        priority: "Prioridade",
-        scope: "Escopo",
-        scopedPages: "Páginas do escopo",
-        trigger: "Gatilho",
-        triggerConfig: "Configuração do gatilho",
-        maxDisplays: "Mostrar X vezes",
-        displayResetDays: "Reset a cada X dias",
+        location: "Lugar",
+        priority: "Ordem",
+        scope: "Onde roda",
+        scopedPages: "Páginas",
+        trigger: "Mostrar",
+        triggerConfig: "Detalhes de quando mostrar",
+        maxDisplays: "No máximo (vezes)",
+        displayResetDays: "Recomeçar após (dias)",
       },
       fieldEmpty: "(vazio)",
       noDifference: "Conteúdo idêntico ao rascunho.",
@@ -3329,7 +2822,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       restoreBlockedDirty:
         "Salve ou descarte as alterações não salvas para restaurar.",
       restoreBlockedIdentical: "Esta versão é idêntica ao rascunho.",
-      formPausedNote: "Edição pausada enquanto você compara.",
       readOnlyFooter: "Somente leitura · {code} · {author}",
       versionCode: "Código da versão",
       restore: "Restaurar",
@@ -3344,7 +2836,6 @@ const dictionaries: Record<string, PanelDictionary> = {
       working: "Trabalhando…",
       restored: "Versão de {date} restaurada no rascunho. Nada foi publicado.",
       undo: "Desfazer",
-      undoing: "Desfazendo…",
       undone: "Restauração desfeita.",
     },
   },

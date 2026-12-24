@@ -71,7 +71,7 @@ describe("buildMcpInstructions", () => {
     expect(text).not.toContain(MCP_POPUP_PLAYBOOK.slice(0, 40));
   });
 
-  it("carries the editor switch playbook in the handshake, with and without settings", () => {
+  it("carries the panel publish playbook in the handshake, with and without settings", () => {
     const withSettings = buildMcpInstructions({
       settings: { ...publicSettings },
       origin: "https://demo.example",

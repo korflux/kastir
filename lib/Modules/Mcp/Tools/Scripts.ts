@@ -304,7 +304,14 @@ export async function getMcpScript(
 export async function listMcpScriptScopePages(
   context: McpToolContext,
   input: ScriptScopePagesListInput,
-): Promise<McpPageResult<{ id: string; title: string; slug: string }>> {
+): Promise<
+  McpPageResult<{
+    id: string;
+    title: string;
+    slug: string;
+    folder: string | null;
+  }>
+> {
   requireReadScope(context);
   const result = await customCodeService.listScopePages(input);
   return toMcpPageResult(result.items, result.total, {
@@ -466,7 +473,7 @@ export async function publishMcpScript(
 }
 
 /**
- * "Voltar ao ar" do switch do editor (POST /api/admin/custom-code/:id/activate):
+ * "Voltar ao ar" do painel (POST /api/admin/custom-code/:id/activate):
  * religa só a revisão já publicada, sem materializar o rascunho nem criar
  * versão. Complementa publish, que recusa com INVALID_STATE quando não há
  * alteração. Recoloca código de autor no ar, então herda o escopo e a

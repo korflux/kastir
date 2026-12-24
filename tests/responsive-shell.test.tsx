@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import PanelLayout from "@/app/admin/(panel)/layout";
-import { DetailsPanel } from "@/components/Shared/DetailsPanel";
 import { PagesWorkspace } from "@/lib/Modules/Pages/Components/PagesWorkspace";
 import { getPanelDictionary } from "@/lib/i18n/panel";
 
@@ -51,93 +50,6 @@ function classTokens(html: string, opening: RegExp): string[] {
 }
 
 describe("shell responsivo do painel", () => {
-  it("empilha Details e conteúdo antes do breakpoint desktop", () => {
-    const html = renderToStaticMarkup(
-      <DetailsPanel details={<p>Details</p>}>
-        <p>Content</p>
-      </DetailsPanel>,
-    );
-
-    expect(html).toContain("grid-cols-1");
-    expect(html).toContain("grid-rows-[minmax(0,auto)_minmax(0,1fr)]");
-    expect(html).toContain("max-h-64");
-    expect(html).toContain(
-      "lg:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)]",
-    );
-  });
-
-  it("flowOnMobile: o painel cresce com o conteúdo abaixo de lg e volta a ocupar a altura de lg em diante", () => {
-    const html = renderToStaticMarkup(
-      <DetailsPanel details={<p>Details</p>} flowOnMobile>
-        <p>Content</p>
-      </DetailsPanel>,
-    );
-    const rootClasses = (
-      /class="([^"]*)" data-testid="details-panel"/.exec(html)?.[1] ?? ""
-    ).split(/[ ]+/);
-
-    // Sem altura repartida, sem linhas minmax e sem corte abaixo de lg: quem contém rola.
-    expect(rootClasses).not.toContain("h-full");
-    expect(rootClasses).not.toContain("overflow-hidden");
-    expect(rootClasses).not.toContain(
-      "grid-rows-[minmax(0,auto)_minmax(0,1fr)]",
-    );
-    expect(rootClasses).toContain("shrink-0");
-    // De lg em diante: a mesma altura cheia, sem rolagem do painel, da grade de sempre.
-    expect(rootClasses).toContain("lg:h-full");
-    expect(rootClasses).toContain("lg:overflow-hidden");
-    expect(rootClasses).toContain(
-      "lg:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)]",
-    );
-    // A faixa do Details mantém a altura máxima e a rolagem própria.
-    expect(html).toContain("max-h-64");
-  });
-
-  it("growDetailsOnMobile: abaixo de lg o Details cresce sem teto e sem rolagem própria; de lg em diante volta a rolar", () => {
-    const html = renderToStaticMarkup(
-      <DetailsPanel details={<p>Details</p>} flowOnMobile growDetailsOnMobile>
-        <p>Content</p>
-      </DetailsPanel>,
-    );
-
-    expect(html).not.toContain("max-h-64");
-    expect(html).toContain("lg:overflow-y-auto");
-    expect(html).not.toMatch(/[" ]overflow-y-auto/);
-  });
-
-  it("wide alarga a coluna Details só de lg em diante; sem ele a coluna é a de sempre", () => {
-    const wide = renderToStaticMarkup(
-      <DetailsPanel details={<p>Details</p>} wide>
-        <p>Content</p>
-      </DetailsPanel>,
-    );
-    expect(wide).toContain("lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]");
-    expect(wide).not.toContain("17.5rem");
-  });
-
-  it("detailsNotice fica entre o título e a área rolável, fora da rolagem", () => {
-    const html = renderToStaticMarkup(
-      <DetailsPanel details={<p>Fields</p>} detailsNotice={<p>Paused</p>}>
-        <p>Content</p>
-      </DetailsPanel>,
-    );
-    const title = html.indexOf("<h2");
-    const notice = html.indexOf('data-testid="details-notice"');
-    const scroller = html.indexOf("overflow-y-auto");
-    expect(title).toBeGreaterThan(-1);
-    expect(notice).toBeGreaterThan(title);
-    expect(scroller).toBeGreaterThan(notice);
-    expect(html.slice(notice, scroller)).toContain("Paused");
-    // Sem nota, o slot nem existe.
-    expect(
-      renderToStaticMarkup(
-        <DetailsPanel details={<p>Fields</p>}>
-          <p>Content</p>
-        </DetailsPanel>,
-      ),
-    ).not.toContain("details-notice");
-  });
-
   it("Pages: só a seção rola, em todas as larguras, sem altura travada na lista", () => {
     const dictionary = getPanelDictionary("en");
     const html = renderToStaticMarkup(
@@ -185,13 +97,13 @@ describe("casca do painel: troca de navegação em lg", () => {
 
   const sidebarClass = /<aside class="([^"]*)" data-testid="panel-sidebar"/;
 
-  it("o menu lateral só aparece de lg em diante e traz conteúdo, sistema e conta", async () => {
+  it("o menu lateral só aparece de lg em diante e traz conteúdo, uma entrada de Configurações e conta", async () => {
     const html = await renderShell();
     const sidebar = classTokens(html, sidebarClass);
 
     expect(sidebar).toContain("hidden");
     expect(sidebar).toContain("lg:flex");
-    expect(sidebar).toContain("w-[216px]");
+    expect(sidebar).toContain("w-[204px]");
     const nav = html.slice(
       html.indexOf('data-testid="panel-side-nav"'),
       html.indexOf("</nav>"),
@@ -202,9 +114,6 @@ describe("casca do painel: troca de navegação em lg", () => {
       "/admin/media",
       "/admin/custom-code",
       "/admin/split-tests",
-      "/admin/settings/connections",
-      "/admin/users",
-      "/admin/settings/logs",
       "/admin/settings",
     ]);
     expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
@@ -214,17 +123,24 @@ describe("casca do painel: troca de navegação em lg", () => {
   });
 
   it.each([
-    "/admin/pages/abc",
-    "/admin/pages/new",
-    "/admin/custom-code/abc",
-    "/admin/split-tests/abc",
-  ])("recolhe para ícones com nome acessível no editor %s", async (path) => {
+    "/admin/users",
+    "/admin/settings/connections",
+    "/admin/settings/logs",
+    "/admin/settings/backup",
+  ])("Configurações fica ativa em %s", async (path) => {
     const html = await renderShell(path);
-
-    expect(classTokens(html, sidebarClass)).toContain("w-[62px]");
-    expect(html).toMatch(/aria-label="Media"[^>]*title="Media"/);
-    expect(html).toContain('aria-label="Open notifications"');
+    expect(html).toMatch(/<a aria-current="page"[^>]*href="\/admin\/settings"/);
   });
+
+  it.each(["/admin/pages/abc", "/admin/pages/new", "/admin/custom-code/abc"])(
+    "o editor %s ocupa a tela, sem navegação do painel",
+    async (path) => {
+      const html = await renderShell(path);
+      expect(html).not.toContain('data-testid="panel-sidebar"');
+      expect(html).not.toContain('data-testid="panel-bottom-nav"');
+      expect(html).toContain("Conteúdo");
+    },
+  );
 
   it("a BottomNav assume abaixo de lg e some de lg em diante", async () => {
     const html = await renderShell();
@@ -246,10 +162,5 @@ describe("casca do painel: troca de navegação em lg", () => {
     expect(main).toContain("pb-16");
     expect(main).toContain("lg:pb-0");
     expect(main).not.toContain("md:pb-0");
-  });
-
-  it("a versão aparece uma vez no menu lateral aberto", async () => {
-    const html = await renderShell();
-    expect(html.match(/data-testid="panel-version"/g)).toHaveLength(1);
   });
 });

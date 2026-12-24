@@ -4,7 +4,7 @@ import type { DragEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 
-import { ListHeader } from "@/components/Shared/ListHeader";
+import { ExpandingSearch } from "@/components/Shared/ExpandingSearch";
 import { Button } from "@/components/ui/button";
 import type {
   MediaCopy,
@@ -19,7 +19,7 @@ function hasFileDrag(event: DragEvent): boolean {
   return Array.from(event.dataTransfer.types).includes("Files");
 }
 
-/** Mantém drop, input e feedback da fila no mesmo limite de responsabilidade. */
+/** Cabeçalho da Mídia em uma linha, área de soltar arquivos e andamento do envio. */
 export function MediaUploadDropzone({
   children,
   dictionary,
@@ -165,16 +165,19 @@ export function MediaUploadDropzone({
         </div>
       ) : null}
 
-      <ListHeader
-        className="border-border shrink-0 border-b pb-3"
-        disabled={mutationBusy}
-        searchAriaLabel={dictionary.searchPlaceholder}
-        searchPlaceholder={dictionary.searchPlaceholder}
-        searchValue={query}
-        subtitle={dictionary.description}
-        title={dictionary.title}
-        onSearchChange={onQueryChange}
-      >
+      <header className="flex shrink-0 flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-2xl font-semibold tracking-tight">
+          {dictionary.title}
+        </h1>
+        <div className="flex items-center gap-1">
+          <ExpandingSearch
+            disabled={mutationBusy}
+            label={dictionary.searchPlaceholder}
+            value={query}
+            onChange={onQueryChange}
+          />
+          {viewControls}
+        </div>
         <input
           name="media-upload-files"
           ref={fileInputRef}
@@ -185,7 +188,6 @@ export function MediaUploadDropzone({
           type="file"
           onChange={(event) => void submitFiles(event.target.files)}
         />
-        {viewControls}
         <Button
           className="px-4"
           disabled={!folderId || mutationBusy}
@@ -196,7 +198,7 @@ export function MediaUploadDropzone({
           <Upload className="size-4" />
           {uploadBusy ? dictionary.uploading : dictionary.upload}
         </Button>
-      </ListHeader>
+      </header>
 
       {Object.keys(uploadQueue).length ? (
         <ul

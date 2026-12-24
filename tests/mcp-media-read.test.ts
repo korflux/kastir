@@ -19,6 +19,9 @@ vi.mock("@/lib/Modules/Media/FolderService", () => ({
   mediaFolderService: { listFoldersPage },
 }));
 
+const findMediaUses = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/Modules/Media/Usage", () => ({ findMediaUses }));
+
 vi.mock("@/lib/env", () => ({
   env: {
     NEXTAUTH_SECRET: "test-secret-with-at-least-32-characters",
@@ -85,14 +88,17 @@ describe("MCP Media read tools", () => {
     });
   });
 
-  it("keeps timestamps on the media detail even though the list drops them", async () => {
+  it("keeps timestamps on the media detail and says where the file is used", async () => {
     getMedia.mockResolvedValueOnce(media);
+    const usedIn = [{ type: "PAGE", id: "page-1", name: "Home" }];
+    findMediaUses.mockResolvedValueOnce(usedIn);
     const result = await getMcpMedia(context, { mediaId: "media-1" });
 
     expect(result).toMatchObject({
       id: "media-1",
       createdAt: media.createdAt,
       updatedAt: media.updatedAt,
+      usedIn,
     });
     expect(result).not.toHaveProperty("processingToken");
   });

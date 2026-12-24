@@ -301,6 +301,17 @@ export class PageService {
     return pages.map((page, index) => ({ ...page, ...states[index] }));
   }
 
+  /** Página do editor do painel: a de `getPage` com a última mudança, para marcar a do agente. */
+  async getPageForEditor(pageId: string) {
+    const page = await this.getPage(pageId);
+    const [{ lastChange }] = await readListStates(
+      [{ id: page.id, fingerprint: "" }],
+      "PAGE",
+      listStateStores(this.database, "pageRevision"),
+    );
+    return { ...page, lastChange };
+  }
+
   /** Resolve folderId exato ou `{ in: subtree }` quando includeDescendants. */
   private async resolveFolderFilter(
     folderId: string | undefined,
@@ -467,15 +478,17 @@ export class PageService {
 
   /**
    * Compila a prévia embutida no painel: a página com o texto do editor no lugar do rascunho
-   * salvo. Só lê: não grava rascunho, estado nem arquivo. Página na lixeira não é encontrada.
+   * salvo, ou a página salva com o script em edição (`script`). Só lê: não grava rascunho, estado
+   * nem arquivo. Página na lixeira não é encontrada.
    */
   async compileDraftPreview(input: unknown): Promise<string> {
-    const { pageId, content } = parseOrThrow(
+    const { pageId, content, script } = parseOrThrow(
       previewPageSchema.safeParse(input),
     );
     const page = pageId ? await this.getPage(pageId) : null;
     const compile = createPageCompiler(this.database, {
       includeAdminBar: false,
+      draftSnippet: script && { ...script, priority: script.priority ?? null },
     });
     return compile({
       ...page,
@@ -934,23 +947,6 @@ export class PageService {
       throw mapSlugConflict(error);
     }
   }
-
-  /** Overview da Home: total ativo + publicadas nos últimos 7 dias. */
-  async countOverview(): Promise<PagesOverview> {
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const [total, publishedThisWeek] = await Promise.all([
-      this.database.page.count({ where: { deletedAt: null } }),
-      this.database.page.count({
-        where: { deletedAt: null, publishedAt: { gte: weekAgo } },
-      }),
-    ]);
-    return { total, publishedThisWeek };
-  }
 }
-
-export type PagesOverview = {
-  total: number;
-  publishedThisWeek: number;
-};
 
 export const pageService = new PageService();

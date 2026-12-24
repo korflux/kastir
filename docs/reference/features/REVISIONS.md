@@ -21,11 +21,11 @@ Snapshots imutáveis e completos de Pages e Custom Code. A política mora em
   recurso nunca publicado. Publish com rascunho diferente num recurso fora
   do ar também o põe no ar e sinaliza `activatedDuringPublish`; o painel
   não exibe mais aviso para isso.
-- O "ligar" do painel e do MCP combina os dois: publish primeiro e, só na
+- O publicar do painel e do MCP combina os dois: publish primeiro e, só na
   recusa "sem alteração", activate. Assim vai ao ar o rascunho, ou a
   revisão igual a ele no instante da recusa (janela entre recusa e
   activate registrada como `ponytail` em `turnOn`). Regra de UI em
-  [`PAGES.md` › Switch No ar / Fora do ar](./PAGES.md#switch-no-ar--fora-do-ar).
+  [`PAGES.md` › Publicar e tirar do ar](./PAGES.md#publicar-e-tirar-do-ar).
 - A revisão publicada nunca é removida. A janela normal é a configuração
   global 5–30 (padrão 5) em Configurações; até 3 revisões podem ser
   fixadas por recurso.
@@ -91,11 +91,10 @@ de Custom Code. Restore exige `expectedUpdatedAt` e nunca publica. Pin aceita no
 O histórico compartilhado mora em `lib/Modules/Revisions/Components/`
 (`RevisionHistoryPanel`, `RevisionCompareBar`, `RevisionDiffPane`,
 `revisionFieldChanges.ts`, `useRevisionHistory`). O cabeçalho dos
-editores (switch, botão principal, menu ⋯) está em
+editores está em
 [`PAGES.md` › Editor de Página](./PAGES.md#editor-de-página).
 
-**Bloco Versões.** Fica no Details (depois da SEO description nas
-páginas; depois do último campo nos scripts). A linha **Rascunho** vem
+**Versões.** Abrem num diálogo, pelo menu `⋯` do editor. A linha **Rascunho** vem
 no topo, com um de quatro selos (`draftRowState`): "não salvo" (edição
 na tela), "não publicado" (salvo e diferente da versão publicada, ou
 nunca publicado), "igual ao ar" (item no ar com rascunho igual à versão
@@ -124,16 +123,7 @@ keyword. Campos de Scripts: nome, local, prioridade, escopo, páginas do
 escopo (por nome, via filtro `ids` de
 `GET /api/admin/custom-code/pages`), gatilho, configuração do gatilho,
 máximo de exibições e dias para reiniciar a contagem. Durante a
-comparação o formulário mostra "Edição pausada enquanto você compara."
-e switch, botão principal e menu ⋯ ficam pausados. **Voltar a editar**
-ou clicar em Rascunho volta ao editor com o conteúdo intacto.
-
-**Layout.** Os dois editores montam o Details com props opt-in de
-`DetailsPanel` (`components/Shared/DetailsPanel.tsx`): `flowOnMobile`
-(abaixo de `lg` o painel cresce com o conteúdo e a seção inteira rola),
-`wide` (coluna Details de até 20rem, para data e selo caberem na mesma
-linha do bloco Versões) e `detailsNotice` (aviso fixo fora da rolagem,
-usado pela nota "Edição pausada enquanto você compara.").
+comparação salvar e publicar ficam pausados. **Voltar a editar** volta ao editor com o conteúdo intacto.
 
 **Restaurar.** **Restaurar esta versão no rascunho** fica desabilitado,
 com o motivo ao lado, quando há edição não salva ou a versão é idêntica
@@ -142,7 +132,7 @@ linhas `+N / −N`, os campos que mudam e, se o rascunho tiver alterações
 salvas não publicadas, o aviso de que serão substituídas. Confirmado, o
 rascunho recebe a versão, nada é publicado e um aviso oferece
 **Desfazer**. Com o item no ar, o resultado fica como alteração salva
-não publicada até o próximo **Salvar e publicar**.
+não publicada até o próximo **Publicar**.
 
 **Desfazer** existe só na mesma tela, enquanto o aviso está visível:
 regrava o rascunho anterior pelo salvar normal, com o `updatedAt`
@@ -157,7 +147,7 @@ de boot. O pacote de backup exporta só as revisões live.
 ## MCP
 
 `kastir_pages_update` e `kastir_scripts_update` gravam só o rascunho.
-O MCP reproduz o switch do painel:
+O MCP reproduz o publicar do painel:
 
 | Quando | Tool |
 |---|---|

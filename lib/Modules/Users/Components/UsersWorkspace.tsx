@@ -6,7 +6,7 @@ import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
 import { RowMenu, type RowMenuItem } from "@/components/Shared/ContentList";
 import { CopyLinkBox } from "@/components/Shared/CopyLinkBox";
-import { ListHeader } from "@/components/Shared/ListHeader";
+import { ExpandingSearch } from "@/components/Shared/ExpandingSearch";
 import { RequiredMark } from "@/components/Shared/RequiredMark";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,8 +23,9 @@ import type {
   EffectiveUserRole,
   EditableUserRole,
 } from "@/lib/Modules/Users/Types";
+import { SettingsFrame } from "@/lib/Modules/Settings/Components/SettingsFrame";
+import type { SettingsArea } from "@/lib/Modules/Settings/nav";
 import {
-  formatPanelDate,
   formatPanelDateTime,
   type PanelFormatSettings,
 } from "@/lib/Modules/Settings/format";
@@ -137,7 +138,7 @@ function RolePicker({
 }
 
 /**
- * Equipe: quem entra no painel, o que cada papel faz e, no menu `⋯`, editar, criar link de nova
+ * Equipe, dentro de Configurações: quem entra no painel, com qual papel e, no menu `⋯`, editar, criar link de nova
  * senha e, por último, remover. `canMutate` e `canReset` só escolhem o que mostrar; quem autoriza é
  * o servidor.
  */
@@ -145,12 +146,14 @@ export function UsersWorkspace({
   dictionary,
   actorId,
   actorRole,
+  area,
   formatSettings,
   locale = "en",
 }: {
   dictionary: UsersCopy;
   actorId: string;
   actorRole: EffectiveUserRole;
+  area?: SettingsArea;
   formatSettings?: Partial<PanelFormatSettings>;
   locale?: string;
 }) {
@@ -420,36 +423,38 @@ export function UsersWorkspace({
   const totalPages = Math.max(1, Math.ceil(total / 25));
 
   return (
-    <section className="flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-5 overflow-hidden px-4 py-6 md:px-8">
-      <ListHeader
-        className="shrink-0"
-        searchAriaLabel={dictionary.search}
-        searchPlaceholder={dictionary.searchBy}
-        searchValue={search}
-        subtitle={dictionary.description}
-        title={dictionary.title}
-        onSearchChange={(value) => {
-          setPage(1);
-          setSearch(value);
-        }}
-      >
-        <Button
-          type="button"
-          variant="go"
-          onClick={() => {
-            setInviteOpen(true);
-            setInviteLink(null);
-            setInviteName("");
-            setInviteRole("EDITOR");
-            setError(null);
-            setNotice(null);
-          }}
-        >
-          <Plus className="size-4" />
-          {dictionary.newUser}
-        </Button>
-      </ListHeader>
-
+    <SettingsFrame
+      action={
+        <>
+          <ExpandingSearch
+            label={dictionary.search}
+            value={search}
+            onChange={(value) => {
+              setPage(1);
+              setSearch(value);
+            }}
+          />
+          <Button
+            type="button"
+            variant="go"
+            onClick={() => {
+              setInviteOpen(true);
+              setInviteLink(null);
+              setInviteName("");
+              setInviteRole("EDITOR");
+              setError(null);
+              setNotice(null);
+            }}
+          >
+            <Plus className="size-4" />
+            {dictionary.newUser}
+          </Button>
+        </>
+      }
+      active="users"
+      area={area}
+      title={dictionary.title}
+    >
       {error ? (
         <div
           className="border-destructive/40 bg-destructive/10 text-destructive flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
@@ -470,8 +475,8 @@ export function UsersWorkspace({
         </div>
       ) : null}
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+      <div>
+        <div>
           {loading && users.length === 0 ? (
             <div
               className="text-muted-foreground py-12 text-center text-sm"
@@ -494,46 +499,41 @@ export function UsersWorkspace({
                 const items = menuItems(user);
                 return (
                   <li
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_auto_3.5rem]"
+                    className="flex items-center gap-3 px-4 py-3"
                     data-testid="user-row"
                     key={user.id}
                   >
                     <span
                       aria-hidden
-                      className="bg-muted flex size-9 items-center justify-center rounded-full text-sm font-medium uppercase"
+                      className="bg-muted flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-medium uppercase"
                     >
                       {user.name.trim().charAt(0)}
                     </span>
-                    <div className="min-w-0 text-sm">
-                      <p className="truncate font-medium">{user.name}</p>
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="truncate font-medium">
+                        {user.name}
+                        {user.id === actorId ? (
+                          <span className="text-muted-foreground font-normal">
+                            {" "}
+                            ({dictionary.you})
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="text-muted-foreground truncate">
                         {user.email}
                       </p>
                     </div>
-                    <div className="col-span-2 col-start-2 row-start-2 min-w-0 text-sm md:col-auto md:row-auto">
-                      <p className="font-medium">
-                        {roleLabel(user, dictionary)}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {roleHelp(user.role, dictionary)}
-                      </p>
-                    </div>
-                    <span className="text-muted-foreground hidden text-xs md:block">
-                      {replaceToken(
-                        dictionary.since,
-                        "date",
-                        formatPanelDate(user.createdAt, formatSettings, locale),
-                      )}
+                    <span
+                      className="text-muted-foreground text-sm"
+                      data-tip={roleHelp(user.role, dictionary)}
+                    >
+                      {roleLabel(user, dictionary)}
                     </span>
-                    <div className="col-start-3 row-start-1 flex justify-end md:col-auto md:row-auto">
-                      {user.id === actorId ? (
-                        <span className="text-muted-foreground text-sm">
-                          {dictionary.you}
-                        </span>
-                      ) : items.length > 0 ? (
+                    <span className="flex size-8 shrink-0">
+                      {user.id !== actorId && items.length > 0 ? (
                         <RowMenu items={items} name={user.name} />
                       ) : null}
-                    </div>
+                    </span>
                   </li>
                 );
               })}
@@ -541,36 +541,38 @@ export function UsersWorkspace({
           )}
         </div>
 
-        <div className="mt-3 flex shrink-0 items-center justify-between gap-2">
-          <span className="text-muted-foreground text-xs">
-            {replaceToken(dictionary.totalCount, "count", String(total))}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              disabled={loading || page <= 1}
-              size="sm"
-              type="button"
-              variant="outline"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              {dictionary.previous}
-            </Button>
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {page} / {totalPages}
+        {totalPages > 1 ? (
+          <div className="mt-3 flex shrink-0 items-center justify-between gap-2">
+            <span className="text-muted-foreground text-xs">
+              {replaceToken(dictionary.totalCount, "count", String(total))}
             </span>
-            <Button
-              disabled={loading || page >= totalPages}
-              size="sm"
-              type="button"
-              variant="outline"
-              onClick={() =>
-                setPage((current) => Math.min(totalPages, current + 1))
-              }
-            >
-              {dictionary.next}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                disabled={loading || page <= 1}
+                size="sm"
+                type="button"
+                variant="outline"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                {dictionary.previous}
+              </Button>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {page} / {totalPages}
+              </span>
+              <Button
+                disabled={loading || page >= totalPages}
+                size="sm"
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setPage((current) => Math.min(totalPages, current + 1))
+                }
+              >
+                {dictionary.next}
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       {/* Convite: ao criar o link, o formulário dá lugar a ele, que só aparece uma vez. */}
@@ -795,6 +797,6 @@ export function UsersWorkspace({
                 )
         }
       />
-    </section>
+    </SettingsFrame>
   );
 }

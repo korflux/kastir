@@ -1,37 +1,33 @@
 "use client";
 
 /**
- * Editor de script (`/admin/custom-code/<id>`), no modelo do switch da fase 2: o switch
- * No ar / Fora do ar é o publicar; o botão principal diz se mexe no ar; o menu ⋯ guarda as
- * ações raras (Scripts não tem Pré-visualizar: script não tem página própria); o bloco Versões
- * compara na direção rascunho → versão. Mesmo comportamento do editor de Pages
- * (`PageEditorScreen`), com o cabeçalho compartilhado `EditorHeader`.
+ * Editor de script (`/admin/custom-code/<id>`), com as mesmas peças do editor de página: barra única,
+ * área principal (Código, a página de teste ou a comparação de versão) e diálogos. "Página" mostra o
+ * script em edição dentro de uma página salva, escolhida em "Testando em".
  *
  * Seções deste arquivo:
- *   1. Tipos e helpers puros (gatilho tipado, rascunho ↔ DTO, formatação de data).
+ *   1. Tipos e helpers puros (gatilho tipado, rascunho ↔ DTO).
  *   2. Estado do formulário, carga do script e "sujo" (`isDirty`).
  *   3. Salvar: `persistDraft` (núcleo) e `saveSnippet` (formulário → servidor, com erros).
- *   4. Ciclo de vida: ligar (`turnOnSnippet`), Salvar e publicar (`saveAndPublish`), tirar do ar
- *      (`takeOffline`) e excluir (`remove`).
+ *   4. Ciclo de vida: publicar (`publish`), tirar do ar, duplicar e excluir.
  *   5. Versões: restaurar com Desfazer e campos da comparação (páginas do escopo por nome).
- *   6. Render: Details (formulário + bloco Versões), cabeçalho, área de código ou comparação.
+ *   6. Render: barra, onde roda, área principal e diálogos.
  *
- * Regra que atravessa tudo (spec C1): nada vai ao ar além do que está no editor. Ligar o switch
- * com edição não salva SEMPRE salva antes de publicar, e a escolha entre publicar e reativar a
- * versão publicada é do servidor (recusa "sem alteração não publicada"), nunca de uma
- * comparação no navegador. Em comparação de versão, formulário, switch, botão e menu ficam
- * pausados (o hook de histórico só vira `selectedId` quando a versão carregou).
+ * Regra que atravessa tudo (spec C1): nada vai ao ar além do que está no editor. Publicar com
+ * edição não salva SEMPRE salva antes, e a escolha entre publicar e reativar a versão publicada é
+ * do servidor (recusa "sem alteração não publicada"), nunca de uma comparação no navegador. Em
+ * comparação de versão a barra fica pausada (o hook de histórico só vira `selectedId` quando a
+ * versão carregou).
  */
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { CloudOff, Copy, History, ImageIcon, Trash2 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import { DetailsPanel } from "@/components/Shared/DetailsPanel";
+import type { RowMenuItem } from "@/components/Shared/ContentList";
+import { publishableRowState } from "@/components/Shared/listTabs";
 import { RequiredMark } from "@/components/Shared/RequiredMark";
-import { SelectChevron } from "@/components/Shared/SelectChevron";
 import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,18 +43,28 @@ import type {
   TriggerConfig,
   TriggerType,
 } from "@/lib/Modules/CustomCode/Components/CustomCodeTypes";
-import { PageEditor } from "@/lib/Modules/Pages/Components/PageEditor";
+import { whereItRuns } from "@/lib/Modules/CustomCode/Components/whereItRuns";
+import { ImagesDialog } from "@/lib/Modules/Pages/Components/ImagesDialog";
 import {
+  PageEditor,
+  type PageEditorHandle,
+} from "@/lib/Modules/Pages/Components/PageEditor";
+import {
+  PagePreview,
+  type PreviewDevice,
+} from "@/lib/Modules/Pages/Components/PagePreview";
+import { findMediaReferenceRanges } from "@/lib/Modules/Pages/Components/mediaReferenceRanges";
+import {
+  EditorComparison,
+  EditorDialog,
   EditorFeedback,
   EditorHeader,
-  type EditorHeaderBusy,
+  useEditorCopy,
+  VersionsDialog,
+  type EditorMode,
 } from "@/lib/Modules/Revisions/Components/EditorHeader";
-import { RevisionCompareBar } from "@/lib/Modules/Revisions/Components/RevisionCompareBar";
-import { RevisionDiffPane } from "@/lib/Modules/Revisions/Components/RevisionDiffPane";
 import {
   fillRevisionCopy,
-  RevisionHistoryPanel,
-  revisionShortId,
   type RevisionHistoryItem,
 } from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import {
@@ -69,7 +75,6 @@ import {
   isOptimisticSaveConflict,
   turnOn,
   turnOnNoticeKey,
-  type HeaderMenuItem,
 } from "@/lib/Modules/Revisions/Components/revisionEditorState";
 import { scriptFieldChanges } from "@/lib/Modules/Revisions/Components/revisionFieldChanges";
 import { useRevisionHistory } from "@/lib/Modules/Revisions/Components/useRevisionHistory";
@@ -103,15 +108,18 @@ function referrerConfig(config: TriggerConfig | null) {
   return config && "matches" in config ? config : null;
 }
 
-/** Formata timestamps da API sem quebrar o painel diante de valor inválido. */
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
-}
+/** Operação em andamento; a barra só muda o texto de salvar e publicar. */
+type Busy = "saving" | "publishing" | "other";
 
-/** Operação em andamento. O cabeçalho só distingue as que mudam rótulo (`EditorHeaderBusy`). */
-type Busy =
-  "saving" | "publishing" | "turningOn" | "turningOff" | "undoing" | "deleting";
+/** Assuntos do diálogo "Onde e quando roda", um por aba. */
+const DATA_TABS = ["pages", "place", "when"] as const;
+
+/** Lugares do script na página, com a posição do destaque no desenho. */
+const ZONES = [
+  ["HEADER", ""],
+  ["BODY_START", "top-1"],
+  ["BODY_END", "bottom-1"],
+] as const;
 
 /**
  * Rascunho do script no formato que o salvar grava (o corpo do PUT, sem `expectedUpdatedAt`).
@@ -159,8 +167,8 @@ function draftOfSnippet(item: SnippetDto): ScriptDraft {
 /**
  * Tela do editor de script: dona do estado do formulário (um `useState` por campo, ver
  * `draftOfForm`) e das chamadas ao servidor (salvar, publicar, ativar, tirar do ar, restaurar).
- * Os componentes de apresentação (`EditorHeader`, `RevisionHistoryPanel`, `RevisionCompareBar`)
- * só recebem estado pronto e disparam callbacks.
+ * As peças de `EditorHeader.tsx` só recebem estado pronto e disparam callbacks. `initialMode`
+ * "page" abre direto no teste (o olho da lista).
  */
 export function CustomCodeEditor({
   dictionary,
@@ -168,7 +176,9 @@ export function CustomCodeEditor({
   snippetId,
   revisionRetentionLimit = REVISION_RETENTION_DEFAULT,
   formatSettings,
+  initialMode = "code",
   locale = "en",
+  viewer,
 }: {
   dictionary: WorkspaceCopy;
   revisions: PanelDictionary["revisions"];
@@ -177,10 +187,26 @@ export function CustomCodeEditor({
   revisionRetentionLimit?: number;
   /** Fuso e formatos de data e hora do painel; sem eles valem os padrões do painel. */
   formatSettings?: PanelFormatSettings;
+  initialMode?: EditorMode;
   locale?: string;
+  /** Textos da prévia, os mesmos do editor de página. */
+  viewer: PanelDictionary["pages"]["viewer"];
 }) {
   const router = useRouter();
   const publishing = dictionary.publishing;
+  const labels = useEditorCopy();
+  const codeRef = useRef<PageEditorHandle>(null);
+  const [mode, setMode] = useState<EditorMode>(initialMode);
+  const [device, setDevice] = useState<PreviewDevice>("computer");
+  const [dialog, setDialog] = useState<"data" | "images" | "versions" | null>(
+    null,
+  );
+  const [dataTab, setDataTab] = useState<(typeof DATA_TABS)[number]>("pages");
+  /** O que falta no diálogo de dados, quando foi salvar ou publicar que o abriu. */
+  const [dataError, setDataError] = useState<string | null>(null);
+  /** Páginas para testar o script; `null` até a primeira ida ao modo Página. */
+  const [testPages, setTestPages] = useState<PageDto[] | null>(null);
+  const [testPageId, setTestPageId] = useState("");
   const [snippet, setSnippet] = useState<SnippetDto | null>(null);
   const [name, setName] = useState("");
   const [location, setLocation] = useState<SnippetDto["location"]>("HEADER");
@@ -312,6 +338,25 @@ export function CustomCodeEditor({
     };
   }, [load]);
 
+  // Páginas para "Testando em", pedidas uma vez, quando o modo Página abre.
+  // ponytail: só as 100 primeiras (teto da API); buscar por nome quando um site passar disso.
+  useEffect(() => {
+    if (mode !== "page" || testPages) return;
+    let active = true;
+    requestJson<{ items: PageDto[] }>(
+      "/api/admin/custom-code/pages?pageSize=100",
+    )
+      .then(({ items }) => active && setTestPages(items))
+      .catch((pagesError: ApiError) => {
+        if (!active) return;
+        setError(pagesError.message || dictionary.error);
+        setMode("code");
+      });
+    return () => {
+      active = false;
+    };
+  }, [dictionary.error, mode, testPages]);
+
   // Nomes das páginas do escopo da versão em comparação e do escopo atual (um pedido por `ids`,
   // só dos ids ainda não resolvidos): a comparação mostra nome, não cuid.
   useEffect(() => {
@@ -367,34 +412,32 @@ export function CustomCodeEditor({
           ? ""
           : String(snippet.displayResetDays))
     : false;
-  // Estado derivado que alimenta o cabeçalho e a faixa do bloco Versões: `formValid` = só o nome
-  // é obrigatório; `inspecting` = em comparação de versão (tudo pausado); `live` = no ar;
-  // `headerState` = o que o cabeçalho mostra e habilita (decidido em `getEditorHeaderState`, não
-  // aqui); `draftState` = situação do rascunho.
-  const formValid = Boolean(name.trim());
+  // Estado derivado: `inspecting` = em comparação de versão (barra pausada); `live` = no ar;
+  // `headerState` = o que a barra oferece; `draftState` = situação do rascunho nas Versões.
   const inspecting = history.selectedId !== null;
   const live = snippet?.status === "PUBLISHED";
-  const hasPublishedRevision = Boolean(snippet?.publishedRevisionId);
   const hasUnpublishedChanges = Boolean(snippet?.hasUnpublishedChanges);
   const headerState = getEditorHeaderState({
-    hasResource: Boolean(snippet),
-    hasPublishedRevision,
     live,
     hasUnpublishedChanges,
     isDirty,
     inspecting,
-    formValid,
-    canPreview: false,
   });
   const draftState = draftRowState({
     isDirty,
     live,
-    hasPublishedRevision,
+    hasPublishedRevision: Boolean(snippet?.publishedRevisionId),
     hasUnpublishedChanges,
   });
-  /** O cabeçalho só distingue as operações que mudam rótulo; as demais apenas travam. */
-  const headerBusy: EditorHeaderBusy =
-    busy === "undoing" || busy === "deleting" ? "other" : busy;
+  // A versão escolhida ocupa a área principal, então o diálogo que a abriu sai da frente.
+  if (inspecting && dialog) setDialog(null);
+  // Sem escolha, testa numa página em que o script roda.
+  const testPage =
+    testPages?.find(({ id }) => id === testPageId) ??
+    testPages?.find(
+      ({ id }) => scopeType === "ALL_PAGES" || pageIds.includes(id),
+    ) ??
+    testPages?.[0];
 
   /* ------------------------------------------------------------------------ */
   /* 3. Salvar                                                                 */
@@ -464,12 +507,20 @@ export function CustomCodeEditor({
   const saveSnippet = async (
     options: { notice?: "noticeDraftSaved" | "noticeSavedNotPublished" } = {},
   ): Promise<SnippetDto | null> => {
+    if (!name.trim()) {
+      setDataError(publishing.reasonInvalidForm);
+      setDataTab("pages");
+      setDialog("data");
+      return null;
+    }
     if (
       (triggerType === "SELECTOR_EVENT" && !selector.trim()) ||
       (triggerType === "SCROLL" &&
         !(Number(percentage) >= 1 && Number(percentage) <= 100))
     ) {
-      setError(dictionary.triggerValidationError);
+      setDataError(dictionary.triggerValidationError);
+      setDataTab("when");
+      setDialog("data");
       return null;
     }
     setError(null);
@@ -485,7 +536,7 @@ export function CustomCodeEditor({
     }
   };
 
-  /** Salvar sem publicar (botão "Salvar" fora do ar, e "Salvar sem publicar" no menu). */
+  /** Salvar sem publicar: com o script no ar, o site continua com a versão anterior. */
   const saveDraft = async () => {
     if (!beginBusy("saving")) return;
     try {
@@ -498,7 +549,7 @@ export function CustomCodeEditor({
   };
 
   /* ------------------------------------------------------------------------ */
-  /* 4. Ciclo de vida: ligar, publicar, tirar do ar, excluir                    */
+  /* 4. Ciclo de vida: publicar, tirar do ar, duplicar, excluir                */
   /* ------------------------------------------------------------------------ */
 
   /** Chama publicar, ativar ou despublicar e devolve o DTO atualizado (sem tocar o formulário). */
@@ -512,15 +563,19 @@ export function CustomCodeEditor({
     return result.snippet;
   };
 
+  /** Aplica a resposta do ciclo de vida, que não traz `lastChange` (publicar não muda conteúdo). */
+  const applyLifecycle = (next: SnippetDto) =>
+    setSnippet((current) => ({ ...next, lastChange: current?.lastChange }));
+
   /**
-   * Liga o switch (F2): coloca no ar exatamente o conteúdo do editor. Com edição não salva salva
+   * Publica o que está fora do ar (F2): coloca no ar exatamente o conteúdo do editor. Com edição não salva salva
    * antes, nunca publica o que ficou para trás (C1); publica o rascunho salvo e, só quando o
    * servidor recusa por "sem alteração não publicada", volta a versão publicada ao ar
    * (`turnOn`). Falha no salvar não publica nada; falha ao publicar deixa o rascunho salvo e o
-   * switch fora do ar, com a mensagem do servidor.
+   * script fora do ar, com a mensagem do servidor.
    */
   const turnOnSnippet = async () => {
-    if (!formValid || !beginBusy("turningOn")) return;
+    if (!beginBusy("publishing")) return;
     setError(null);
     clearNotice();
     try {
@@ -530,7 +585,7 @@ export function CustomCodeEditor({
         activate: () => callLifecycle("activate"),
       });
       if (!result) return;
-      setSnippet(result.resource);
+      applyLifecycle(result.resource);
       showNotice(publishing[turnOnNoticeKey(result)]);
       if (result.outcome === "published") void history.reload();
     } catch (turnOnError) {
@@ -541,7 +596,7 @@ export function CustomCodeEditor({
   };
 
   /**
-   * "Salvar e publicar" com o item no ar (F3): salva a edição, se houver, e publica o rascunho.
+   * Publica com o item já no ar (F3): salva a edição, se houver, e publica o rascunho.
    * Se o salvar deixa o rascunho igual ao que já está no ar, o servidor recusa publicar ("sem
    * alteração"); é sucesso benigno, pois o ar já é igual ao editor. Como nada foi publicado, o
    * aviso é `noticeSavedAlreadyLive` ("o ar já está com esta versão"), nunca "Salvo e publicado".
@@ -557,7 +612,7 @@ export function CustomCodeEditor({
         if (!saved) return;
       }
       try {
-        setSnippet(await callLifecycle("publish"));
+        applyLifecycle(await callLifecycle("publish"));
         void history.reload();
         showNotice(
           publishing[didSave ? "noticeSavedAndPublished" : "noticePublished"],
@@ -581,11 +636,11 @@ export function CustomCodeEditor({
    * continuam no editor (só o DTO muda). Falha: o item continua no ar e a faixa mostra o erro.
    */
   const takeOffline = async () => {
-    if (!snippet || !beginBusy("turningOff")) return;
+    if (!snippet || !beginBusy("other")) return;
     setError(null);
     clearNotice();
     try {
-      setSnippet(await callLifecycle("unpublish"));
+      applyLifecycle(await callLifecycle("unpublish"));
       showNotice(publishing.noticeTakenOffline);
     } catch (offlineError) {
       setError((offlineError as ApiError).message || dictionary.error);
@@ -595,26 +650,30 @@ export function CustomCodeEditor({
     }
   };
 
-  /** Clique no switch: ligar publica na hora; desligar tira o script do site, então pede confirmação. */
-  const toggleLive = () => {
-    if (live) setConfirmUnpublish(true);
-    else void turnOnSnippet();
-  };
+  /** Botão "Publicar": leva o editor ao ar, esteja o script no ar ou não. */
+  const publish = () => void (live ? saveAndPublish() : turnOnSnippet());
 
-  /** Botão principal: salva e publica (no ar) ou só salva (fora do ar). */
-  const runPrimary = () => {
-    if (live) void saveAndPublish();
-    else void saveDraft();
-  };
-
-  /** Ação escolhida no menu ⋯ (Scripts só tem "Salvar sem publicar"). */
-  const runMenuAction = (item: HeaderMenuItem) => {
-    if (item === "saveWithoutPublishing") void saveDraft();
+  /** Copia o script e abre a cópia; salva a edição antes, para a cópia sair igual ao editor. */
+  const duplicate = async () => {
+    if (!beginBusy("other")) return;
+    setError(null);
+    try {
+      if (isDirty && !(await saveSnippet())) return;
+      const { snippet: copy } = await requestJson<{ snippet: { id: string } }>(
+        `/api/admin/custom-code/${snippetId}/duplicate`,
+        { method: "POST" },
+      );
+      router.push(`/admin/custom-code/${copy.id}`);
+    } catch (duplicateError) {
+      setError((duplicateError as ApiError).message || dictionary.error);
+    } finally {
+      endBusy();
+    }
   };
 
   /** Envia o snippet para a lixeira e retorna à lista após sucesso. */
   const remove = async () => {
-    if (!beginBusy("deleting")) return;
+    if (!beginBusy("other")) return;
     try {
       await requestJson(`/api/admin/custom-code/${snippetId}`, {
         method: "DELETE",
@@ -636,7 +695,7 @@ export function CustomCodeEditor({
    * recusa e nada é sobrescrito). Não publica. Só vive enquanto o aviso estiver na tela.
    */
   const undoRestore = async (previous: SnippetDto, restored: SnippetDto) => {
-    if (!beginBusy("undoing")) return;
+    if (!beginBusy("other")) return;
     setError(null);
     try {
       const saved = await persistDraft(
@@ -655,8 +714,8 @@ export function CustomCodeEditor({
 
   /**
    * Restaura a versão no rascunho (não publica). Guarda o DTO salvo de antes para o Desfazer e
-   * mostra o aviso com a ação. Erro do servidor (conflito) fica no bloco Versões, onde o hook o
-   * publica; nada muda no formulário.
+   * mostra o aviso com a ação. Erro do servidor (conflito) fica no topo da comparação, onde o hook
+   * o publica; nada muda no formulário.
    */
   const restoreVersion = async (target: RevisionHistoryItem) => {
     if (!snippet) return;
@@ -732,350 +791,381 @@ export function CustomCodeEditor({
       })
     : [];
 
-  /** Primeira linha do menu ⋯: quem e quando publicou a versão no ar (ou "Ainda não publicado"). */
-  const publishedItem = history.items.find((item) => item.published);
-  const versionInfo = fillRevisionCopy(
-    publishing[headerState.menu.versionInfo],
+  const imageCount = findMediaReferenceRanges(content).length;
+  /** Itens do `⋯`; a lixeira é sempre a última. */
+  const menu: RowMenuItem[] = [
+    ...(imageCount
+      ? [
+          {
+            key: "images",
+            label: labels.imagesCount.replace("{count}", String(imageCount)),
+            icon: ImageIcon,
+            onSelect: () => setDialog("images"),
+          },
+        ]
+      : []),
     {
-      date: publishedItem ? formatDateTime(publishedItem.createdAt) : "—",
-      author: publishedItem?.authorName ?? "—",
+      key: "versions",
+      label: labels.versions,
+      icon: History,
+      onSelect: () => setDialog("versions"),
     },
-  );
+    {
+      key: "duplicate",
+      label: labels.duplicate,
+      icon: Copy,
+      onSelect: () => void duplicate(),
+    },
+    ...(live
+      ? [
+          {
+            key: "offline",
+            label: publishing.switchTurnOff,
+            icon: CloudOff,
+            onSelect: () => setConfirmUnpublish(true),
+          },
+        ]
+      : []),
+    {
+      key: "trash",
+      label: dictionary.moveToTrash,
+      icon: Trash2,
+      destructive: true,
+      onSelect: () => setConfirmDelete(true),
+    },
+  ];
 
-  // Selects do Details: chevron próprio (appearance-none some a seta nativa).
-  const selectClassName =
-    "border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full appearance-none rounded-lg border py-1 pr-8 pl-2.5 text-sm outline-none focus-visible:ring-3";
+  const openData = (tab: (typeof DATA_TABS)[number]) => {
+    setDataTab(tab);
+    setDialog("data");
+  };
+  /** Fecha o diálogo de dados e esquece o que ele cobrava. */
+  const closeData = () => {
+    setDataError(null);
+    setDialog(null);
+  };
 
-  // Tamanho do código em bytes, mostrado no rodapé da área de código contra o limite de 2 MiB
-  // (o sufixo do limite vem do dicionário e o número segue o idioma do painel).
-  const contentBytes = new TextEncoder().encode(content).byteLength;
-
-  // Coluna Details: Name/Injection/Priority + Scope + Trigger + Versões (mockup Scripts EDIT).
-  const details = (
-    <>
-      <fieldset
-        className="flex flex-col gap-2.5 border-0 p-0 disabled:pointer-events-none"
-        disabled={inspecting}
-      >
-        <label className="block space-y-1 text-sm" htmlFor="snippet-name">
-          <span className="flex items-center gap-0.5">
-            {dictionary.name}
-            <RequiredMark />
-          </span>
-          <Input
-            className="h-9 rounded-lg"
-            id="snippet-name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              clearNotice();
-            }}
-          />
-        </label>
-
-        <label className="block space-y-1 text-sm" htmlFor="snippet-location">
-          <span className="flex items-center gap-0.5">
-            {dictionary.location}
-            <RequiredMark />
-          </span>
-          <div className="relative">
-            <select
-              className={selectClassName}
-              id="snippet-location"
-              value={location}
-              onChange={(event) => {
-                setLocation(event.target.value as SnippetDto["location"]);
-                clearNotice();
-              }}
-            >
-              <option value="HEADER">{dictionary.header}</option>
-              <option value="BODY_START">{dictionary.bodyStart}</option>
-              <option value="BODY_END">{dictionary.bodyEnd}</option>
-            </select>
-            <SelectChevron />
-          </div>
-        </label>
-
-        <label className="block space-y-1 text-sm" htmlFor="snippet-priority">
-          <span className="flex items-center gap-0.5">
-            {dictionary.priority}
-            <RequiredMark />
-          </span>
-          <Input
-            className="h-9 w-full rounded-lg"
-            id="snippet-priority"
-            inputMode="numeric"
-            min="0"
-            type="number"
-            value={priority}
-            onChange={(event) => {
-              setPriority(event.target.value);
-              clearNotice();
-            }}
-          />
-        </label>
-
-        <div className="border-border border-t pt-3">
-          <fieldset className="space-y-2">
-            <legend className="text-foreground mb-1 flex items-center gap-0.5 text-sm font-medium">
-              {dictionary.scope}
-              <RequiredMark />
-            </legend>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                checked={scopeType === "ALL_PAGES"}
-                name="scope"
-                type="radio"
-                value="ALL_PAGES"
-                onChange={() => {
-                  setScopeType("ALL_PAGES");
-                  clearNotice();
-                }}
-              />
-              {dictionary.allPages}
+  return (
+    <section
+      className="flex h-full min-h-0 w-full flex-1 flex-col"
+      data-editor-screen
+    >
+      <EditorHeader
+        back={{ href: "/admin/custom-code", label: dictionary.back }}
+        busy={busy}
+        copy={publishing}
+        dataHint={labels.scriptDataHint}
+        menu={menu}
+        name={name.trim() || dictionary.newSnippet}
+        row={publishableRowState(snippet)}
+        state={headerState}
+        view={{ mode, onMode: setMode, device, onDevice: setDevice }}
+        viewer={viewer}
+        onData={() => openData("pages")}
+        onPublish={publish}
+        onSave={() => void saveDraft()}
+      />
+      {inspecting ? null : (
+        <div className="border-border text-muted-foreground flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b px-3 py-1 text-xs">
+          <Button
+            data-testid="script-where"
+            size="xs"
+            type="button"
+            variant="ghost"
+            onClick={() => openData("pages")}
+          >
+            {whereItRuns({ scopeType, pageCount: pageIds.length }, dictionary)}
+          </Button>
+          {mode === "page" && testPage ? (
+            <label className="flex min-w-0 items-center gap-1.5">
+              {labels.testingOn}
+              <select
+                className="border-input bg-card text-foreground focus-visible:ring-ring/50 h-7 max-w-48 rounded-md border px-1.5 text-xs outline-none focus-visible:ring-3"
+                name="test-page"
+                value={testPage.id}
+                onChange={(event) => setTestPageId(event.target.value)}
+              >
+                {testPages?.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                checked={scopeType === "SPECIFIC_PAGES"}
-                name="scope"
-                type="radio"
-                value="SPECIFIC_PAGES"
-                onChange={() => {
-                  setScopeType("SPECIFIC_PAGES");
-                  clearNotice();
-                }}
-              />
-              {dictionary.specificPages}
-            </label>
-          </fieldset>
-          {scopeType === "SPECIFIC_PAGES" ? (
-            <div className="mt-2">
-              <CustomCodeScopeSelector
-                dictionary={dictionary}
-                pageIds={pageIds}
-                onChange={(ids) => {
-                  setPageIds(ids);
-                  clearNotice();
-                }}
-              />
-            </div>
+          ) : null}
+          {mode === "page" && triggerType ? (
+            <span role="note">{labels.testingTrigger}</span>
           ) : null}
         </div>
+      )}
+      <EditorFeedback
+        action={noticeAction}
+        busy={busy !== null}
+        closeLabel={dictionary.close}
+        error={error}
+        notice={notice}
+        onClose={clearNotice}
+      />
 
-        <div className="border-border space-y-2.5 border-t pt-3">
-          <p className="text-foreground text-sm font-medium">
-            {dictionary.trigger}
-          </p>
-
-          <CustomCodeTriggerFields
-            dictionary={dictionary}
-            snippetId={snippetId}
-            selectClassName={selectClassName}
-            triggerType={triggerType}
-            selector={selector}
-            selectorEvent={selectorEvent}
-            delaySeconds={delaySeconds}
-            percentage={percentage}
-            referrerMatches={referrerMatches}
-            maxDisplays={maxDisplays}
-            displayResetDays={displayResetDays}
-            onTriggerTypeChange={setTriggerType}
-            onSelectorChange={setSelector}
-            onSelectorEventChange={setSelectorEvent}
-            onDelaySecondsChange={setDelaySeconds}
-            onPercentageChange={setPercentage}
-            onReferrerMatchesChange={setReferrerMatches}
-            onMaxDisplaysChange={setMaxDisplays}
-            onDisplayResetDaysChange={setDisplayResetDays}
-            onDirty={clearNotice}
+      {inspecting ? (
+        <EditorComparison
+          copy={revisions}
+          dirty={isDirty}
+          draftFingerprint={snippet.draftFingerprint ?? ""}
+          draftState={draftState}
+          fieldChanges={fieldChanges}
+          formatDateTime={formatDateTime}
+          history={history}
+          live={live}
+          onRestore={restoreVersion}
+        />
+      ) : null}
+      {!inspecting && mode === "page" ? (
+        testPage ? (
+          <PagePreview
+            copy={viewer}
+            device={device}
+            pageId={testPage.id}
+            script={{
+              id: snippetId,
+              location,
+              content,
+              priority: formDraft.priority,
+            }}
+            title={testPage.title}
           />
-        </div>
-      </fieldset>
+        ) : (
+          <p
+            className="text-muted-foreground grid flex-1 place-items-center p-6 text-sm"
+            role="status"
+          >
+            {testPages ? labels.testingEmpty : viewer.loading}
+          </p>
+        )
+      ) : null}
+      <PageEditor
+        ariaLabel={dictionary.content}
+        fill
+        hidden={inspecting || mode === "page"}
+        mediaCancelLabel={dictionary.cancel}
+        mediaCloseLabel={dictionary.close}
+        mediaSelectLabel={dictionary.selectImage}
+        mediaTitle={dictionary.chooseImage}
+        ref={codeRef}
+        value={content}
+        onChange={(value) => {
+          // O editor de código reemite onChange quando o conteúdo é trocado por fora (restaurar,
+          // desfazer): o valor já é o do estado e não é edição do usuário, então não pode apagar
+          // o aviso (que traz o Desfazer).
+          if (value === content) return;
+          setContent(value);
+          clearNotice();
+        }}
+      />
 
-      <div
-        className="border-border shrink-0 space-y-2 border-t pt-3"
-        data-testid="script-revision-block"
-      >
-        <RevisionHistoryPanel
-          busy={history.busy || busy !== null}
-          conflict={history.conflict}
+      {dialog === "data" ? (
+        <EditorDialog
+          closeLabel={dictionary.close}
+          doneLabel={labels.done}
+          error={dataError}
+          title={labels.scriptData}
+          onClose={closeData}
+        >
+          <div
+            aria-label={labels.tabs.label}
+            className="bg-muted flex rounded-lg p-0.5"
+            role="group"
+          >
+            {DATA_TABS.map((key) => (
+              <Button
+                aria-pressed={dataTab === key}
+                className={
+                  dataTab === key
+                    ? "bg-card hover:bg-card flex-1 shadow-sm"
+                    : "flex-1"
+                }
+                data-testid={`script-data-${key}`}
+                key={key}
+                size="sm"
+                type="button"
+                variant="ghost"
+                onClick={() => setDataTab(key)}
+              >
+                {labels.tabs[key]}
+              </Button>
+            ))}
+          </div>
+
+          {dataTab === "pages" ? (
+            <>
+              <label className="grid gap-1.5 text-sm" htmlFor="snippet-name">
+                <span className="flex items-center gap-0.5">
+                  {labels.scriptName}
+                  <RequiredMark />
+                </span>
+                <Input
+                  id="snippet-name"
+                  value={name}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    clearNotice();
+                  }}
+                />
+              </label>
+              <fieldset className="grid min-w-0 grid-cols-1 gap-2">
+                <legend className="sr-only">{dictionary.scope}</legend>
+                {(
+                  [
+                    ["ALL_PAGES", dictionary.allPages],
+                    ["SPECIFIC_PAGES", dictionary.specificPages],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label className="flex items-center gap-2 text-sm" key={key}>
+                    <input
+                      checked={scopeType === key}
+                      name="scope"
+                      type="radio"
+                      value={key}
+                      onChange={() => {
+                        setScopeType(key);
+                        clearNotice();
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+              {scopeType === "SPECIFIC_PAGES" ? (
+                <CustomCodeScopeSelector
+                  dictionary={dictionary}
+                  pageIds={pageIds}
+                  onChange={(ids) => {
+                    setPageIds(ids);
+                    clearNotice();
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {dataTab === "place" ? (
+            <>
+              <div
+                aria-label={dictionary.location}
+                className="grid gap-2"
+                role="group"
+              >
+                {ZONES.map(([key, position]) => (
+                  <button
+                    aria-pressed={location === key}
+                    className="border-border hover:bg-muted aria-pressed:border-brand aria-pressed:bg-muted focus-visible:ring-ring/50 flex items-center gap-3 rounded-lg border p-3 text-left text-sm outline-none focus-visible:ring-3"
+                    data-testid={`script-zone-${key}`}
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setLocation(key);
+                      clearNotice();
+                    }}
+                  >
+                    <span
+                      aria-hidden
+                      className="border-border bg-card relative h-12 w-10 shrink-0 rounded border"
+                    >
+                      {position ? (
+                        <span
+                          className={`bg-brand absolute inset-x-1 h-2 rounded-sm ${position}`}
+                        />
+                      ) : null}
+                    </span>
+                    <span>
+                      <b className="font-medium">{labels.zones[key].title}</b>
+                      <span className="text-muted-foreground block text-xs">
+                        {labels.zones[key].hint}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer font-medium">
+                  {labels.order}
+                </summary>
+                <label className="mt-3 grid gap-1.5" htmlFor="snippet-priority">
+                  {labels.orderHint}
+                  <Input
+                    id="snippet-priority"
+                    inputMode="numeric"
+                    min="0"
+                    type="number"
+                    value={priority}
+                    onChange={(event) => {
+                      setPriority(event.target.value);
+                      clearNotice();
+                    }}
+                  />
+                </label>
+              </details>
+            </>
+          ) : null}
+
+          {dataTab === "when" ? (
+            <CustomCodeTriggerFields
+              delaySeconds={delaySeconds}
+              dictionary={dictionary}
+              displayResetDays={displayResetDays}
+              maxDisplays={maxDisplays}
+              percentage={percentage}
+              referrerMatches={referrerMatches}
+              selectClassName="border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full appearance-none rounded-lg border py-1 pr-8 pl-2.5 text-sm outline-none focus-visible:ring-3"
+              selector={selector}
+              selectorEvent={selectorEvent}
+              snippetId={snippetId}
+              triggerType={triggerType}
+              onDelaySecondsChange={setDelaySeconds}
+              onDirty={clearNotice}
+              onDisplayResetDaysChange={setDisplayResetDays}
+              onMaxDisplaysChange={setMaxDisplays}
+              onPercentageChange={setPercentage}
+              onReferrerMatchesChange={setReferrerMatches}
+              onSelectorChange={setSelector}
+              onSelectorEventChange={setSelectorEvent}
+              onTriggerTypeChange={setTriggerType}
+            />
+          ) : null}
+        </EditorDialog>
+      ) : null}
+
+      {dialog === "images" ? (
+        <ImagesDialog
+          closeLabel={dictionary.close}
+          content={content}
+          onClose={() => setDialog(null)}
+          onSwap={(index) => {
+            setDialog(null);
+            codeRef.current?.swapImage(index);
+          }}
+        />
+      ) : null}
+
+      {dialog === "versions" ? (
+        <VersionsDialog
+          busy={busy !== null}
+          closeLabel={dictionary.close}
+          content={content}
           copy={revisions}
           draftState={draftState}
           draftUpdatedAt={snippet.updatedAt}
-          errorMessage={history.errorMessage}
+          footer={`${dictionary.created}: ${formatDateTime(snippet.createdAt)}`}
           formatDateTime={formatDateTime}
-          items={history.items}
+          history={history}
           live={live}
           retentionLimit={revisionRetentionLimit}
-          retryable={history.retryable}
-          selectedId={history.selectedId}
-          status={history.status}
-          onPin={(id, pinned) => void history.pin(id, pinned)}
-          onRetry={() => void history.retry(content)}
-          onSelect={(id) => {
-            if (id === null) history.closeView();
-            else void history.select(id, content);
-          }}
+          onClose={() => setDialog(null)}
         />
-      </div>
-
-      <dl className="text-muted-foreground border-border mt-auto space-y-1.5 border-t pt-4 text-xs">
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.created}:</dt>
-          <dd className="text-foreground tabular-nums">
-            {formatDate(snippet.createdAt)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.updated}:</dt>
-          <dd className="text-foreground tabular-nums">
-            {formatDate(snippet.updatedAt)}
-          </dd>
-        </div>
-      </dl>
-    </>
-  );
-
-  /**
-   * Em comparação o formulário inteiro fica pausado; a nota diz por quê. Vai no slot fixo do
-   * DetailsPanel (fora da rolagem do Details) para continuar visível sem cobrir nenhum campo.
-   */
-  const pausedNote = inspecting ? (
-    <p
-      className="text-muted-foreground border-border bg-muted rounded-lg border px-2.5 py-2 text-xs"
-      data-testid="editor-form-paused-note"
-      role="note"
-    >
-      {revisions.formPausedNote}
-    </p>
-  ) : null;
-
-  return (
-    // Layout Figma Scripts EDIT: header + DetailsPanel (meta) + editor de conteúdo. Abaixo de lg
-    // a seção inteira rola (uma rolagem natural, ver `DetailsPanel flowOnMobile`); de lg em
-    // diante ocupa a altura e só as colunas rolam.
-    <section className="flex h-full min-h-0 w-full flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 md:px-8 md:py-5 lg:overflow-hidden xl:px-10">
-      {/* Cabeçalho: ← Voltar, depois o cabeçalho compartilhado (título, switch, salvar, ⋯). */}
-      <div className="flex shrink-0 flex-col gap-2">
-        <Link
-          className="text-muted-foreground w-fit text-xs hover:underline"
-          href="/admin/custom-code"
-        >
-          ← {dictionary.back}
-        </Link>
-
-        <EditorHeader
-          busy={headerBusy}
-          copy={publishing}
-          state={headerState}
-          title={name || dictionary.newSnippet}
-          trailing={
-            <Button
-              className="bg-destructive hover:bg-destructive/90 text-white"
-              disabled={busy !== null}
-              size="sm"
-              type="button"
-              variant="destructive"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 className="size-3.5" />
-              {dictionary.moveToTrash}
-            </Button>
-          }
-          versionInfo={versionInfo}
-          workingLabel={dictionary.working}
-          onMenuAction={runMenuAction}
-          onPrimary={runPrimary}
-          onToggle={toggleLive}
-        />
-      </div>
-
-      <EditorFeedback
-        action={noticeAction}
-        actionBusy={busy === "undoing"}
-        actionBusyLabel={revisions.undoing}
-        error={error}
-        notice={notice}
-      />
-
-      <DetailsPanel
-        detailsNotice={pausedNote}
-        details={details}
-        flowOnMobile
-        wide
-      >
-        <div className="flex flex-col lg:h-full lg:min-h-0 lg:flex-1">
-          {inspecting ? (
-            // Comparação: barra + diff. Abaixo de lg a coluna cresce com o conteúdo (barra, campos,
-            // ações e diff de altura fixa) e a seção do editor rola; de lg em diante o diff ocupa o
-            // que sobra da altura.
-            <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-              {history.selected ? (
-                <RevisionCompareBar
-                  busy={history.busy}
-                  copy={revisions}
-                  dirty={isDirty}
-                  draftFingerprint={snippet.draftFingerprint ?? ""}
-                  fieldChanges={fieldChanges}
-                  formatDateTime={formatDateTime}
-                  lines={history.diffLines}
-                  live={live}
-                  replacesUnpublished={draftState === "draftUnpublished"}
-                  target={history.selected}
-                  onBack={history.closeView}
-                  onExpandAll={history.expandAll}
-                  onRestore={() => restoreVersion(history.selected!)}
-                />
-              ) : null}
-              <div className="h-96 shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
-                <RevisionDiffPane
-                  ariaLabel={revisions.versionCode}
-                  emptyLabel={revisions.noDifference}
-                  expandAllSignal={history.expandAllSignal}
-                  foldedLabel={revisions.foldedLines}
-                  footer={
-                    history.selected
-                      ? fillRevisionCopy(revisions.readOnlyFooter, {
-                          code: revisionShortId(history.selected.fingerprint),
-                          author: history.selected.authorName,
-                        })
-                      : undefined
-                  }
-                  lines={history.diffLines}
-                />
-              </div>
-            </div>
-          ) : (
-            // Abaixo de lg o código tem altura própria (28rem, a mesma do PageEditor sem `fill`);
-            // de lg em diante preenche a coluna.
-            <div className="flex h-[28rem] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
-              <PageEditor
-                ariaLabel={dictionary.content}
-                fill
-                mediaCancelLabel={dictionary.cancel}
-                mediaCloseLabel={dictionary.close}
-                mediaSelectLabel={dictionary.selectImage}
-                mediaTitle={dictionary.chooseImage}
-                value={content}
-                onChange={(value) => {
-                  // O editor de código reemite onChange quando o conteúdo é trocado por fora
-                  // (restaurar, desfazer): o valor já é o do estado e não é edição do usuário,
-                  // então não pode apagar o aviso (que traz o Desfazer).
-                  if (value === content) return;
-                  setContent(value);
-                  clearNotice();
-                }}
-              />
-            </div>
-          )}
-          <div className="text-muted-foreground border-border shrink-0 border-t px-3 py-1.5 text-[11px]">
-            {contentBytes.toLocaleString(locale)} {dictionary.contentLimit}
-          </div>
-        </div>
-      </DetailsPanel>
+      ) : null}
 
       <ConfirmDialog
-        busy={busy === "turningOff"}
+        busy={busy === "other"}
         busyLabel={dictionary.working}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
@@ -1086,12 +1176,12 @@ export function CustomCodeEditor({
         title={publishing.unpublishTitle}
         onConfirm={() => void takeOffline()}
         onOpenChange={(open) => {
-          if (!open && busy !== "turningOff") setConfirmUnpublish(false);
+          if (!open && !busy) setConfirmUnpublish(false);
         }}
       />
 
       <ConfirmDialog
-        busy={busy === "deleting"}
+        busy={busy === "other"}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
         confirmLabel={dictionary.moveToTrash}
@@ -1101,7 +1191,7 @@ export function CustomCodeEditor({
         title={dictionary.confirmTrashTitle}
         onConfirm={() => void remove()}
         onOpenChange={(open) => {
-          if (!open && busy !== "deleting") setConfirmDelete(false);
+          if (!open && !busy) setConfirmDelete(false);
         }}
       />
     </section>

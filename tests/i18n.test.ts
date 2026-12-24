@@ -49,8 +49,8 @@ describe("panel i18n", () => {
     expect(getPanelDictionary("fr").login.title).toBe(
       getPanelDictionary("en").login.title,
     );
-    expect(getPanelDictionary("fr").home.greeting).toBe(
-      getPanelDictionary("en").home.greeting,
+    expect(getPanelDictionary("fr").home.greetingMorning).toBe(
+      getPanelDictionary("en").home.greetingMorning,
     );
   });
 
@@ -60,10 +60,10 @@ describe("panel i18n", () => {
 
     expect(english.greetingAfternoon).toBe("Good afternoon, {name}.");
     expect(english.newPage).toBe("New page");
-    expect(english.pendingTitle).toBe("Waiting for you to publish");
+    expect(english.pendingTitle).toBe("To publish");
     expect(portuguese.greetingAfternoon).toBe("Boa tarde, {name}.");
     expect(portuguese.newPage).toBe("Nova página");
-    expect(portuguese.pendingTitle).toBe("Esperando você publicar");
+    expect(portuguese.pendingTitle).toBe("Falta publicar");
     expect(english.greetingAfternoon).toContain("{name}");
     expect(portuguese.greetingAfternoon).toContain("{name}");
   });
@@ -77,21 +77,17 @@ describe("panel i18n", () => {
       expect(dictionary.menu.splitTests).toBe("Split tests");
       expect(dictionary.splitTests.title.length).toBeGreaterThan(0);
       expect(dictionary.shell.panel.length).toBeGreaterThan(0);
-      expect(dictionary.shell.setup.length).toBeGreaterThan(0);
-      expect(dictionary.shell.notifications.length).toBeGreaterThan(0);
       expect(dictionary.profile.roles.MASTER.length).toBeGreaterThan(0);
-      expect(dictionary.footer.releases.length).toBeGreaterThan(0);
       expect(dictionary.stubs.settings.description.length).toBeGreaterThan(0);
       expect(dictionary.forbidden.backToPanel.length).toBeGreaterThan(0);
       expect(dictionary.users.totalCount).toContain("{count}");
-      expect(dictionary.logs.totalCount).toContain("{total}");
       expect(dictionary.notifications.title.length).toBeGreaterThan(0);
       expect(dictionary.notifications.unreadCount).toContain("{count}");
       expect(dictionary.notifications.relatedLink.length).toBeGreaterThan(0);
     }
   });
 
-  it("provides localized bulk and quick-edit copy in both languages", () => {
+  it("provides localized bulk copy in both languages", () => {
     for (const language of ["en", "pt-BR"]) {
       const dictionary = getPanelDictionary(language);
 
@@ -100,8 +96,6 @@ describe("panel i18n", () => {
       expect(dictionary.bulk.success).toContain("{count}");
       expect(dictionary.bulk.partial).toContain("{ok}");
       expect(dictionary.bulk.partial).toContain("{failed}");
-      expect(dictionary.pages.quickEdit.length).toBeGreaterThan(0);
-      expect(dictionary.customCode.quickEdit.length).toBeGreaterThan(0);
       expect(dictionary.pages.confirmBulkTrashDescription).toContain("{count}");
       expect(dictionary.customCode.confirmBulkTrashDescription).toContain(
         "{count}",
@@ -115,18 +109,15 @@ describe("panel i18n", () => {
 
   // Fase 2 (C2, A12): o prompt "Ativar agora?", o toggle Ativado/Desativado, o aviso de ativação
   // ao publicar e a tabela antiga do histórico saíram de Pages, Scripts e Revisions; as asserções
-  // sobre essas chaves viraram asserções de ausência. Split Tests mantém o prompt (não mudou).
-  it("keeps the split-test activation prompt and drops the old Pages, Scripts and history labels", () => {
+  // sobre essas chaves viraram asserções de ausência. O prompt de Split Tests saiu com a tela enxuta.
+  it("drops the activation prompt and the old Pages, Scripts and history labels", () => {
     const english = getPanelDictionary("en");
     const portuguese = getPanelDictionary("pt-BR");
 
-    expect(english.splitTests.activationPrompt.title).toBeTruthy();
-    expect(portuguese.splitTests.activationPrompt.keepDraft).toBeTruthy();
-    expect(english.splitTests.activationPrompt.description).toContain(
-      "/s/{slug}",
-    );
-    expect(english.splitTests.activationPrompt.description).toContain("307");
-    expect(portuguese.splitTests.activationPrompt.description).toContain("307");
+    for (const { splitTests } of [english, portuguese]) {
+      expect(splitTests).not.toHaveProperty("activationPrompt");
+      expect(splitTests.publish.length).toBeGreaterThan(0);
+    }
 
     for (const dictionary of [english, portuguese]) {
       for (const copyBlock of [dictionary.pages, dictionary.customCode]) {
@@ -223,13 +214,12 @@ describe("panel i18n", () => {
     );
   });
 
-  // Fase 3, T5 (A6): o rodapé do código do editor de scripts e o cancelar da exclusão leem o
-  // dicionário nos dois idiomas, sem texto fixo no JSX nem a chave de navegação (`back`).
-  it("provides the script editor footer limit and the confirmation cancel label in both languages", () => {
+  // Fase 3, T5 (A6): o cancelar da exclusão no editor de scripts tem texto próprio nos dois
+  // idiomas, e não a chave de navegação (`back`).
+  it("provides the script editor confirmation cancel label in both languages", () => {
     for (const language of ["en", "pt-BR"]) {
       const { customCode } = getPanelDictionary(language);
 
-      expect(customCode.contentLimit).toContain("2 MiB");
       expect(customCode.cancel).not.toBe(customCode.back);
     }
     expect(getPanelDictionary("en").customCode.cancel).toBe("Cancel");
@@ -269,20 +259,14 @@ describe("panel i18n", () => {
     const pt = getPanelDictionary("pt-BR");
     const en = getPanelDictionary("en");
 
-    // Switch, botão principal, menu e avisos de Pages (spec F1 a F5, F9).
+    // Barra dos editores e avisos de Pages.
+    expect(pt.common.editor).toMatchObject({
+      unsaved: "Não salvo",
+      save: "Salvar",
+      publish: "Publicar",
+    });
     expect(pt.pages.publishing).toMatchObject({
-      switchLive: "No ar",
-      switchOff: "Fora do ar",
-      switchNeverPublished: "Fora do ar · nunca publicada",
-      buttonSave: "Salvar",
-      buttonSaveAndPublish: "Salvar e publicar",
-      buttonCreate: "Criar",
-      menuSaveWithoutPublishing: "Salvar sem publicar",
-      menuPreview: "Pré-visualizar",
-      pendingBanner: "Há alterações salvas que ainda não estão no ar.",
-      unsavedIndicator: "Não salvo",
       reasonInspecting: "Pausado durante a comparação",
-      menuNeverPublished: "Ainda não publicada",
       noticeSavedAndPublished: "Salvo e publicado.",
       noticeSavedAlreadyLive: "Salvo. O ar já está com esta versão.",
       noticePublished: "Publicado.",
@@ -293,14 +277,7 @@ describe("panel i18n", () => {
       unpublishDescription:
         "A URL passa a dar 404. O rascunho e as versões ficam.",
     });
-    expect(pt.pages.publishing.menuLiveVersion).toBe(
-      "Versão no ar: {date} · {author}",
-    );
     expect(en.pages.publishing).toMatchObject({
-      switchLive: "Live",
-      switchOff: "Offline",
-      buttonSaveAndPublish: "Save and publish",
-      menuPreview: "Preview",
       noticeSavedAlreadyLive:
         "Saved. The live version already matches this draft.",
     });
@@ -316,15 +293,10 @@ describe("panel i18n", () => {
       /published/i,
     );
 
-    // Scripts: mesma regra, texto de script e sem Pré-visualizar (spec F5, F4).
+    // Scripts: mesma regra, texto de script.
     expect(pt.customCode.publishing.unpublishDescription).toBe(
       "O script deixa de ser injetado no site. O rascunho e as versões ficam.",
     );
-    expect(pt.customCode.publishing.buttonSaveAndPublish).toBe(
-      "Salvar e publicar",
-    );
-    expect(pt.customCode.publishing).not.toHaveProperty("menuPreview");
-    expect(en.customCode.publishing).not.toHaveProperty("menuPreview");
 
     // Versões, comparação, restaurar e desfazer (spec F6 a F8).
     expect(pt.revisions).toMatchObject({
@@ -346,7 +318,6 @@ describe("panel i18n", () => {
       restoreBlockedDirty:
         "Salve ou descarte as alterações não salvas para restaurar.",
       restoreBlockedIdentical: "Esta versão é idêntica ao rascunho.",
-      formPausedNote: "Edição pausada enquanto você compara.",
       confirmRestoreDescription:
         "O rascunho passa a ter o conteúdo desta versão. Nada é publicado.",
       undo: "Desfazer",
@@ -478,26 +449,14 @@ describe("panel i18n", () => {
     }
   });
 
-  // O botão de ordenação das listagens tem o texto visível "Nome" e um nome acessível por direção
-  // atual, nos dois idiomas. O nome acessível contém o texto visível (rótulo no nome) para quem
-  // controla por voz.
-  it("names the list sort button by its visible text and its current direction in both languages", () => {
+  // A ordenação fica no menu de filtro e o item diz a ordem que será aplicada, nos dois idiomas.
+  it("names the list sort item by the order it applies in both languages", () => {
     const english = getPanelDictionary("en").common.list;
     const portuguese = getPanelDictionary("pt-BR").common.list;
 
-    expect(english.sortName).toBe("Name");
     expect(english.sortAsc).toBe("Sort by name, A to Z");
     expect(english.sortDesc).toBe("Sort by name, Z to A");
-    expect(portuguese.sortName).toBe("Nome");
     expect(portuguese.sortAsc).toBe("Ordenar por nome, A a Z");
     expect(portuguese.sortDesc).toBe("Ordenar por nome, Z a A");
-    for (const copy of [english, portuguese]) {
-      expect(copy.sortAsc).not.toBe(copy.sortDesc);
-      for (const accessibleName of [copy.sortAsc, copy.sortDesc]) {
-        expect(accessibleName.toLowerCase()).toContain(
-          copy.sortName.toLowerCase(),
-        );
-      }
-    }
   });
 });

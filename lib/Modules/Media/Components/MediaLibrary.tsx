@@ -1,73 +1,25 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { LayoutGrid, List, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
 import { BulkActionBar } from "@/components/Shared/BulkActionBar";
 import {
   ListEmptyState,
   ListViewport,
 } from "@/components/Shared/ResponsiveList";
-import { SelectChevron } from "@/components/Shared/SelectChevron";
 import { Button } from "@/components/ui/button";
 import { MediaGrid } from "@/lib/Modules/Media/Components/MediaGrid";
 import { MediaList } from "@/lib/Modules/Media/Components/MediaList";
 import type {
   MediaCopy,
   MediaDto,
-  FolderDto,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import {
   formatMediaBytes,
-  mediaFolderPath,
   mediaStatusLabel,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import type { PanelDictionary } from "@/lib/i18n/panel";
-import { cn } from "@/lib/utils";
-
-/** Alterna grid/lista sem acoplar o cabeçalho ao carregamento da biblioteca. */
-export function MediaViewControls({
-  dictionary,
-  viewMode,
-  onViewModeChange,
-}: {
-  dictionary: MediaCopy;
-  viewMode: "grid" | "list";
-  onViewModeChange: (viewMode: "grid" | "list") => void;
-}) {
-  return (
-    <div className="border-border flex items-center gap-0.5 rounded-lg border p-0.5">
-      <Button
-        aria-label={dictionary.viewGrid}
-        aria-pressed={viewMode === "grid"}
-        className={cn(
-          "size-8",
-          viewMode === "grid" && "bg-muted text-foreground",
-        )}
-        size="icon-sm"
-        type="button"
-        variant="ghost"
-        onClick={() => onViewModeChange("grid")}
-      >
-        <LayoutGrid className="size-4" />
-      </Button>
-      <Button
-        aria-label={dictionary.viewList}
-        aria-pressed={viewMode === "list"}
-        className={cn(
-          "size-8",
-          viewMode === "list" && "bg-muted text-foreground",
-        )}
-        size="icon-sm"
-        type="button"
-        variant="ghost"
-        onClick={() => onViewModeChange("list")}
-      >
-        <List className="size-4" />
-      </Button>
-    </div>
-  );
-}
 
 /** Renderiza a biblioteca e encerra corretamente polling e observer ao desmontar. */
 export function MediaLibrary({
@@ -75,8 +27,6 @@ export function MediaLibrary({
   busyAction,
   canBulk,
   dictionary,
-  bulkFolderId,
-  folders,
   hasMoreMedia,
   loading,
   loadingMore,
@@ -86,10 +36,8 @@ export function MediaLibrary({
   allSelected,
   someSelected,
   viewMode,
-  onConvert: convertToWebp,
   onConvertSelected: convertSelected,
   onDeleteSelected: requestDeleteMedia,
-  onBulkFolderChange,
   onClearSelection,
   onToggleAllSelection,
   onMoveSelected,
@@ -102,8 +50,6 @@ export function MediaLibrary({
   busyAction: string | null;
   canBulk: boolean;
   dictionary: MediaCopy;
-  bulkFolderId: string;
-  folders: FolderDto[];
   allSelected: boolean;
   hasMoreMedia: boolean;
   loading: boolean;
@@ -113,10 +59,8 @@ export function MediaLibrary({
   selectionAtLimit: boolean;
   someSelected: boolean;
   viewMode: "grid" | "list";
-  onConvert: (mediaId: string) => void;
   onConvertSelected: () => void;
   onDeleteSelected: (ids: string[]) => void;
-  onBulkFolderChange: (folderId: string) => void;
   onClearSelection: () => void;
   onToggleAllSelection: () => void;
   onMoveSelected: () => void;
@@ -155,12 +99,6 @@ export function MediaLibrary({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {!canBulk ? (
-        <p className="text-muted-foreground mb-3 text-xs" role="status">
-          {bulkDictionary.noPermission}
-        </p>
-      ) : null}
-
       {canBulk ? (
         <BulkActionBar
           allSelected={allSelected}
@@ -176,28 +114,8 @@ export function MediaLibrary({
           visibleCount={media.length}
           actions={
             <>
-              <label className="sr-only" htmlFor="media-bulk-folder">
-                {bulkDictionary.moveFolder}
-              </label>
-              <div className="relative">
-                <select
-                  className="border-input bg-background text-foreground h-8 max-w-44 appearance-none rounded-lg border py-1 pr-7 pl-2 text-xs"
-                  disabled={Boolean(busyAction)}
-                  id="media-bulk-folder"
-                  value={bulkFolderId}
-                  onChange={(event) => onBulkFolderChange(event.target.value)}
-                >
-                  <option value="">{bulkDictionary.moveFolder}</option>
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {mediaFolderPath(folder.id, folders)}
-                    </option>
-                  ))}
-                </select>
-                <SelectChevron />
-              </div>
               <Button
-                disabled={!bulkFolderId || Boolean(busyAction)}
+                disabled={Boolean(busyAction)}
                 onClick={onMoveSelected}
                 size="sm"
                 type="button"
@@ -245,21 +163,12 @@ export function MediaLibrary({
           <>
             {viewMode === "grid" ? (
               <MediaGrid
-                convertLabel={dictionary.convertToWebp}
-                convertingId={
-                  busyAction?.startsWith("convert:")
-                    ? busyAction.slice("convert:".length)
-                    : null
-                }
-                convertingLabel={dictionary.converting}
-                formatSize={formatMediaBytes}
                 items={media}
                 selectedIds={selectedIds}
                 selectionAtLimit={selectionAtLimit}
                 selectionDisabled={Boolean(busyAction)}
                 selectedLabel={(item) => item.name + " " + dictionary.selected}
                 statusLabel={(status) => mediaStatusLabel(status, dictionary)}
-                onConvert={(item) => void convertToWebp(item.id)}
                 onOpenDetails={(item) => {
                   const fullItem = media.find(
                     (candidate) => candidate.id === item.id,
@@ -270,13 +179,6 @@ export function MediaLibrary({
               />
             ) : (
               <MediaList
-                convertLabel={dictionary.convertToWebp}
-                convertingId={
-                  busyAction?.startsWith("convert:")
-                    ? busyAction.slice("convert:".length)
-                    : null
-                }
-                convertingLabel={dictionary.converting}
                 dateLabel={dictionary.date}
                 formatSize={formatMediaBytes}
                 items={media}
@@ -287,7 +189,6 @@ export function MediaLibrary({
                 selectedLabel={(item) => item.name + " " + dictionary.selected}
                 sizeLabel={dictionary.size}
                 statusLabel={(status) => mediaStatusLabel(status, dictionary)}
-                onConvert={(item) => void convertToWebp(item.id)}
                 onOpenDetails={(item) => {
                   const fullItem = media.find(
                     (candidate) => candidate.id === item.id,

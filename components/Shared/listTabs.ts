@@ -1,5 +1,5 @@
 /**
- * Regra das abas de filtro das listagens: quem entra em cada aba e quantos são.
+ * Regra dos filtros das listagens: quem entra em cada um e quantos são.
  * Sem React, para a contagem e a lista usarem o mesmo predicado.
  */
 export type ListTab =
@@ -10,6 +10,8 @@ export type ListTab =
   | "agent"
   | "active"
   | "paused"
+  | "everywhere"
+  | "some"
   | "trash";
 
 /** O que uma linha precisa informar para ser filtrada. */
@@ -19,6 +21,8 @@ export type ListRowState = {
   pending?: boolean;
   /** Última mudança de conteúdo feita por um agente. */
   agent?: boolean;
+  /** Só scripts: roda no site todo, e não em páginas escolhidas. */
+  everywhere?: boolean;
 };
 
 export function matchesTab(row: ListRowState, tab: ListTab): boolean {
@@ -33,6 +37,10 @@ export function matchesTab(row: ListRowState, tab: ListTab): boolean {
       return Boolean(row.pending);
     case "agent":
       return Boolean(row.agent);
+    case "everywhere":
+      return row.everywhere === true;
+    case "some":
+      return row.everywhere === false;
     // A lixeira é outra consulta: o que ela devolve já é o conteúdo da aba.
     default:
       return true;

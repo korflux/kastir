@@ -19,7 +19,9 @@ export function CustomCodeWorkspace({
   snippetId,
   revisionRetentionLimit,
   formatSettings,
+  initialMode,
   locale,
+  viewer,
 }: {
   canBulk: boolean;
   bulkDictionary: PanelDictionary["bulk"];
@@ -28,16 +30,22 @@ export function CustomCodeWorkspace({
   snippetId?: string;
   revisionRetentionLimit?: number;
   formatSettings?: PanelFormatSettings;
+  /** Abre o editor já no teste numa página. */
+  initialMode?: "code" | "page";
   locale?: string;
+  /** Textos da prévia; obrigatórios com `snippetId`. */
+  viewer?: PanelDictionary["pages"]["viewer"];
 }) {
-  return snippetId ? (
+  return snippetId && viewer ? (
     <CustomCodeEditor
       dictionary={dictionary}
       formatSettings={formatSettings}
+      initialMode={initialMode}
       locale={locale}
       revisionRetentionLimit={revisionRetentionLimit}
       revisions={revisions}
       snippetId={snippetId}
+      viewer={viewer}
     />
   ) : (
     <CustomCodeList

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 /**
- * A listagem de Pages: ordem de leitura, menu `⋯`, abas, filtro de pasta, lixeira e larguras.
+ * A listagem de Pages: ordem de leitura, menu `⋯`, filtros, pastas, lixeira com desfazer e larguras.
  *
  * O jsdom não calcula layout; o que se prova é o comportamento do componente real (`PagesWorkspace`,
  * com `requestJson` mockado) e o contrato declarado nas classes. A medição na tela é da prova visual.
  *
- * - ordem do DOM = ordem de leitura e de foco: checkbox → título → Ver → publicar (se pendente) → `⋯`;
+ * - ordem do DOM = ordem de leitura e de foco: checkbox → título → publicar (se pendente) → Ver → `⋯`;
  * - a lixeira é o último item do `⋯`, separada e em vermelho; nada destrutivo fica solto na linha;
  * - na lixeira, Restaurar vem antes e Excluir permanentemente fica sozinho à direita.
  */
@@ -40,30 +40,35 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/lib/requestJson", () => ({ requestJson: requestJsonMock }));
 
-// Diálogo e popover de edição rápida ficam fora da prova (Radix/portal): o popover vira só o botão
-// gatilho, com o mesmo nome acessível do real, para o cluster manter os cinco controles.
+// Só as confirmações ficam fora da prova: o mock mostra que uma foi aberta e a aceita ao clicar.
 vi.mock("@/components/Shared/ConfirmDialog", () => ({
-  ConfirmDialog: () => null,
-}));
-vi.mock("@/lib/Modules/Pages/Components/PageQuickEditPopover", () => ({
-  PageQuickEditPopover: ({
-    dictionary,
-    page,
+  ConfirmDialog: ({
+    onConfirm,
+    open,
   }: {
-    dictionary: { quickEdit: string };
-    page: { title: string };
+    onConfirm: () => void;
+    open: boolean;
   }) =>
-    createElement("button", {
-      "aria-label": `${dictionary.quickEdit}: ${page.title}`,
-      type: "button",
-    }),
+    open
+      ? createElement("button", {
+          "data-testid": "confirm",
+          onClick: onConfirm,
+        })
+      : null,
 }));
 
 import { PagesWorkspace } from "@/lib/Modules/Pages/Components/PagesWorkspace";
 import { listCopyEn } from "@/lib/i18n/listCopy";
 import { getPanelDictionary } from "@/lib/i18n/panel";
 
-import { chooseRowAction, contentRows, openRowMenu } from "./fixtures/rowMenu";
+import {
+  chooseRowAction,
+  chooseTab,
+  contentRows,
+  openListFilter,
+  openRowMenu,
+  toggleSort,
+} from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 const pagesCopy = dictionary.pages;
@@ -160,9 +165,6 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-const byLabel = (root: ParentNode, label: string) =>
-  root.querySelector(`[aria-label="${label}"]`);
-
 const byTestId = (root: ParentNode, id: string): HTMLElement => {
   const element = root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   if (!element) throw new Error(`data-testid="${id}" não encontrado`);
@@ -178,17 +180,13 @@ const trashRows = (container: HTMLElement): HTMLElement[] => [
   ...container.querySelectorAll<HTMLElement>('[data-testid="trash-row"]'),
 ];
 
-const sortToggle = (container: HTMLElement): HTMLButtonElement =>
-  byTestId(container, "list-sort-toggle") as HTMLButtonElement;
-
 /** Títulos das linhas visíveis (ativas ou da lixeira), na ordem em que aparecem. */
 const rowTitles = (container: HTMLElement): (string | null)[] =>
   [...container.querySelectorAll('[data-testid="row-title"]')].map(
-    (cell) => cell.firstElementChild!.textContent,
+    (cell) =>
+      // Linha ativa: o link do nome. Lixeira: o primeiro bloco.
+      (cell.querySelector("a") ?? cell.firstElementChild!).textContent,
   );
-
-const tab = (container: HTMLElement, name: string): HTMLButtonElement =>
-  container.querySelector<HTMLButtonElement>(`[data-tab="${name}"]`)!;
 
 /** Clica um elemento dentro do `act` e deixa a atualização assentar. */
 async function click(element: Element): Promise<void> {
@@ -199,7 +197,7 @@ async function click(element: Element): Promise<void> {
 
 /** Abre a aba da lixeira e espera a consulta dela. */
 async function openTrash(container: HTMLElement): Promise<void> {
-  await click(tab(container, "trash"));
+  await chooseTab(container, "trash");
   await act(async () => {
     await new Promise((resolve) => window.setTimeout(resolve, 60));
   });
@@ -214,7 +212,7 @@ const focusOrder = (row: HTMLElement) =>
     );
 
 describe("linha de Pages", () => {
-  it("o Tab segue a leitura: checkbox, título, Ver, publicar só se há pendência, e o ⋯ por último", async () => {
+  it("o Tab segue a leitura: checkbox, título, publicar só se há pendência, Ver, e o ⋯ por último", async () => {
     const container = await mountWorkspace();
     const [alpha, beta] = contentRows(container);
 
@@ -222,8 +220,8 @@ describe("linha de Pages", () => {
     expect(focusOrder(alpha!)).toEqual([
       `${bulkCopy.selectItem}: Alpha`,
       "Alpha",
-      `${pagesCopy.viewer.view}: Alpha`,
       `${pagesCopy.publishing.switchTurnOn}: Alpha`,
+      `${pagesCopy.viewer.view}: Alpha`,
       "Actions for Alpha",
     ]);
     expect(focusOrder(beta!)).toEqual([
@@ -241,12 +239,10 @@ describe("linha de Pages", () => {
 
     const items = await openRowMenu(row);
     expect(items.map((item) => item.textContent)).toEqual([
-      pagesCopy.viewer.view,
-      pagesCopy.edit,
-      pagesCopy.quickEdit,
-      pagesCopy.duplicate,
-      pagesCopy.copyUrl,
       pagesCopy.publishing.switchTurnOn,
+      listCopyEn.rename.title,
+      listCopyEn.moveToFolder,
+      pagesCopy.duplicate,
       pagesCopy.moveToTrash,
     ]);
     expect(
@@ -271,43 +267,47 @@ describe("linha de Pages", () => {
     expect(texts).toContain(pagesCopy.publishing.switchTurnOff);
   });
 
-  it("a edição rápida abre pelo ⋯, presa à linha escolhida", async () => {
+  it("mudar nome e endereço abre com os dados da linha escolhida", async () => {
     const container = await mountWorkspace();
-    expect(byLabel(container, `${pagesCopy.quickEdit}: Beta`)).toBeNull();
-    await chooseRowAction(contentRows(container)[1]!, pagesCopy.quickEdit);
-    expect(byLabel(container, `${pagesCopy.quickEdit}: Beta`)).not.toBeNull();
-    expect(byLabel(container, `${pagesCopy.quickEdit}: Alpha`)).toBeNull();
+    await chooseRowAction(contentRows(container)[1]!, listCopyEn.rename.title);
+    expect(
+      document.querySelector<HTMLInputElement>('[name="rename-name"]')!.value,
+    ).toBe("Beta");
   });
 
-  it("selo e autoria: mudança do agente à espera é dita em texto, não só em cor", async () => {
+  it("estado e autoria: a marca do agente é dita em texto, não só em cor", async () => {
     const container = await mountWorkspace();
-    const alpha = contentRows(container)[0]!;
-    expect(byTestId(alpha, "row-state").textContent).toBe(
-      listCopyEn.states.draftAgent,
+    const [alpha, beta] = contentRows(container);
+    expect(byTestId(alpha!, "row-state").textContent).toBe(
+      listCopyEn.states.draft,
     );
-    expect(alpha.textContent).toContain("Ana via MCP");
+    expect(alpha!.textContent).toContain(listCopyEn.byAgent);
+    expect(alpha!.textContent).toContain("Ana via MCP");
+    expect(beta!.textContent).not.toContain(listCopyEn.byAgent);
   });
 
-  it("abaixo de sm o selo desce para baixo do nome; pasta e autoria só de xl", async () => {
+  it("abaixo de sm o estado desce para baixo do nome; a data só entra de lg", async () => {
     const container = await mountWorkspace();
     const row = contentRows(container)[0]!;
-    expect(tokens(row)).toContain("grid-cols-[2rem_auto_minmax(0,1fr)_auto]");
+    expect(tokens(row)).toContain("grid-cols-[auto_minmax(0,1fr)_auto]");
     expect(tokens(byTestId(row, "row-state").parentElement!)).toEqual(
-      expect.arrayContaining(["col-3", "row-2", "sm:col-auto"]),
+      expect.arrayContaining(["col-2", "row-2", "sm:col-auto"]),
     );
     expect(
-      [...row.children].filter((cell) => tokens(cell).includes("xl:block")),
-    ).toHaveLength(2);
+      [...row.children].filter((cell) => tokens(cell).includes("lg:block")),
+    ).toHaveLength(1);
     expect(tokens(row).filter((token) => /^min-w-/.test(token))).toEqual([]);
   });
 });
 
-describe("abas e pasta", () => {
-  it("cada aba conta e mostra só o que lhe cabe", async () => {
+describe("filtros e pastas", () => {
+  it("cada filtro conta e mostra só o que lhe cabe, e a etiqueta o tira", async () => {
     const container = await mountWorkspace();
-    const label = (name: string) => tab(container, name).textContent;
+    const items = await openListFilter(container);
     expect(
-      ["all", "live", "drafts", "pending", "agent", "trash"].map(label),
+      items
+        .filter((item) => item.dataset.tab)
+        .map((item) => item.textContent?.trim()),
     ).toEqual([
       "All2",
       "Live1",
@@ -317,106 +317,125 @@ describe("abas e pasta", () => {
       // A lixeira é outra consulta: sem número até ser aberta.
       "Trash",
     ]);
-
-    await click(tab(container, "live"));
+    await act(async () =>
+      items.find((item) => item.dataset.tab === "live")!.click(),
+    );
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 40));
+    });
     expect(rowTitles(container)).toEqual(["Beta"]);
-    await click(tab(container, "agent"));
+    await chooseTab(container, "agent");
     expect(rowTitles(container)).toEqual(["Alpha"]);
-    expect(tab(container, "agent").getAttribute("aria-pressed")).toBe("true");
+
+    await click(byTestId(container, "active-filter"));
+    expect(rowTitles(container)).toEqual(["Alpha", "Beta"]);
   });
 
-  it("aba sem itens diz que o filtro é que está vazio", async () => {
+  it("o atalho do cabeçalho diz quantas faltam publicar e filtra por elas", async () => {
+    const container = await mountWorkspace();
+    const chip = byTestId(container, "pending-chip");
+    expect(chip.textContent).toBe("1 to publish");
+    await click(chip);
+    expect(rowTitles(container)).toEqual(["Alpha"]);
+  });
+
+  it("filtro sem itens diz que o filtro é que está vazio", async () => {
     const container = await mountWorkspace({ pages: [PAGES[0]!] });
-    await click(tab(container, "live"));
+    await chooseTab(container, "live");
     expect(container.textContent).toContain(listCopyEn.emptyFilter);
   });
 
-  it("trocar de aba limpa a seleção: a barra em massa não age sobre linha escondida", async () => {
+  it("trocar de filtro limpa a seleção: a barra em massa não age sobre linha escondida", async () => {
     const container = await mountWorkspace();
     await click(contentRows(container)[0]!.querySelector("input")!);
     expect(
       container.querySelector('[data-testid="bulk-action-bar"]'),
     ).not.toBeNull();
-    await click(tab(container, "live"));
+    await chooseTab(container, "live");
     expect(
       container.querySelector('[data-testid="bulk-action-bar"]'),
     ).toBeNull();
   });
 
-  it("escolher a pasta no filtro restringe a lista e as contagens", async () => {
+  it("tocar na pasta restringe a lista e as contagens; na lixeira a faixa some", async () => {
     const container = await mountWorkspace({
       pages: [PAGES[0]!, { ...PAGES[1]!, folderId: "f-loja" }],
     });
-    const filter = byTestId(container, "folder-filter");
-    expect(filter.textContent).toBe(pagesCopy.allFolders);
-    await click(filter);
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 40));
-    });
-    const folder = [
-      ...document.body.querySelectorAll<HTMLElement>(
-        '[data-slot="popover-content"] button',
-      ),
-    ].find((button) => button.textContent?.trim() === "Loja");
-    await click(folder!);
-
+    await click(container.querySelector('[data-folder="f-loja"]')!);
     expect(rowTitles(container)).toEqual(["Beta"]);
-    expect(tab(container, "all").textContent).toBe("All1");
-    expect(byTestId(container, "folder-filter").textContent).toBe("Loja");
+    // Beta não tem pendência: o atalho do cabeçalho some junto.
+    expect(container.querySelector('[data-testid="pending-chip"]')).toBeNull();
+    await openTrash(container);
+    expect(container.querySelector('[data-testid="folder-chips"]')).toBeNull();
+  });
+
+  it("mover pelo menu usa a rota da página e o desfazer devolve à pasta de origem", async () => {
+    const container = await mountWorkspace();
+    await chooseRowAction(contentRows(container)[0]!, listCopyEn.moveToFolder);
+    await click(
+      document.querySelector('[name="move-folder"][value="f-loja"]')!,
+    );
+    const confirm = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === dictionary.folders.move,
+    )!;
+    await click(confirm);
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 60));
+    });
+    const notice = byTestId(container, "notice");
+    expect(notice.textContent).toContain("Moved to Loja.");
+    await click(notice.querySelector("button")!);
+    expect(
+      requestJsonMock.mock.calls
+        .filter(([, init]) => init?.method === "PUT")
+        .map(([url, init]) => [url, JSON.parse(init.body)]),
+    ).toEqual([
+      ["/api/admin/pages/p-alpha", { folderId: "f-loja" }],
+      ["/api/admin/pages/p-alpha", { folderId: "base" }],
+    ]);
   });
 });
 
-describe("filtro de pasta", () => {
-  it("criar pasta dentro do filtro: usar o diálogo não fecha o popover nem perde o que foi digitado", async () => {
+describe("mover para a lixeira", () => {
+  it("rascunho vai direto e o desfazer o restaura", async () => {
     const container = await mountWorkspace();
-    const pause = () =>
-      act(async () => {
-        await new Promise((resolve) => window.setTimeout(resolve, 60));
-      });
-    await click(byTestId(container, "folder-filter"));
-    await pause();
-    await click(byLabel(document, dictionary.folders.create)!);
-    await pause();
-    const input = document.querySelector<HTMLInputElement>(
-      '[role="dialog"] input[type="text"], [role="dialog"] input:not([type])',
-    )!;
-    expect(input).not.toBeNull();
-    await act(async () => {
-      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
-        input.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-      }
-      input.click();
-      input.focus();
-    });
-    await pause();
-    expect(input.isConnected).toBe(true);
+    await chooseRowAction(contentRows(container)[0]!, pagesCopy.moveToTrash);
+    expect(container.querySelector('[data-testid="confirm"]')).toBeNull();
+    await click(byTestId(container, "notice").querySelector("button")!);
     expect(
-      document.querySelector('[data-slot="popover-content"]'),
-    ).not.toBeNull();
+      requestJsonMock.mock.calls
+        .filter(([, init]) => init?.method)
+        .map(([url, init]) => `${init.method} ${url}`),
+    ).toEqual([
+      "DELETE /api/admin/pages/p-alpha",
+      "POST /api/admin/pages/p-alpha/restore",
+    ]);
+  });
+
+  it("página no ar pergunta antes, porque a restauração não a devolve ao ar", async () => {
+    const container = await mountWorkspace();
+    await chooseRowAction(contentRows(container)[1]!, pagesCopy.moveToTrash);
+    expect(
+      requestJsonMock.mock.calls.filter(([, init]) => init?.method),
+    ).toEqual([]);
+    await click(byTestId(container, "confirm"));
+    expect(requestJsonMock).toHaveBeenCalledWith(
+      "/api/admin/pages/p-beta",
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 });
 
 describe("ordenação por nome", () => {
-  it("alterna A→Z e Z→A: linhas, nome acessível e seta mudam juntos, e valem na lixeira", async () => {
+  it("o item do menu oferece a ordem contrária; vale na lista e na lixeira", async () => {
     const container = await mountWorkspace();
-    const toggle = sortToggle(container);
-    expect(toggle.textContent).toBe(listCopyEn.sortName);
-    expect(toggle.getAttribute("aria-label")).toBe(listCopyEn.sortAsc);
-    expect(toggle.querySelector("svg.lucide-chevron-up")).not.toBeNull();
     expect(rowTitles(container)).toEqual(["Alpha", "Beta"]);
-
-    await click(toggle);
+    expect(await toggleSort(container)).toBe(listCopyEn.sortDesc);
     expect(rowTitles(container)).toEqual(["Beta", "Alpha"]);
-    expect(sortToggle(container).getAttribute("aria-label")).toBe(
-      listCopyEn.sortDesc,
-    );
-    expect(
-      sortToggle(container).querySelector("svg.lucide-chevron-down"),
-    ).not.toBeNull();
 
     await openTrash(container);
     expect(rowTitles(container)).toEqual(["Gamma", "Delta"]);
-    await click(sortToggle(container));
+    expect(await toggleSort(container)).toBe(listCopyEn.sortAsc);
     expect(rowTitles(container)).toEqual(["Delta", "Gamma"]);
   });
 });
@@ -435,7 +454,10 @@ describe("lixeira de Pages", () => {
     expect(row.lastElementChild!.textContent).toBe(pagesCopy.permanentlyDelete);
     expect(row.querySelector('[aria-haspopup="menu"]')).toBeNull();
     expect(row.textContent).toContain("Bia");
-    expect(tab(container, "trash").textContent).toBe("Trash2");
+    const trash = (await openListFilter(container)).find(
+      (item) => item.dataset.tab === "trash",
+    );
+    expect(trash!.textContent).toBe("Trash2");
   });
 
   it("quem não pode agir em massa restaura, mas não exclui nem seleciona", async () => {

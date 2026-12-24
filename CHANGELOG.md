@@ -13,8 +13,13 @@
 - **Botões flutuantes no site:** substituem a barra no topo das páginas
   publicadas, só para quem está com sessão aberta. Podem ficar à esquerda ou à
   direita. Páginas já publicadas recebem os botões sem republicar.
-- **Início:** mostra o que espera publicação, as últimas mudanças e a situação
-  do site.
+- **Testar um script numa página:** o editor de scripts mostra o resultado dentro
+  de uma página escolhida, antes de publicar.
+- **Pastas numa faixa:** em Páginas e Mídia, arrastar um item até a pasta move, com
+  Desfazer.
+- **Mídia:** os detalhes do arquivo mostram em quais páginas e scripts ele é usado,
+  também no MCP.
+- **Início:** mostra o que falta publicar e as últimas mudanças.
 - **Registro:** agrupado por dia, com filtro de origem (painel ou agentes).
 - **MCP, pull e push de rascunho:** `kastir_pages_pull`, `kastir_pages_push`,
   `kastir_scripts_pull` e `kastir_scripts_push` transferem o conteúdo por URL
@@ -29,7 +34,12 @@
 - Menu lateral no lugar da barra superior; abaixo de 1024 px, barra inferior.
 - Páginas, Scripts e Split tests usam a mesma lista. Publicar e tirar do ar
   ficam no menu `⋯`, e a lixeira é a última opção dele.
-- Mídia: as pastas viraram um filtro.
+- Editores com uma barra só. Nome, endereço, pasta, SEO, imagens, versões e regras
+  do script abrem em diálogos.
+- Configurações reúne Equipe, Agentes, Registro e Backup numa entrada do menu.
+- Split tests: cada ação é gravada na hora, sem botão Salvar.
+- Mover para a lixeira não pede confirmação e oferece Desfazer, exceto para o que
+  está no ar.
 - Configurações: um formulário único, com Descartar e Salvar, no lugar da
   gravação a cada campo.
 - Excluir um backup pede confirmação.

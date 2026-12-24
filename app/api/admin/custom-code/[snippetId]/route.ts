@@ -24,7 +24,7 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const { snippetId } = await context.params;
     return NextResponse.json({
-      snippet: await customCodeService.getSnippet(snippetId),
+      snippet: await customCodeService.getSnippetForEditor(snippetId),
     });
   } catch (error) {
     return customCodeApiError(error);

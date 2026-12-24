@@ -34,6 +34,8 @@ import { SplitTestDestinations } from "@/lib/Modules/SplitTests/Components/Split
 import type { CampaignDetail } from "@/lib/Modules/SplitTests/Components/SplitTestsTypes";
 import { UsersWorkspace } from "@/lib/Modules/Users/Components/UsersWorkspace";
 
+import { chooseRowAction } from "./fixtures/rowMenu";
+
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,10 +80,11 @@ function dialogContent(): HTMLElement {
   return content!;
 }
 
-/** O X do canto é o único botão do diálogo que traz o ícone; devolve seu nome acessível. */
+/** O X do canto é o último botão com ícone do diálogo; devolve seu nome acessível. */
 function cornerCloseName(): string | undefined {
   return [...dialogContent().querySelectorAll("button")]
-    .find((button) => button.querySelector("svg"))
+    .filter((button) => button.querySelector("svg"))
+    .at(-1)
     ?.textContent?.trim();
 }
 
@@ -195,7 +198,7 @@ describe.each(["en", "pt-BR"] as const)(
       expect(cornerCloseName()).toBeUndefined();
     });
 
-    it("ConfirmDialog of Backup restore: cancel and X come from the dictionary", () => {
+    it("ConfirmDialog of Backup restore: cancel and X come from the dictionary", async () => {
       mount(
         createElement(BackupWorkspace, {
           copy: dictionary.backup,
@@ -221,7 +224,16 @@ describe.each(["en", "pt-BR"] as const)(
         }),
       );
 
-      act(() => buttonByText(dictionary.backup.restore).click());
+      await act(async () =>
+        document
+          .querySelector<HTMLElement>('[data-testid="backup-row"] button')!
+          .click(),
+      );
+      await act(async () =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+          .find((item) => item.textContent === dictionary.backup.restore)!
+          .click(),
+      );
 
       const content = dialogContent();
       expect(cornerCloseName()).toBe(expectedClose);
@@ -260,7 +272,7 @@ describe.each(["en", "pt-BR"] as const)(
       ).toBe(true);
     });
 
-    it("ConfirmDialog of Split Tests remove destination: the X is the split tests close", () => {
+    it("ConfirmDialog of Split Tests remove destination: the X is the split tests close", async () => {
       mount(
         createElement(SplitTestDestinations, {
           campaign,
@@ -274,11 +286,12 @@ describe.each(["en", "pt-BR"] as const)(
         }),
       );
 
-      const remove = document.body.querySelector<HTMLButtonElement>(
-        `button[aria-label="${dictionary.splitTests.removeDestination}"]`,
+      await chooseRowAction(
+        document.body.querySelector<HTMLElement>(
+          '[data-testid="destination-row"]',
+        )!,
+        dictionary.splitTests.removeDestination,
       );
-      expect(remove).not.toBeNull();
-      act(() => remove?.click());
 
       expect(cornerCloseName()).toBe(expectedClose);
       expect(

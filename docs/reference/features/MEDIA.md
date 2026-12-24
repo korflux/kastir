@@ -40,7 +40,7 @@ Equivalente à Media Library do WordPress: uma tela única onde o time sobe arqu
 
 ### Por que a confirmação é sempre exibida (não só quando "está em uso")
 
-Como o conteúdo da página é um blob de HTML solto (ver `PAGES.md`), o Kastir **não rastreia** quais arquivos estão referenciados em quais páginas. Por isso a confirmação de exclusão é **sempre** exibida com o aviso genérico de que o arquivo pode estar em uso em alguma página publicada — não é uma verificação real de uso, é uma precaução. A alternativa "Substituir arquivo" existe justamente para quem sabe que o arquivo está em uso e quer trocar o conteúdo sem quebrar o link.
+Os detalhes do arquivo listam as páginas e os scripts que o citam, no rascunho ou na versão publicada (`lib/Modules/Media/Usage.ts`). A busca é pelo caminho público dentro do conteúdo, então não vê usos fora do Kastir, como um e-mail ou outro site. Por isso a confirmação de exclusão é **sempre** exibida. A alternativa "Substituir arquivo" existe justamente para quem sabe que o arquivo está em uso e quer trocar o conteúdo sem quebrar o link.
 
 ## Uso do Arquivo na Página — link direto, sem "tag"/shortcode
 
@@ -52,7 +52,7 @@ A forma de usar um arquivo da Biblioteca dentro de uma página é **copiar o lin
 
 **Mesmas regras de UX de [`PAGES.md`](./PAGES.md)** (Base + 3 níveis + cores), mas **árvore de dados separada** — pastas de Mídia não são as mesmas pastas de Páginas (ver [`STACK.md`](../../STACK.md#pastas--duas-árvores-paralelas)):
 
-- As pastas ficam num filtro no topo da biblioteca, o mesmo de Páginas.
+- As pastas ficam numa faixa no topo da biblioteca, a mesma de Páginas (ver [`PANEL.md`](./PANEL.md#pastas)).
 - Pasta obrigatória **"Base"** (da mídia) — todo upload sem pasta definida cai nela; não pode ser excluída; **pode ser renomeada** (rótulo livre, flag de default permanece).
 - Subpastas com **limite de 3 níveis de aninhamento**.
 - Cor por pasta: **hex livre** ou uma das **6 cores pré-definidas** (Azul `#3B82F6`, Verde `#22C55E`, Amarelo `#EAB308`, Roxo `#A855F7`, Laranja `#F97316`, Rosa `#EC4899`).
@@ -60,7 +60,7 @@ A forma de usar um arquivo da Biblioteca dentro de uma página é **copiar o lin
 
 ## Tela
 
-A biblioteca ocupa a largura toda, em grade ou lista. Os detalhes só aparecem com um arquivo aberto: ao lado da biblioteca a partir de 1280 px, no lugar dela abaixo disso. Fechar os detalhes grava antes o que ainda não foi salvo. Arrastar arquivos para qualquer ponto da tela envia.
+A biblioteca ocupa a largura toda, em grade ou lista, e cada item mostra só a imagem e o nome. Os detalhes só aparecem com um arquivo aberto: ao lado da biblioteca a partir de 1280 px, no lugar dela abaixo disso. Fechar os detalhes grava antes o que ainda não foi salvo. Neles ficam o endereço para copiar, o alt, a descrição e **onde é usado**; mover, substituir, converter e excluir ficam no menu `⋯`. Arrastar arquivos para qualquer ponto da tela envia.
 
 ## Busca
 

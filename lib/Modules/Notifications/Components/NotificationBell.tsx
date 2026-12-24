@@ -29,18 +29,13 @@ type NotificationsResponse = {
 };
 
 export function NotificationBell({
-  buttonClassName,
   copy,
   initialUnreadCount,
-  label,
   locale,
   formatSettings,
 }: {
-  buttonClassName?: string;
   copy: NotificationsCopy;
   initialUnreadCount: number;
-  /** Texto ao lado do sino, na linha do menu; sem ele o botão é só o ícone. */
-  label?: string;
   locale: string;
   formatSettings?: PanelFormatSettings;
 }) {
@@ -128,25 +123,18 @@ export function NotificationBell({
         render={
           <Button
             aria-label={copy.buttonLabel}
-            className={
-              buttonClassName ? `relative ${buttonClassName}` : "relative"
-            }
+            className="relative"
+            data-tip={copy.title}
             size="icon"
-            title={copy.buttonLabel}
             variant="ghost"
           />
         }
       >
         <Bell className="size-4 shrink-0" />
-        {label ? <span>{label}</span> : null}
         {unreadCount > 0 ? (
           <Badge
             aria-hidden="true"
-            className={
-              label
-                ? "ml-auto min-w-5 px-1"
-                : "absolute -top-1 -right-1 min-w-5 px-1"
-            }
+            className="absolute -top-1 -right-1 min-w-5 px-1"
           >
             {formatNotificationBadge(unreadCount)}
           </Badge>

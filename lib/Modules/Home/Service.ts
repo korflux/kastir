@@ -1,61 +1,17 @@
 import { customCodeService } from "@/lib/Modules/CustomCode/Service";
-import type {
-  HomeFeed,
-  PanelOverview,
-  PendingItem,
-} from "@/lib/Modules/Home/Types";
-import { backupService } from "@/lib/Modules/Backup/Service";
+import type { HomeFeed, PendingItem } from "@/lib/Modules/Home/Types";
 import { logsService } from "@/lib/Modules/Logs/Service";
-import { listMcpConnections } from "@/lib/Modules/Mcp/Connections";
-import { mediaService } from "@/lib/Modules/Media/Service";
 import { canBulkMutate } from "@/lib/Modules/Panel/Policy";
-import { visibleMenuItems } from "@/lib/Modules/Panel/Permissions";
 import type { EffectiveRole } from "@/lib/Modules/Panel/Types";
 import { pageService } from "@/lib/Modules/Pages/Service";
-import { splitTestsService } from "@/lib/Modules/SplitTests/Service";
-import { usersService } from "@/lib/Modules/Users/Service";
-
-function settledOr<T>(result: PromiseSettledResult<T>, fallback: T): T {
-  return result.status === "fulfilled" ? result.value : fallback;
-}
-
-/**
- * Orquestra contagens da Home. allSettled: falha isolada zera o card,
- * sem derrubar o painel inteiro.
- */
-export async function getPanelOverview(
-  role: EffectiveRole = "MASTER",
-): Promise<PanelOverview> {
-  const includeUsers = visibleMenuItems(role).some(
-    (item) => item.key === "users",
-  );
-  const [pages, media, scripts, splitTests, users] = await Promise.allSettled([
-    pageService.countOverview(),
-    mediaService.countOverview(),
-    customCodeService.countOverview(),
-    splitTestsService.countOverview(),
-    includeUsers
-      ? usersService.countOverview()
-      : Promise.resolve({ total: 0, adminCount: 0 }),
-  ]);
-
-  return {
-    pages: settledOr(pages, { total: 0, publishedThisWeek: 0 }),
-    media: settledOr(media, { total: 0, totalSizeBytes: 0 }),
-    scripts: settledOr(scripts, { total: 0, draftCount: 0 }),
-    splitTests: settledOr(splitTests, { total: 0, inactiveCount: 0 }),
-    users: settledOr(users, { total: 0, adminCount: 0 }),
-  };
-}
 
 const settledOrNull = <T>(result: PromiseSettledResult<T>): T | null =>
   result.status === "fulfilled" ? result.value : null;
 
 /**
- * Pendências, últimas mudanças, backup e agentes da Home. Falha isolada vira `null` no bloco dela.
+ * Pendências e últimas mudanças da Home. Falha isolada vira `null` no bloco dela.
  *
- * Registro e backup são de administradores: para EDITOR nem são consultados. As conexões já saem
- * filtradas por papel no próprio serviço (o Editor vê só as dele).
+ * O registro é de administradores: para EDITOR nem é consultado.
  * ponytail: lê todas as páginas com conteúdo para achar as pendentes, como a lista de Páginas já faz;
  * trocar por contagem no banco se a Home ficar lenta em site com milhares de páginas.
  */
@@ -64,14 +20,12 @@ export async function getHomeFeed(
   role: EffectiveRole,
 ): Promise<HomeFeed> {
   const administrator = canBulkMutate(role);
-  const [pages, scripts, logs, backups, agents] = await Promise.allSettled([
+  const [pages, scripts, logs] = await Promise.allSettled([
     pageService.listPages(),
     customCodeService.listSnippets({ pageSize: 100 }),
     administrator
-      ? logsService.listLogs(viewerId, { page: 1, pageSize: 5 })
+      ? logsService.listLogs(viewerId, { page: 1, pageSize: 3 })
       : Promise.resolve(null),
-    administrator ? backupService.listSnapshots() : Promise.resolve(null),
-    listMcpConnections(viewerId, role),
   ]);
 
   const pageItems = settledOrNull(pages);
@@ -106,23 +60,6 @@ export async function getHomeFeed(
 
   return {
     pending,
-    livePages:
-      pageItems?.filter((page) => page.status === "PUBLISHED").length ?? null,
-    activeAgents:
-      settledOrNull(agents)?.filter((connection) => connection.active).length ??
-      null,
-    ...(administrator
-      ? {
-          recent: settledOrNull(logs)?.items ?? null,
-          lastBackupAt:
-            settledOrNull(backups)
-              // As de segurança existem só durante uma restauração.
-              ?.filter((snapshot) => !snapshot.safety)
-              .map((snapshot) => snapshot.createdAt)
-              .sort()
-              .at(-1) ?? null,
-          backupKnown: backups.status === "fulfilled",
-        }
-      : {}),
+    ...(administrator ? { recent: settledOrNull(logs)?.items ?? null } : {}),
   };
 }

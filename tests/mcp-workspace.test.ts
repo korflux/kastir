@@ -21,19 +21,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("MCP connections workspace", () => {
-  it("renders the public endpoint and loading state", () => {
-    const dictionary = getPanelDictionary("en").mcpConnections;
-    const html = renderToStaticMarkup(
-      React.createElement(McpWorkspace, {
-        dictionary,
-        endpoint: "https://cms.example.test/api/mcp",
-      }),
-    );
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
-    expect(html).toContain("https://cms.example.test/api/mcp");
+/** Abre o `⋯` da primeira conexão e escolhe Desconectar, que pede confirmação. */
+async function openDisconnect(container: HTMLElement, label: string) {
+  const row = container.querySelector('[data-testid="mcp-connection"]')!;
+  await act(async () => row.querySelector("button")!.click());
+  const item = [
+    ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((entry) => entry.textContent?.trim() === label)!;
+  await act(async () => item.click());
+}
+
+describe("MCP connections workspace", () => {
+  it("renders the loading state and shows the public endpoint in the connect dialog", async () => {
+    const dictionary = getPanelDictionary("en").mcpConnections;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => [] })),
+    );
+    const element = React.createElement(McpWorkspace, {
+      dictionary,
+      endpoint: "https://cms.example.test/api/mcp",
+    });
+    const html = renderToStaticMarkup(element);
     expect(html).toContain(dictionary.title);
     expect(html).toContain(dictionary.loading);
+
+    const container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    await act(async () => root?.render(element));
+    act(() =>
+      [...container.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === dictionary.connect)!
+        .click(),
+    );
+    expect(document.body.textContent).toContain(
+      "https://cms.example.test/api/mcp",
+    );
   });
 
   // Fase 4, T3 (A3): o cancelar e o X do diálogo de revogação vêm do dicionário, nos dois
@@ -86,11 +113,7 @@ describe("MCP connections workspace", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       });
 
-      const revoke = [...document.body.querySelectorAll("button")].find(
-        (button) => button.textContent?.trim() === dictionary.revoke,
-      );
-      expect(revoke).toBeDefined();
-      act(() => revoke?.click());
+      await openDisconnect(container, dictionary.disconnect);
 
       const content = document.body.querySelector<HTMLElement>(
         '[data-slot="dialog-content"]',
@@ -156,13 +179,13 @@ describe("MCP connections workspace", () => {
     });
     expect(container.textContent).toContain("claude of ana");
 
-    const revokeButton = (scope: ParentNode) =>
-      [...scope.querySelectorAll("button")].find(
-        (button) => button.textContent?.trim() === dictionary.revoke,
-      )!;
-    act(() => revokeButton(container).click());
+    await openDisconnect(container, dictionary.disconnect);
     const dialog = document.body.querySelector('[data-slot="dialog-content"]')!;
-    await act(async () => revokeButton(dialog).click());
+    await act(async () =>
+      [...dialog.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === dictionary.disconnect)!
+        .click(),
+    );
 
     expect(container.textContent).not.toContain("claude of ana");
     expect(container.textContent).toContain("claude of bia");

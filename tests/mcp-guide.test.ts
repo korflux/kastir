@@ -145,7 +145,7 @@ describe("MCP guide", () => {
     expect(GUIDE_TOPICS.scripts).toContain("kastir_scripts_create");
   });
 
-  it("teaches the editor switch playbook: publish on changes, activate on the no-change refusal", () => {
+  it("teaches the panel publish playbook: publish on changes, activate on the no-change refusal", () => {
     for (const [topic, activate, unpublish] of [
       ["pages", "kastir_pages_activate", "kastir_pages_unpublish"],
       ["scripts", "kastir_scripts_activate", "kastir_scripts_unpublish"],

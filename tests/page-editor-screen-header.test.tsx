@@ -59,10 +59,12 @@ vi.mock("@/lib/Modules/Pages/Components/PageEditor", async () => {
   return {
     PageEditor: ({
       ariaLabel,
+      hidden,
       onChange,
       value,
     }: {
       ariaLabel: string;
+      hidden?: boolean;
       onChange: (value: string) => void;
       value: string;
     }) => {
@@ -75,6 +77,7 @@ vi.mock("@/lib/Modules/Pages/Components/PageEditor", async () => {
       return h("textarea", {
         "aria-label": ariaLabel,
         "data-testid": "content",
+        hidden,
         value,
         onChange: (event: { target: { value: string } }) => {
           doc.current = event.target.value;
@@ -171,7 +174,24 @@ vi.mock("@/lib/Modules/Pages/Components/PagePreview", () => ({
 import { PageEditorScreen } from "@/lib/Modules/Pages/Components/PageEditorScreen";
 import { fillRevisionCopy } from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import { formatPanelDateTime } from "@/lib/Modules/Settings/format";
+import { editorCopyEn } from "@/lib/i18n/editorCopy";
 import { getPanelDictionary } from "@/lib/i18n/panel";
+
+import {
+  byTestId,
+  chooseMenu,
+  compareVersion,
+  flush,
+  isLive,
+  isUnsaved,
+  menuButton,
+  menuLabels,
+  noticeAction,
+  noticeText,
+  openData,
+  publishButton,
+  saveButton,
+} from "./fixtures/editorBar";
 
 const dictionary = getPanelDictionary("en");
 const pages = dictionary.pages;
@@ -334,6 +354,10 @@ async function handle(url: string, init?: RequestInit) {
     return { page: pageDto(false) };
   }
 
+  if (method === "POST" && url === "/api/admin/pages/p1/duplicate") {
+    return { page: { ...pageDto(false), id: "copy-id" } };
+  }
+
   const lifecycle =
     /^\/api\/admin\/pages\/(p1|new-id)\/(publish|activate|unpublish)$/.exec(
       url,
@@ -433,15 +457,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Deixa as cadeias de promessas e efeitos assentarem (várias voltas de macrotarefa). */
-async function flush() {
-  for (let index = 0; index < 5; index += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
-
 async function mountEditor(pageId = "p1") {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -458,12 +473,6 @@ async function mountEditor(pageId = "p1") {
   await flush();
 }
 
-const byTestId = (id: string) =>
-  document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const switchEl = () =>
-  document.body.querySelector<HTMLButtonElement>('[role="switch"]')!;
-const primary = () => byTestId("editor-primary-action") as HTMLButtonElement;
-const moreActions = () => byTestId("editor-more-actions") as HTMLButtonElement;
 const contentInput = () => byTestId("content") as HTMLTextAreaElement;
 const titleInput = () =>
   document.body.querySelector<HTMLInputElement>("#page-title")!;
@@ -495,16 +504,6 @@ async function click(element: Element | null) {
   await flush();
 }
 
-/** O menu do Base UI abre por teclado no jsdom (o clique do mouse depende de eventos de ponteiro). */
-async function openMoreActions() {
-  await act(async () => {
-    moreActions().focus();
-    moreActions().dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }),
-    );
-  });
-}
-
 /** Chamadas que mudam o servidor, na ordem, como "METHOD /caminho" (sem as leituras). */
 const mutations = () =>
   server.calls
@@ -520,17 +519,17 @@ const REVISION_ROWS = [
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Ligar o switch                                                              */
+/* Publicar                                                                    */
 /* -------------------------------------------------------------------------- */
 
-describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
+describe("PageEditorScreen: publicar fora do ar (A2, A3, C1)", () => {
   it("com edição não salva: salva e publica exatamente o conteúdo do editor", async () => {
     seed({ published: {} });
     await mountEditor();
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
 
     await setValue(contentInput(), "<p>new</p>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/pages/p1",
@@ -543,7 +542,7 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
       expectedUpdatedAt: expect.any(String),
     });
     expect(server.published?.snap.content).toBe("<p>new</p>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeSavedAndPublished);
     expect(server.revisions).toHaveLength(2);
   });
@@ -552,14 +551,14 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
     seed({ published: {} });
     await mountEditor();
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "POST /api/admin/pages/p1/publish",
       "POST /api/admin/pages/p1/activate",
     ]);
     expect(server.revisions).toHaveLength(1);
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeBackLive);
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
   });
@@ -567,16 +566,15 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
   it("nunca publicada, sem edição: publica o rascunho salvo e não tenta ativar", async () => {
     seed();
     await mountEditor();
-    expect(switchEl().textContent).toBe(publishing.switchNeverPublished);
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["POST /api/admin/pages/p1/publish"]);
     expect(server.published?.snap.content).toBe("<p>old</p>");
     expect(pageText()).toContain(publishing.noticePublished);
   });
 
-  it("salvar falho não publica nada e o switch continua fora do ar", async () => {
+  it("salvar falho não publica nada e continua fora do ar", async () => {
     seed({ published: {} });
     await mountEditor();
     server.failures.set("PUT /api/admin/pages/p1", {
@@ -585,17 +583,17 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
     });
 
     await setValue(contentInput(), "<p>new</p>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["PUT /api/admin/pages/p1"]);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       revisions.conflict,
     );
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(contentInput().value).toBe("<p>new</p>");
   });
 
-  it("publicar falho depois de salvar: rascunho fica salvo, switch fora do ar e erro do servidor visível", async () => {
+  it("publicar falho depois de salvar: rascunho fica salvo, fora do ar e erro do servidor visível", async () => {
     seed({ published: {} });
     await mountEditor();
     server.failures.set("POST /api/admin/pages/p1/publish", {
@@ -604,19 +602,19 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
     });
 
     await setValue(contentInput(), "<p>new</p>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/pages/p1",
       "POST /api/admin/pages/p1/publish",
     ]);
     expect(server.draft.content).toBe("<p>new</p>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       "Referenced media is not ready",
     );
     // O rascunho foi salvo: já não há "Não salvo".
-    expect(byTestId("editor-unsaved-indicator")).toBeNull();
+    expect(isUnsaved()).toBe(false);
   });
 });
 
@@ -624,13 +622,13 @@ describe("PageEditorScreen: ligar o switch (A2, A3, C1)", () => {
 /* Tirar do ar                                                                 */
 /* -------------------------------------------------------------------------- */
 
-describe("PageEditorScreen: desligar o switch (A5)", () => {
+describe("PageEditorScreen: despublicar fora do ar (A5)", () => {
   it("pede confirmação, cancelar não muda nada e confirmar tira do ar preservando a edição não salva", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
     await setValue(contentInput(), "<p>unsaved edit</p>");
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     const dialog = byTestId("confirm");
     expect(dialog?.textContent).toContain(publishing.unpublishTitle);
     expect(dialog?.textContent).toContain(publishing.unpublishDescription);
@@ -639,15 +637,15 @@ describe("PageEditorScreen: desligar o switch (A5)", () => {
     await click(byTestId("confirm-no"));
     expect(byTestId("confirm")).toBeNull();
     expect(mutations()).toEqual([]);
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     await click(byTestId("confirm-yes"));
 
     expect(mutations()).toEqual(["POST /api/admin/pages/p1/unpublish"]);
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(contentInput().value).toBe("<p>unsaved edit</p>");
-    expect(byTestId("editor-unsaved-indicator")).not.toBeNull();
+    expect(isUnsaved()).toBe(true);
     expect(pageText()).toContain(publishing.noticeTakenOffline);
   });
 
@@ -659,10 +657,10 @@ describe("PageEditorScreen: desligar o switch (A5)", () => {
       message: "Could not take the page offline",
     });
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     await click(byTestId("confirm-yes"));
 
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       "Could not take the page offline",
     );
@@ -675,16 +673,15 @@ describe("PageEditorScreen: desligar o switch (A5)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("PageEditorScreen: item no ar (A4, A6)", () => {
-  it("em dia: 'Salvar e publicar' desabilitado; com edição salva e publica, criando versão", async () => {
+  it("em dia: não há Publicar; com edição salva e publica, criando versão", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
-    expect(primary().textContent).toBe(publishing.buttonSaveAndPublish);
-    expect(primary().disabled).toBe(true);
-    expect(byTestId("editor-pending-banner")).toBeNull();
+    expect(publishButton()).toBeNull();
+    expect(publishButton()).toBeNull();
 
     await setValue(contentInput(), "<p>v2</p>");
-    expect(primary().disabled).toBe(false);
-    await click(primary());
+    expect(publishButton()).not.toBeNull();
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/pages/p1",
@@ -693,10 +690,10 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
     expect(server.published?.snap.content).toBe("<p>v2</p>");
     expect(server.revisions).toHaveLength(2);
     expect(pageText()).toContain(publishing.noticeSavedAndPublished);
-    expect(primary().disabled).toBe(true);
+    expect(publishButton()).toBeNull();
   });
 
-  it("com alterações salvas não publicadas: faixa inline e publicar sem salvar de novo", async () => {
+  it("com alterações salvas não publicadas: publica sem salvar de novo", async () => {
     seed({
       live: true,
       published: {},
@@ -704,16 +701,14 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
     });
     await mountEditor();
 
-    expect(byTestId("editor-pending-banner")?.textContent).toBe(
-      publishing.pendingBanner,
-    );
-    expect(primary().disabled).toBe(false);
+    expect(saveButton()).toBeNull();
+    expect(publishButton()).not.toBeNull();
 
-    await click(primary());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["POST /api/admin/pages/p1/publish"]);
     expect(pageText()).toContain(publishing.noticePublished);
-    expect(byTestId("editor-pending-banner")).toBeNull();
+    expect(publishButton()).toBeNull();
   });
 
   it("se o salvar deixa o rascunho igual ao que está no ar, a recusa 'sem alteração' é sucesso benigno", async () => {
@@ -726,7 +721,7 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
 
     // O usuário volta o texto ao que já está no ar: salvar iguala rascunho e publicado.
     await setValue(contentInput(), "<p>old</p>");
-    await click(primary());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/pages/p1",
@@ -739,38 +734,61 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
     expect(server.revisions).toHaveLength(1);
   });
 
-  it("'Salvar sem publicar' no menu grava o rascunho e não toca no ar", async () => {
+  it("Salvar, com o item no ar, grava o rascunho e não toca no ar", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
     await setValue(contentInput(), "<p>draft only</p>");
 
-    await openMoreActions();
-    await click(byTestId("editor-menu-saveWithoutPublishing"));
+    await click(saveButton());
 
     expect(mutations()).toEqual(["PUT /api/admin/pages/p1"]);
     expect(server.published?.snap.content).toBe("<p>old</p>");
     expect(server.draft.content).toBe("<p>draft only</p>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeSavedNotPublished);
-    expect(byTestId("editor-pending-banner")).not.toBeNull();
+    expect(publishButton()).not.toBeNull();
   });
 
-  it("o menu mostra a versão no ar (data, hora e autor) e Pré-visualizar", async () => {
+  it("o ⋯ só traz o que se aplica, com a lixeira por último", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
+    expect(await menuLabels()).toEqual([
+      "Images (0)",
+      editorCopyEn.versions,
+      editorCopyEn.openLive,
+      editorCopyEn.duplicate,
+      publishing.switchTurnOff,
+      pages.moveToTrash,
+    ]);
+  });
 
-    await openMoreActions();
+  it("Duplicar salva a edição antes e abre a cópia", async () => {
+    seed({ live: true, published: {} });
+    await mountEditor();
+    await setValue(contentInput(), "<p>edited</p>");
 
-    const info = byTestId("editor-version-info")?.textContent;
-    expect(info).toBe(
-      fillRevisionCopy(publishing.menuLiveVersion, {
-        date: formatPanelDateTime("2026-10-14T09:00:00.000Z", undefined, "en"),
-        author: "Ana",
-      }),
+    await chooseMenu(editorCopyEn.duplicate);
+
+    expect(mutations()).toEqual([
+      "PUT /api/admin/pages/p1",
+      "POST /api/admin/pages/p1/duplicate",
+    ]);
+    expect(routerMock.push).toHaveBeenCalledWith("/admin/pages/copy-id");
+  });
+
+  it("endereço já usado: abre os dados com o erro no campo", async () => {
+    seed({ published: {} });
+    await mountEditor();
+    server.failures.set("PUT /api/admin/pages/p1", {
+      code: "CONFLICT",
+      message: "Slug already in use",
+    });
+    await setValue(contentInput(), "<p>new</p>");
+    await click(saveButton());
+
+    expect(document.body.querySelector("#page-slug-error")?.textContent).toBe(
+      pages.slugConflict,
     );
-    expect(byTestId("editor-menu-preview")).not.toBeNull();
-    // Sem edição não salva, "Salvar sem publicar" não se aplica e não aparece.
-    expect(byTestId("editor-menu-saveWithoutPublishing")).toBeNull();
   });
 
   it("modo Página: mostra o texto não salvo sem salvar, e voltar ao Código mantém o editor", async () => {
@@ -795,47 +813,6 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
       writes,
     );
   });
-
-  it("Pré-visualizar com edição: abre a aba no clique, salva sem publicar e navega para /p/<slug>", async () => {
-    seed({ live: true, published: {} });
-    await mountEditor();
-    await setValue(contentInput(), "<p>preview me</p>");
-    const tab = { opener: "panel", location: { href: "" }, close: vi.fn() };
-    const open = vi
-      .spyOn(window, "open")
-      .mockReturnValue(tab as unknown as Window);
-
-    await openMoreActions();
-    await click(byTestId("editor-menu-preview"));
-
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(tab.opener).toBeNull();
-    expect(tab.location.href).toBe("/p/home");
-    expect(mutations()).toEqual(["PUT /api/admin/pages/p1"]);
-    expect(server.published?.snap.content).toBe("<p>old</p>");
-    expect(tab.close).not.toHaveBeenCalled();
-  });
-
-  it("Pré-visualizar com erro no salvar: fecha a aba em branco e não abre a pré-visualização", async () => {
-    seed({ live: true, published: {} });
-    await mountEditor();
-    await setValue(contentInput(), "<p>preview me</p>");
-    server.failures.set("PUT /api/admin/pages/p1", {
-      code: "VALIDATION_ERROR",
-      message: "Invalid page",
-    });
-    const tab = { opener: "panel", location: { href: "" }, close: vi.fn() };
-    vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-
-    await openMoreActions();
-    await click(byTestId("editor-menu-preview"));
-
-    expect(tab.close).toHaveBeenCalledTimes(1);
-    expect(tab.location.href).toBe("");
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
-      "Invalid page",
-    );
-  });
 });
 
 /* -------------------------------------------------------------------------- */
@@ -843,41 +820,23 @@ describe("PageEditorScreen: item no ar (A4, A6)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("PageEditorScreen: comparação de versão (A7, A8)", () => {
-  it("pausa formulário, switch, botão e menu com a dica; Voltar a editar devolve tudo intacto", async () => {
+  it("pausa a barra com a dica; Voltar a editar devolve tudo intacto", async () => {
     seed({ live: true, published: {}, revisions: REVISION_ROWS });
     await mountEditor();
     await setValue(contentInput(), "<p>unsaved edit</p>");
 
-    await click(
-      document.body.querySelector('[data-testid="revision-row-r-old"] button'),
-    );
+    await compareVersion("r-old");
 
     expect(byTestId("revision-compare-bar")).not.toBeNull();
-    expect(byTestId("content")).toBeNull();
+    expect(contentInput().hidden).toBe(true);
     expect(byTestId("diff-pane")).not.toBeNull();
-    expect(titleInput().disabled).toBe(true);
-    expect(switchEl().disabled).toBe(true);
-    expect(primary().disabled).toBe(true);
-    expect(moreActions().disabled).toBe(true);
+    expect((byTestId("editor-data") as HTMLButtonElement).disabled).toBe(true);
+    expect(saveButton()!.disabled).toBe(true);
+    expect(publishButton()!.disabled).toBe(true);
+    expect(menuButton()!.matches(":disabled")).toBe(true);
     expect(byTestId("editor-paused-hint")?.textContent).toBe(
       publishing.reasonInspecting,
     );
-    expect(byTestId("editor-form-paused-note")?.textContent).toBe(
-      revisions.formPausedNote,
-    );
-    // A nota vive no slot fixo do Details, fora da área que rola: nunca cobre um campo.
-    expect(
-      byTestId("editor-form-paused-note")?.closest(
-        '[data-testid="details-notice"]',
-      ),
-    ).not.toBeNull();
-    const scroller = byTestId("details-notice")?.parentElement?.querySelector(
-      ":scope > .overflow-y-auto",
-    );
-    expect(scroller).not.toBeNull();
-    expect(
-      scroller?.contains(byTestId("editor-form-paused-note") as Node),
-    ).toBe(false);
     // O código somente leitura tem nome próprio, distinto da região "Versões".
     expect(byTestId("diff-pane")?.getAttribute("aria-label")).toBe(
       revisions.versionCode,
@@ -898,8 +857,8 @@ describe("PageEditorScreen: comparação de versão (A7, A8)", () => {
 
     expect(byTestId("revision-compare-bar")).toBeNull();
     expect(contentInput().value).toBe("<p>unsaved edit</p>");
-    expect(titleInput().disabled).toBe(false);
-    expect(switchEl().disabled).toBe(false);
+    expect(contentInput().hidden).toBe(false);
+    expect(saveButton()!.disabled).toBe(false);
     expect(mutations()).toEqual([]);
   });
 });
@@ -914,6 +873,7 @@ describe("PageEditorScreen: selo da linha Rascunho", () => {
   it("fora do ar, com o rascunho igual à versão publicada guardada: 'igual à publicada', não 'igual ao ar'", async () => {
     seed({ live: false, published: {} });
     await mountEditor();
+    await chooseMenu(editorCopyEn.versions);
 
     expect(draftRow()).toContain(revisions.draftSameAsPublished);
     expect(draftRow()).not.toContain(revisions.draftSameAsLive);
@@ -922,6 +882,7 @@ describe("PageEditorScreen: selo da linha Rascunho", () => {
   it("no ar, com o rascunho igual à versão publicada: 'igual ao ar'", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
+    await chooseMenu(editorCopyEn.versions);
 
     expect(draftRow()).toContain(revisions.draftSameAsLive);
     expect(draftRow()).not.toContain(revisions.draftSameAsPublished);
@@ -947,9 +908,7 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
     await mountEditor();
     const savedBeforeRestore = server.updatedAt;
 
-    await click(
-      document.body.querySelector('[data-testid="revision-row-r-old"] button'),
-    );
+    await compareVersion("r-old");
     expect(restoreButton()?.disabled).toBe(false);
     await click(restoreButton());
 
@@ -972,20 +931,19 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
     ).toEqual({ expectedUpdatedAt: savedBeforeRestore });
     expect(server.draft.title).toBe("Old title");
     expect(server.published?.snap.content).toBe("<p>old</p>");
+    await openData();
     expect(titleInput().value).toBe("Old title");
     expect(contentInput().value).toBe("<p>older</p>");
     expect(byTestId("revision-compare-bar")).toBeNull();
     const restoredAt = server.updatedAt;
-    expect(
-      document.body.querySelector('[role="status"]')?.textContent,
-    ).toContain(
+    expect(noticeText()).toContain(
       fillRevisionCopy(revisions.restored, {
         date: formatPanelDateTime("2026-10-10T08:15:00.000Z", undefined, "en"),
       }),
     );
 
     // Desfazer: regrava o rascunho anterior pelo salvar normal, com o updatedAt do restaurar.
-    await click(byTestId("editor-notice-action"));
+    await click(noticeAction());
 
     expect(mutations()).toEqual([
       "POST /api/admin/pages/p1/revisions/r-old/restore",
@@ -1001,7 +959,7 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
     expect(titleInput().value).toBe("Current title");
     expect(contentInput().value).toBe("<p>current draft</p>");
     expect(pageText()).toContain(revisions.undone);
-    expect(byTestId("editor-notice-action")).toBeNull();
+    expect(noticeAction()).toBeNull();
   });
 
   it("restaurar com a pasta da versão excluída: o erro do servidor aparece e o formulário não muda", async () => {
@@ -1016,15 +974,13 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
       message: "Page folder was not found",
     });
 
-    await click(
-      document.body.querySelector('[data-testid="revision-row-r-old"] button'),
-    );
+    await compareVersion("r-old");
     await click(restoreButton());
     await click(byTestId("confirm-yes"));
 
     expect(pageText()).toContain("Page folder was not found");
     expect(server.draft.title).toBe("Current title");
-    expect(document.body.querySelector('[role="status"]')).toBeNull();
+    expect(noticeText()).toBe("");
   });
 
   it("Desfazer com a página alterada em outra sessão: erro de conflito e nada é sobrescrito", async () => {
@@ -1034,15 +990,13 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
       revisions: REVISION_ROWS,
     });
     await mountEditor();
-    await click(
-      document.body.querySelector('[data-testid="revision-row-r-old"] button'),
-    );
+    await compareVersion("r-old");
     await click(restoreButton());
     await click(byTestId("confirm-yes"));
 
     // Outra sessão salva depois do restaurar: o updatedAt do Desfazer fica velho.
     bump();
-    await click(byTestId("editor-notice-action"));
+    await click(noticeAction());
 
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       revisions.conflict,
@@ -1056,41 +1010,47 @@ describe("PageEditorScreen: restaurar e Desfazer (A9, A10)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("PageEditorScreen: item novo", () => {
-  it("botão 'Criar', switch ligável com formulário válido e menu ⋯ desabilitado com motivo", async () => {
+  it("sem nome: Salvar e Publicar não gravam, abrem os dados e dizem o que falta", async () => {
     seed();
     await mountEditor("new");
+    // O modelo de página nova já traz uma imagem de exemplo.
+    expect(await menuLabels()).toEqual(["Images (1)"]);
 
-    expect(primary().textContent).toBe(publishing.buttonCreate);
-    expect(primary().disabled).toBe(true);
-    expect(moreActions().disabled).toBe(true);
-    expect(pageText()).toContain(publishing.reasonNewItem);
-    expect(switchEl().disabled).toBe(true);
+    await click(publishButton());
+    expect(mutations()).toEqual([]);
+    expect(titleInput()).not.toBeNull();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      pages.invalidForm,
+    );
 
     await setValue(titleInput(), "Nova");
-
-    expect(primary().disabled).toBe(false);
-    expect(switchEl().disabled).toBe(false);
-    expect(switchEl().textContent).toBe(publishing.switchNeverPublished);
+    expect(
+      document.body.querySelector<HTMLInputElement>("#page-slug")!.value,
+    ).toBe("nova");
+    await click(saveButton());
+    expect(mutations()).toEqual(["POST /api/admin/pages"]);
   });
 
   it("Criar grava o rascunho e vai para a página criada, sem ?created=1 e sem publicar", async () => {
     seed();
     await mountEditor("new");
+    await openData();
     await setValue(titleInput(), "Nova");
 
-    await click(primary());
+    await click(saveButton());
 
     expect(mutations()).toEqual(["POST /api/admin/pages"]);
     expect(routerMock.replace).toHaveBeenCalledTimes(1);
     expect(routerMock.replace).toHaveBeenCalledWith("/admin/pages/new-id");
   });
 
-  it("ligar o switch cria e publica numa só ação e vai para a página criada", async () => {
+  it("Publicar cria e publica numa só ação e vai para a página criada", async () => {
     seed();
     await mountEditor("new");
+    await openData();
     await setValue(titleInput(), "Nova");
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "POST /api/admin/pages",
@@ -1104,49 +1064,18 @@ describe("PageEditorScreen: item novo", () => {
   it("publicar falho depois de criar leva para a página criada (tentar de novo não duplica)", async () => {
     seed();
     await mountEditor("new");
+    await openData();
     await setValue(titleInput(), "Nova");
     server.failures.set("POST /api/admin/pages/new-id/publish", {
       code: "VALIDATION_ERROR",
       message: "Referenced media is not ready",
     });
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(routerMock.replace).toHaveBeenCalledWith("/admin/pages/new-id");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       "Referenced media is not ready",
     );
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-/* Controles removidos                                                         */
-/* -------------------------------------------------------------------------- */
-
-describe("PageEditorScreen: o modelo antigo saiu (C2)", () => {
-  it("não existe botão Publicar, toggle Ativado nem link do título com ícone de envio", async () => {
-    seed({ live: true, published: {} });
-    await mountEditor();
-
-    const labels = [...document.body.querySelectorAll("button")].map((button) =>
-      (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
-    );
-    // As chaves do modelo antigo (`pages.publish`, `activate`, `deactivate`, `activationPrompt`)
-    // saíram do dicionário na T4; os textos que elas tinham, em en e pt-BR, seguem proibidos
-    // na tela, então a asserção de ausência passa a usar o literal.
-    for (const removedLabel of [
-      "Publish",
-      "Publicar",
-      "Activate",
-      "Ativar",
-      "Deactivate",
-      "Desativar",
-    ]) {
-      expect(labels).not.toContain(removedLabel);
-    }
-    for (const removedPromptTitle of ["Activate now?", "Ativar agora?"]) {
-      expect(pageText()).not.toContain(removedPromptTitle);
-    }
-    expect(document.body.querySelector("h1")?.closest("a")).toBeNull();
   });
 });

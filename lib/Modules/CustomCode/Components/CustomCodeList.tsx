@@ -3,45 +3,46 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Code2, Copy, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Code2, Copy, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 
-import { BulkActionBar } from "@/components/Shared/BulkActionBar";
+import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
 import {
+  AgentMark,
   ContentRow,
   ContentRows,
-  ListToolbar,
+  ListBar,
   PublishButton,
   publishMenuItems,
-  RowAuthor,
   RowMedia,
   RowMenu,
+  RowWhen,
   StatePill,
   TrashRow,
   useListCopy,
   type RowMenuItem,
   type RowSelection,
 } from "@/components/Shared/ContentList";
+import { ListErrorBanner } from "@/components/Shared/ListErrorBanner";
 import {
   countTabs,
   matchesTab,
   publishableRowState,
   type ListTab,
 } from "@/components/Shared/listTabs";
-import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import { ListHeader } from "@/components/Shared/ListHeader";
+import { NoticeToast } from "@/components/Shared/NoticeToast";
+import { RenameDialog } from "@/components/Shared/RenameDialog";
 import { ListEmptyState } from "@/components/Shared/ResponsiveList";
-import { useMutationLock } from "@/components/Shared/mutationLock";
+import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
+import { useListActions } from "@/components/Shared/useListActions";
+import { ListBulkBar, useListTrash } from "@/components/Shared/useListTrash";
 import { useRowSelection } from "@/components/Shared/useRowSelection";
-import { Button } from "@/components/ui/button";
-import {
-  CustomCodeQuickEditPopover,
-  type CustomCodeQuickEditInput,
-} from "@/lib/Modules/CustomCode/Components/CustomCodeQuickEditPopover";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type {
   CustomCodeCopy,
   SnippetDto,
 } from "@/lib/Modules/CustomCode/Components/CustomCodeTypes";
-import type { BulkResult } from "@/lib/Modules/Shared/Bulk";
+import { whereItRuns } from "@/lib/Modules/CustomCode/Components/whereItRuns";
+import { useEditorCopy } from "@/lib/Modules/Revisions/Components/EditorHeader";
 import {
   turnOn,
   turnOnNoticeKey,
@@ -56,31 +57,37 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 }
 
-/** Traduz o ponto de injeção usando a copy já fornecida pelo workspace. */
-function locationLabel(
-  location: SnippetDto["location"],
-  copy: CustomCodeCopy,
-): string {
-  return location === "HEADER"
-    ? copy.header
-    : location === "BODY_START"
-      ? copy.bodyStart
-      : copy.bodyEnd;
-}
+const API = "/api/admin/custom-code";
 
-/** Substitui contagens nas mensagens comuns sem misturar i18n com o chrome. */
-function formatBulkCopy(
-  template: string,
-  values: Record<string, number>,
-): string {
-  return Object.entries(values).reduce(
-    (copy, [key, value]) => copy.replace(`{${key}}`, String(value)),
-    template,
+/** Filtros da lista, na ordem do menu. "No site todo" e "Só em algumas páginas" agrupam os scripts. */
+const TABS = [
+  "all",
+  "live",
+  "drafts",
+  "pending",
+  "agent",
+  "everywhere",
+  "some",
+  "trash",
+] as const;
+
+const rowState = (item: SnippetDto) => ({
+  ...publishableRowState(item),
+  everywhere: item.scopeType === "ALL_PAGES",
+});
+
+/** Onde o script da linha roda. */
+const rowWhere = (item: SnippetDto, copy: CustomCodeCopy) =>
+  whereItRuns(
+    { scopeType: item.scopeType, pageCount: item.scopedPages?.length ?? 0 },
+    copy,
   );
-}
 
-/** Abas da lista, na ordem da tela. */
-const TABS = ["all", "live", "drafts", "pending", "agent", "trash"] as const;
+/** Chamada crua à ação de ciclo de vida do script; lança o `ApiError` do servidor. */
+const callLifecycleAction = (
+  id: string,
+  action: "publish" | "activate" | "unpublish",
+) => requestJson(`${API}/${id}/${action}`, { method: "POST" });
 
 /** Lista e lixeira de scripts; concentra fetch e ações sem conhecer a rota do editor. */
 export function CustomCodeList({
@@ -100,41 +107,22 @@ export function CustomCodeList({
   const [tab, setTab] = useState<ListTab>("all");
   const trashMode = tab === "trash";
   const listCopy = useListCopy();
-  /** Edição rápida aberta pelo menu da linha, presa ao botão `⋯` que a abriu. */
-  const [quickEdit, setQuickEdit] = useState<{
-    id: string;
-    anchor: HTMLElement | null;
-  } | null>(null);
+  const editorCopy = useEditorCopy();
+  const [renaming, setRenaming] = useState<SnippetDto | null>(null);
+  // Tirar do ar pede confirmação (F4): o script deixa de ser injetado no site.
+  const [unpublishId, setUnpublishId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const {
-    busyAction: busyId,
-    finish: finishMutation,
-    isBusy: mutationBusy,
-    start: beginMutation,
-  } = useMutationLock();
-  const [confirmTrashId, setConfirmTrashId] = useState<string | null>(null);
-  // Tirar do ar pede confirmação (F4): o script deixa de ser injetado no site.
-  const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(
-    null,
-  );
-  const [confirmTrashIds, setConfirmTrashIds] = useState<string[] | null>(null);
-  const [confirmPermanentId, setConfirmPermanentId] = useState<string | null>(
-    null,
-  );
-  const [confirmPermanentIds, setConfirmPermanentIds] = useState<
-    string[] | null
-  >(null);
+  const toast = useDismissibleNotice(4000);
 
   const sortedItems = useMemo(
     () =>
       items
-        .filter((item) => matchesTab(publishableRowState(item), tab))
+        .filter((item) => matchesTab(rowState(item), tab))
         .sort((a, b) => compareByName(a.name, b.name, sortDir)),
     [items, sortDir, tab],
   );
-  const counts = countTabs(items.map(publishableRowState), TABS, tab);
+  const counts = countTabs(items.map(rowState), TABS, tab);
   const visibleIds = useMemo(
     () => sortedItems.map((item) => item.id),
     [sortedItems],
@@ -148,14 +136,13 @@ export function CustomCodeList({
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setNotice(null);
     try {
       // ponytail: uma página de 100 (teto da API); paginar quando um site passar de 100 scripts.
       const params = new URLSearchParams({ pageSize: "100" });
       if (search.trim()) params.set("search", search.trim());
       if (trashMode) params.set("trash", "1");
       const result = await requestJson<{ items: SnippetDto[] }>(
-        `/api/admin/custom-code?${params.toString()}`,
+        `${API}?${params.toString()}`,
       );
       setItems(result.items);
     } catch (loadError) {
@@ -170,293 +157,70 @@ export function CustomCodeList({
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  /** Cria o rascunho mínimo e encaminha imediatamente para o editor. */
-  const createSnippet = async () => {
-    if (!beginMutation("create")) return;
+  const actions = useListActions({
+    bulkCopy: bulkDictionary,
+    bulkPath: `${API}/bulk`,
+    clearNotice: toast.clear,
+    deselect: selection.remove,
+    errorFallback: dictionary.error,
+    reload: load,
+    setError,
+    showNotice: toast.show,
+  });
+  const { busyAction, isBusy } = actions;
+  const trash = useListTrash({
+    actions,
+    basePath: API,
+    copy: dictionary,
+    // No ar, o script para de rodar no site e a restauração o devolve como rascunho.
+    needsConfirmation: (id) =>
+      items.find((item) => item.id === id)?.status === "PUBLISHED",
+  });
+
+  /** Cria ou copia um script e abre o editor dele, sem recarregar a lista que ficou para trás. */
+  const openNew = async (key: string, path: string, body?: object) => {
+    if (!actions.beginMutation(key)) return;
     setError(null);
     try {
-      const result = await requestJson<{ snippet: SnippetDto }>(
-        "/api/admin/custom-code",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            name: dictionary.newSnippet,
-            location: "HEADER",
-            content: dictionary.newScriptTemplate,
-            scopeType: "ALL_PAGES",
-            pageIds: [],
-          }),
-        },
-      );
-      router.push(`/admin/custom-code/${result.snippet.id}`);
+      const { snippet } = await requestJson<{ snippet: SnippetDto }>(path, {
+        method: "POST",
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      router.push(`/admin/custom-code/${snippet.id}`);
     } catch (createError) {
       setError((createError as ApiError).message || dictionary.error);
     } finally {
-      finishMutation();
+      actions.finishMutation();
     }
   };
-
-  /** Chamada crua à ação de ciclo de vida do script; lança o `ApiError` do servidor. */
-  const callLifecycleAction = (
-    id: string,
-    action: "publish" | "activate" | "unpublish",
-  ) =>
-    requestJson(`/api/admin/custom-code/${id}/${action}`, {
-      method: "POST",
-    });
 
   /**
-   * Põe o script no ar pelo menu ou pelo botão da linha: publica o rascunho salvo e, só quando o servidor
-   * recusa por "sem alteração não publicada", volta ao ar a versão publicada (`turnOn`,
-   * T1). A listagem não salva nem compara conteúdo: o servidor decide, então nunca vai ao
-   * ar uma versão diferente do rascunho salvo. Falha mostra a mensagem do servidor na faixa
-   * de erro e o estado continua como estava.
+   * Põe o script no ar: publica o rascunho salvo e, só quando o servidor recusa por "sem alteração não
+   * publicada", volta ao ar a versão publicada (`turnOn`). O servidor decide, então nunca vai ao ar
+   * uma versão diferente do rascunho salvo.
    */
-  const turnOnSnippet = async (id: string) => {
-    if (!beginMutation(`turn-on:${id}`)) return;
-    setError(null);
-    try {
-      const result = await turnOn({
-        publish: () => callLifecycleAction(id, "publish"),
-        activate: () => callLifecycleAction(id, "activate"),
-      });
-      await load();
-      // `load` limpa o aviso ao começar; o resultado entra depois do recarregamento.
-      if (result) setNotice(dictionary.publishing[turnOnNoticeKey(result)]);
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Tira o script confirmado do ar; rascunho e versões ficam. */
-  const unpublishSnippet = async (id: string) => {
-    if (!beginMutation(`unpublish:${id}`)) return;
-    setError(null);
-    try {
-      await callLifecycleAction(id, "unpublish");
-      await load();
-      setNotice(dictionary.publishing.noticeTakenOffline);
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-      setConfirmUnpublishId(null);
-    }
-  };
-
-  /** Duplica um script como rascunho e abre a nova cópia. */
-  const duplicateSnippet = async (id: string) => {
-    if (!beginMutation(id)) return;
-    setError(null);
-    try {
-      const result = await requestJson<{ snippet: SnippetDto }>(
-        `/api/admin/custom-code/${id}/duplicate`,
-        { method: "POST" },
-      );
-      router.push(`/admin/custom-code/${result.snippet.id}`);
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Move o script confirmado para a lixeira reversível. */
-  const trashSnippet = async (id: string) => {
-    if (!beginMutation(id)) return;
-    setError(null);
-    try {
-      await requestJson(`/api/admin/custom-code/${id}`, { method: "DELETE" });
-      setConfirmTrashId(null);
-      // A ação individual muda o dataset atual; não deixe o ID órfão na barra.
-      selection.remove([id]);
-      await load();
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Envia a lixeira em lote pelo endpoint canônico e preserva falhas para retry. */
-  const trashSnippetsBulk = async (ids: string[]) => {
-    if (!beginMutation("bulk:trash")) return;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>(
-        "/api/admin/custom-code/bulk",
-        {
-          method: "POST",
-          body: JSON.stringify({ action: "trash", ids }),
-        },
-      );
-      selection.remove(result.ok);
-      await load();
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else {
-        setNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-    } catch (bulkError) {
-      setError((bulkError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-      setConfirmTrashIds(null);
-    }
-  };
-
-  /** Reusa o PUT de Script e recarrega o DTO normalizado pelo domínio. */
-  const saveQuickEdit = async (
-    id: string,
-    input: CustomCodeQuickEditInput,
-  ): Promise<void> => {
-    if (!beginMutation(`quick-edit:${id}`)) {
-      throw new Error(dictionary.working);
-    }
-    try {
-      await requestJson<{ snippet: SnippetDto }>(
-        `/api/admin/custom-code/${id}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(input),
-        },
-      );
-      await load();
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Restaura um script da lixeira e mantém o usuário na listagem atual. */
-  const restoreSnippet = async (id: string) => {
-    if (!beginMutation(id)) return;
-    setError(null);
-    try {
-      await requestJson(`/api/admin/custom-code/${id}/restore`, {
-        method: "POST",
-      });
-      // A ação individual muda o dataset atual; não deixe o ID órfão na barra.
-      selection.remove([id]);
-      await load();
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Exclui definitivamente apenas o script já confirmado na lixeira. */
-  const permanentlyDeleteSnippet = async (id: string) => {
-    if (!beginMutation(id)) return;
-    setError(null);
-    try {
-      await requestJson(`/api/admin/custom-code/${id}/permanently-delete`, {
-        method: "POST",
-        body: JSON.stringify({ confirmed: true }),
-      });
-      setConfirmPermanentId(null);
-      // A ação individual muda o dataset atual; não deixe o ID órfão na barra.
-      selection.remove([id]);
-      await load();
-    } catch (actionError) {
-      setError((actionError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
-
-  /** Exclui a seleção da lixeira pelo mesmo contrato da exclusão individual. */
-  const permanentlyDeleteSnippetsBulk = async (ids: string[]) => {
-    if (!beginMutation("bulk:permanently-delete")) return;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>(
-        "/api/admin/custom-code/bulk",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            action: "permanently-delete",
-            ids,
-            confirmed: true,
-          }),
-        },
-      );
-      selection.remove(result.ok);
-      await load();
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else {
-        setNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-    } catch (bulkError) {
-      setError((bulkError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-      setConfirmPermanentIds(null);
-    }
-  };
-
-  /** Restaura a seleção da lixeira em lote e mantém falhas disponíveis para retry. */
-  const restoreSnippetsBulk = async (ids: string[]) => {
-    if (!beginMutation("bulk:restore")) return;
-    setError(null);
-    try {
-      const result = await requestJson<BulkResult>(
-        "/api/admin/custom-code/bulk",
-        {
-          method: "POST",
-          body: JSON.stringify({ action: "restore", ids }),
-        },
-      );
-      selection.remove(result.ok);
-      await load();
-      if (result.failed.length) {
-        setError(
-          result.ok.length
-            ? formatBulkCopy(bulkDictionary.partial, {
-                ok: result.ok.length,
-                failed: result.failed.length,
-              })
-            : bulkDictionary.failed,
-        );
-      } else {
-        setNotice(
-          formatBulkCopy(bulkDictionary.success, { count: result.ok.length }),
-        );
-      }
-    } catch (bulkError) {
-      setError((bulkError as ApiError).message || dictionary.error);
-    } finally {
-      finishMutation();
-    }
-  };
+  const turnOnSnippet = (id: string) =>
+    actions.run(
+      `turn-on:${id}`,
+      () =>
+        turnOn({
+          publish: () => callLifecycleAction(id, "publish"),
+          activate: () => callLifecycleAction(id, "activate"),
+        }),
+      {
+        notice: (result) =>
+          result
+            ? { message: dictionary.publishing[turnOnNoticeKey(result)] }
+            : null,
+      },
+    );
 
   const rowSelection = (item: SnippetDto): RowSelection | undefined =>
     canBulk
       ? {
           checked: selection.selectedIds.includes(item.id),
           disabled:
-            mutationBusy ||
+            isBusy ||
             (selection.atLimit && !selection.selectedIds.includes(item.id)),
           label: `${bulkDictionary.selectItem}: ${item.name}`,
           name: "selected-scripts",
@@ -466,43 +230,37 @@ export function CustomCodeList({
 
   /** Itens do `⋯`, na ordem da tela; a lixeira é sempre o último. */
   const rowMenuItems = (item: SnippetDto): RowMenuItem[] => [
+    ...publishMenuItems({
+      copy: dictionary.publishing,
+      publishChangesLabel: listCopy.publishChanges,
+      disabled: isBusy,
+      live: item.status === "PUBLISHED",
+      pending: Boolean(item.hasUnpublishedChanges),
+      onTurnOn: () => void turnOnSnippet(item.id),
+      onTurnOff: () => setUnpublishId(item.id),
+    }),
     {
-      key: "edit",
-      label: dictionary.edit,
+      key: "rename",
+      label: listCopy.rename.titleName,
       icon: Pencil,
-      onSelect: () => router.push(`/admin/custom-code/${item.id}`),
-    },
-    {
-      key: "quick-edit",
-      label: dictionary.quickEdit,
-      icon: Zap,
-      disabled: mutationBusy,
-      opensPopover: true,
-      onSelect: (anchor) => setQuickEdit({ id: item.id, anchor }),
+      disabled: isBusy,
+      onSelect: () => setRenaming(item),
     },
     {
       key: "duplicate",
       label: dictionary.duplicate,
       icon: Copy,
-      disabled: mutationBusy,
-      onSelect: () => void duplicateSnippet(item.id),
+      disabled: isBusy,
+      onSelect: () =>
+        void openNew(`duplicate:${item.id}`, `${API}/${item.id}/duplicate`),
     },
-    ...publishMenuItems({
-      copy: dictionary.publishing,
-      publishChangesLabel: listCopy.publishChanges,
-      disabled: mutationBusy,
-      live: item.status === "PUBLISHED",
-      pending: Boolean(item.hasUnpublishedChanges),
-      onTurnOn: () => void turnOnSnippet(item.id),
-      onTurnOff: () => setConfirmUnpublishId(item.id),
-    }),
     {
       key: "trash",
       label: dictionary.moveToTrash,
       icon: Trash2,
       destructive: true,
-      disabled: mutationBusy,
-      onSelect: () => setConfirmTrashId(item.id),
+      disabled: isBusy,
+      onSelect: () => trash.requestTrash([item.id]),
     },
   ];
 
@@ -514,36 +272,37 @@ export function CustomCodeList({
             by: item.deletedBy?.name ?? "—",
             at: formatDate(item.deletedAt ?? ""),
           }}
-          detail={locationLabel(item.location, dictionary)}
+          detail={rowWhere(item, dictionary)}
           key={item.id}
           remove={
             canBulk
               ? {
                   label: dictionary.permanentlyDelete,
-                  disabled: mutationBusy,
-                  onClick: () => setConfirmPermanentId(item.id),
+                  disabled: isBusy,
+                  onClick: () => trash.requestRemoval([item.id]),
                 }
               : undefined
           }
           restore={{
             label: dictionary.restore,
-            disabled: mutationBusy,
-            onClick: () => void restoreSnippet(item.id),
+            disabled: isBusy,
+            onClick: () => trash.restore([item.id]),
           }}
           selection={rowSelection(item)}
           title={item.name}
         />
       );
     }
+    const state = rowState(item);
     return (
       <ContentRow
         actions={
           <>
             {item.hasUnpublishedChanges ? (
               <PublishButton
-                disabled={mutationBusy}
+                disabled={isBusy}
                 label={
-                  item.status === "PUBLISHED"
+                  state.live
                     ? listCopy.publishChanges
                     : dictionary.publishing.switchTurnOn
                 }
@@ -551,63 +310,50 @@ export function CustomCodeList({
                 onClick={() => void turnOnSnippet(item.id)}
               />
             ) : null}
+            <Link
+              aria-label={`${editorCopy.testOnPage}: ${item.name}`}
+              className={buttonVariants({ size: "icon", variant: "ghost" })}
+              data-tip={editorCopy.testOnPage}
+              href={`/admin/custom-code/${item.id}?view=page`}
+            >
+              <Eye aria-hidden />
+            </Link>
             <RowMenu items={rowMenuItems(item)} name={item.name} />
-            {quickEdit?.id === item.id ? (
-              <CustomCodeQuickEditPopover
-                anchor={quickEdit.anchor}
-                disabled={mutationBusy && busyId !== `quick-edit:${item.id}`}
-                dictionary={dictionary}
-                page={item}
-                onClose={() => setQuickEdit(null)}
-                onSave={(input) => saveQuickEdit(item.id, input)}
-              />
-            ) : null}
           </>
         }
-        detail={
-          <>
-            {locationLabel(item.location, dictionary)}
-            {item.priority === null
-              ? null
-              : `, ${dictionary.priority.toLowerCase()} ${item.priority}`}
-          </>
-        }
+        detail={rowWhere(item, dictionary)}
         key={item.id}
         media={<RowMedia icon={Code2} />}
         meta={
-          <RowAuthor
+          <RowWhen
             change={item.lastChange}
             fallback={{ at: item.updatedAt ?? item.createdAt }}
             format={formatDate}
           />
         }
-        middle={
-          <span className="line-clamp-2">
-            {item.scopeType === "ALL_PAGES"
-              ? dictionary.allPages
-              : dictionary.specificPages}
-          </span>
-        }
         selection={rowSelection(item)}
         state={
           <StatePill
             busyLabel={
-              busyId === `turn-on:${item.id}`
+              busyAction === `turn-on:${item.id}`
                 ? dictionary.publishing.buttonPublishing
-                : busyId === `unpublish:${item.id}`
+                : busyAction === `unpublish:${item.id}`
                   ? dictionary.working
                   : undefined
             }
-            row={publishableRowState(item)}
+            row={state}
           />
         }
         title={
-          <Link
-            className="hover:underline"
-            href={`/admin/custom-code/${item.id}`}
-          >
-            {item.name}
-          </Link>
+          <>
+            <Link
+              className="truncate hover:underline"
+              href={`/admin/custom-code/${item.id}`}
+            >
+              {item.name}
+            </Link>
+            {state.agent ? <AgentMark /> : null}
+          </>
         }
       />
     );
@@ -615,117 +361,57 @@ export function CustomCodeList({
 
   return (
     <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 md:gap-4 md:px-8 md:py-5 xl:px-10">
-      <ListHeader
-        className="border-border shrink-0 border-b pb-3"
-        disabled={mutationBusy}
-        searchAriaLabel={dictionary.searchSnippets}
-        searchPlaceholder={dictionary.searchBy}
-        searchValue={search}
-        subtitle={dictionary.description}
-        title={dictionary.title}
-        onSearchChange={setSearch}
-      >
-        <Button
-          className="px-4"
-          disabled={mutationBusy}
-          type="button"
-          variant="go"
-          onClick={() => void createSnippet()}
-        >
-          <Plus className="size-4" />
-          {dictionary.newSnippet}
-        </Button>
-      </ListHeader>
-
-      {error ? (
-        <div
-          className="border-destructive/40 bg-destructive/10 text-destructive flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
-          role="alert"
-        >
-          <span>{error}</span>
-          <Button size="sm" variant="outline" onClick={() => void load()}>
-            {dictionary.retry}
-          </Button>
-        </div>
-      ) : null}
-      {notice ? (
-        <div
-          className="border-border bg-primary/10 text-foreground shrink-0 rounded-lg border px-3 py-2 text-sm"
-          role="status"
-        >
-          {notice}
-        </div>
-      ) : null}
-
-      <ListToolbar
+      <ListBar
         active={tab}
         counts={counts}
-        disabled={mutationBusy}
+        disabled={isBusy}
+        search={{
+          label: dictionary.searchBy,
+          value: search,
+          onChange: setSearch,
+        }}
         sortDir={sortDir}
         tabs={TABS}
+        title={dictionary.title}
         onChange={setTab}
         onToggleSort={() =>
           setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
         }
+      >
+        <Button
+          className="px-4"
+          disabled={isBusy}
+          type="button"
+          variant="go"
+          onClick={() =>
+            void openNew("create", API, {
+              name: dictionary.newSnippet,
+              location: "HEADER",
+              content: dictionary.newScriptTemplate,
+              scopeType: "ALL_PAGES",
+              pageIds: [],
+            })
+          }
+        >
+          <Plus aria-hidden className="size-4" />
+          {dictionary.newSnippet}
+        </Button>
+      </ListBar>
+
+      <ListErrorBanner
+        error={error}
+        retryLabel={dictionary.retry}
+        onRetry={() => void load()}
       />
-      {!canBulk ? (
-        <p className="text-muted-foreground text-xs" role="note">
-          {bulkDictionary.noPermission}
-        </p>
-      ) : null}
       {canBulk ? (
-        <BulkActionBar
-          allSelected={selection.allSelected}
-          busy={mutationBusy}
-          clearLabel={bulkDictionary.clear}
-          onClear={selection.clear}
-          onToggleAll={() => selection.toggleAll(visibleIds)}
-          selectedCount={selection.selectedIds.length}
-          selectedLabel={bulkDictionary.selected}
-          selectAllLabel={bulkDictionary.selectAll}
-          selectionLimitLabel={bulkDictionary.selectionLimit}
-          someSelected={selection.someSelected}
-          visibleCount={visibleIds.length}
-          actions={
-            trashMode ? (
-              <Button
-                disabled={mutationBusy}
-                onClick={() =>
-                  void restoreSnippetsBulk([...selection.selectedIds])
-                }
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {dictionary.restore}
-              </Button>
-            ) : undefined
-          }
-          destructiveActions={
-            trashMode ? (
-              <Button
-                disabled={mutationBusy}
-                onClick={() =>
-                  setConfirmPermanentIds([...selection.selectedIds])
-                }
-                size="sm"
-                type="button"
-                variant="destructive"
-              >
-                {dictionary.permanentlyDelete}
-              </Button>
-            ) : (
-              <Button
-                disabled={mutationBusy}
-                onClick={() => setConfirmTrashIds([...selection.selectedIds])}
-                size="sm"
-                type="button"
-                variant="destructive"
-              >
-                {bulkDictionary.moveToTrash}
-              </Button>
-            )
-          }
+        <ListBulkBar
+          bulkCopy={bulkDictionary}
+          busy={isBusy}
+          copy={dictionary}
+          selection={selection}
+          trash={trash}
+          trashMode={trashMode}
+          visibleIds={visibleIds}
         />
       ) : null}
       {loading ? (
@@ -743,94 +429,61 @@ export function CustomCodeList({
         <ContentRows>{sortedItems.map(renderRow)}</ContentRows>
       )}
 
+      {renaming ? (
+        <RenameDialog
+          copy={{
+            cancel: dictionary.cancel,
+            close: dictionary.close,
+            save: dictionary.save,
+            working: dictionary.working,
+          }}
+          errorFallback={dictionary.error}
+          item={{ name: renaming.name }}
+          key={renaming.id}
+          onClose={() => setRenaming(null)}
+          onSave={async ({ name }) => {
+            await requestJson(`${API}/${renaming.id}`, {
+              method: "PUT",
+              body: JSON.stringify({ name }),
+            });
+            await load();
+          }}
+        />
+      ) : null}
+      {trash.dialog}
       <ConfirmDialog
-        busy={mutationBusy}
+        busy={isBusy}
         busyLabel={dictionary.working}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
         confirmLabel={dictionary.publishing.unpublishConfirm}
-        destructive
         description={dictionary.publishing.unpublishDescription}
-        open={confirmUnpublishId != null}
+        destructive
+        open={Boolean(unpublishId)}
         title={dictionary.publishing.unpublishTitle}
         onConfirm={() => {
-          if (confirmUnpublishId) void unpublishSnippet(confirmUnpublishId);
+          if (!unpublishId) return;
+          void actions
+            .run(
+              `unpublish:${unpublishId}`,
+              () => callLifecycleAction(unpublishId, "unpublish"),
+              {
+                notice: () => ({
+                  message: dictionary.publishing.noticeTakenOffline,
+                }),
+              },
+            )
+            .finally(() => setUnpublishId(null));
         }}
         onOpenChange={(open) => {
-          if (!open && !mutationBusy) setConfirmUnpublishId(null);
+          if (!open && !isBusy) setUnpublishId(null);
         }}
       />
-      <ConfirmDialog
-        busy={mutationBusy}
-        cancelLabel={dictionary.cancel}
+      <NoticeToast
+        action={toast.action}
         closeLabel={dictionary.close}
-        confirmLabel={dictionary.moveToTrash}
-        destructive
-        description={dictionary.confirmTrashDescription}
-        open={confirmTrashId != null}
-        title={dictionary.confirmTrashTitle}
-        onConfirm={() => {
-          if (confirmTrashId) void trashSnippet(confirmTrashId);
-        }}
-        onOpenChange={(open) => {
-          if (!open && !mutationBusy) setConfirmTrashId(null);
-        }}
-      />
-      <ConfirmDialog
-        busy={mutationBusy}
-        cancelLabel={dictionary.cancel}
-        closeLabel={dictionary.close}
-        confirmLabel={bulkDictionary.moveToTrash}
-        destructive
-        description={
-          confirmTrashIds
-            ? formatBulkCopy(dictionary.confirmBulkTrashDescription, {
-                count: confirmTrashIds.length,
-              })
-            : dictionary.confirmBulkTrashDescription
-        }
-        open={confirmTrashIds != null}
-        title={dictionary.confirmBulkTrashTitle}
-        onConfirm={() => {
-          if (confirmTrashIds) void trashSnippetsBulk(confirmTrashIds);
-        }}
-        onOpenChange={(open) => {
-          if (!open && !mutationBusy) setConfirmTrashIds(null);
-        }}
-      />
-      <ConfirmDialog
-        busy={mutationBusy}
-        cancelLabel={dictionary.cancel}
-        closeLabel={dictionary.close}
-        confirmLabel={dictionary.permanentlyDelete}
-        destructive
-        description={dictionary.confirmPermanentDescription}
-        open={confirmPermanentId != null}
-        title={dictionary.confirmPermanentTitle}
-        onConfirm={() => {
-          if (confirmPermanentId)
-            void permanentlyDeleteSnippet(confirmPermanentId);
-        }}
-        onOpenChange={(open) => {
-          if (!open && !mutationBusy) setConfirmPermanentId(null);
-        }}
-      />
-      <ConfirmDialog
-        busy={mutationBusy}
-        cancelLabel={dictionary.cancel}
-        closeLabel={dictionary.close}
-        confirmLabel={dictionary.permanentlyDelete}
-        destructive
-        description={dictionary.confirmBulkPermanentDescription}
-        open={confirmPermanentIds != null}
-        title={dictionary.confirmBulkPermanentTitle}
-        onConfirm={() => {
-          if (confirmPermanentIds)
-            void permanentlyDeleteSnippetsBulk(confirmPermanentIds);
-        }}
-        onOpenChange={(open) => {
-          if (!open && !mutationBusy) setConfirmPermanentIds(null);
-        }}
+        notice={toast.notice}
+        onClose={toast.clear}
       />
     </section>
   );

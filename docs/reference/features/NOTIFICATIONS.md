@@ -8,11 +8,11 @@ Diferente da trilha de auditoria em [`LOGS.md`](./LOGS.md) — que registra **a�
 
 ## Acesso
 
-Um ícone de sino no topo do [menu lateral](./PANEL.md) (abaixo de 1024 px, em **Mais**), visível para **Administradores (Master e comuns) e Editores** — cada um vê as notificações relevantes ao que tem acesso (ver [`USERS.md`](./USERS.md)). No site publicado, a mesma lista fica em **Mais**, nos [botões flutuantes](./PANEL.md#botões-no-site-publicado). Não é um item de navegação do menu, só um atalho.
+No menu da conta, no fim do [menu lateral](./PANEL.md) (abaixo de 1024 px, em **Mais**), visível para **Administradores (Master e comuns) e Editores** — cada um vê as notificações relevantes ao que tem acesso (ver [`USERS.md`](./USERS.md)). No site publicado, a mesma lista fica em **Mais**, nos [botões flutuantes](./PANEL.md#botões-no-site-publicado). Não é um item de navegação do menu, só um atalho.
 
 ### Indicador — badge numérico
 
-O sino mostra um **badge numérico** com a contagem de não lidas (teto visual "9+" para não estourar o layout) — padrão comum de Gmail/Slack/GitHub. Usa o componente **Badge — Solid** do `DESIGN.md` (fundo escuro, texto claro) — não o vermelho de destaque (`Ember`), que no novo Design System é reservado **exclusivamente** para estados destrutivos/erro, não para contadores informativos.
+O menu da conta mostra um **badge numérico** com a contagem de não lidas (teto visual "9+" para não estourar o layout) — padrão comum de Gmail/Slack/GitHub. Usa o componente **Badge — Solid** do `DESIGN.md` (fundo escuro, texto claro) — não o vermelho de destaque (`Ember`), que no novo Design System é reservado **exclusivamente** para estados destrutivos/erro, não para contadores informativos.
 
 ## Estrutura de uma Notificação
 

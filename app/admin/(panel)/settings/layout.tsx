@@ -3,9 +3,8 @@ import type { ReactNode } from "react";
 import { requirePanelSession } from "@/lib/Modules/Panel/Authorization";
 
 /**
- * Rolagem comum das telas do grupo Sistema sob `/admin/settings`. Conexões MCP e Registro são itens
- * do menu lateral; o menu de seções de Configurações vem de `SettingsFrame`. O papel é conferido em
- * cada página.
+ * Rolagem comum das telas sob `/admin/settings`. O menu interno vem de `SettingsFrame`, que Equipe
+ * (`/admin/users`) também usa. O papel é conferido em cada página.
  */
 export default async function SetupLayout({
   children,

@@ -45,6 +45,7 @@ type StoredPage = {
   id: string;
   title: string;
   slug: string;
+  folder?: { name: string };
   deletedAt: Date | null;
 };
 
@@ -55,7 +56,13 @@ type PageWhere = {
 };
 
 const PAGES: StoredPage[] = [
-  { id: cuid(1), title: "Landing", slug: "landing", deletedAt: null },
+  {
+    id: cuid(1),
+    title: "Landing",
+    slug: "landing",
+    folder: { name: "Campaigns" },
+    deletedAt: null,
+  },
   { id: cuid(2), title: "Pricing", slug: "pricing", deletedAt: null },
   { id: cuid(3), title: "Old promo", slug: "old-promo", deletedAt: new Date() },
   { id: cuid(4), title: "Landing B", slug: "landing-b", deletedAt: null },
@@ -145,8 +152,8 @@ describe("GET /api/admin/custom-code/pages?ids=", () => {
     const body = await response.json();
     expect(body).toEqual({
       items: [
-        { id: cuid(1), title: "Landing", slug: "landing" },
-        { id: cuid(2), title: "Pricing", slug: "pricing" },
+        { id: cuid(1), title: "Landing", slug: "landing", folder: "Campaigns" },
+        { id: cuid(2), title: "Pricing", slug: "pricing", folder: null },
       ],
       total: 2,
       page: 1,
@@ -185,7 +192,7 @@ describe("GET /api/admin/custom-code/pages?ids=", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.items).toEqual([
-      { id: cuid(1), title: "Landing", slug: "landing" },
+      { id: cuid(1), title: "Landing", slug: "landing", folder: "Campaigns" },
     ]);
     expect(body.total).toBe(1);
     // pageSize é o tamanho do pedido, não do resultado: o cliente sabe quantos faltaram.
@@ -319,7 +326,9 @@ describe("CustomCodeService.listScopePages", () => {
     });
 
     expect(result).toEqual({
-      items: [{ id: cuid(4), title: "Landing B", slug: "landing-b" }],
+      items: [
+        { id: cuid(4), title: "Landing B", slug: "landing-b", folder: null },
+      ],
       total: 1,
       page: 1,
       pageSize: 1,

@@ -9,6 +9,13 @@
    * Kastir design tokens: light theme. Color roles: green (`brand`) marks what is live, red
    * (`ember`) marks deletion and errors, everything else is neutral.
    */
+  /* Code colors of the editors and the version diff: every one has 4.5:1 or more on the card. */
+  --code-tag: #0550ae;
+  --code-attribute: #116470;
+  --code-string: #9a3412;
+  --code-comment: #4d6b43;
+  --code-keyword: #8a3a86;
+  --code-number: #3f6212;
   --color-canvas: #f1f4f0;
   --color-paper: #ffffff;
   --color-surface-alt: #e7ebe6;
@@ -107,6 +114,12 @@
 }
 
 .dark {
+  --code-tag: #569cd6;
+  --code-attribute: #9cdcfe;
+  --code-string: #ce9178;
+  --code-comment: #6a9955;
+  --code-keyword: #c586c0;
+  --code-number: #b5cea8;
   --color-canvas: #0a0b0a;
   --color-paper: #111311;
   --color-surface-alt: #181b19;

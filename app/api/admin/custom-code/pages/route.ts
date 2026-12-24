@@ -8,7 +8,7 @@ import { listScopePagesQuerySchema } from "@/lib/Modules/CustomCode/Schema";
 import { customCodeService } from "@/lib/Modules/CustomCode/Service";
 
 /**
- * Páginas do escopo de um script, no DTO mínimo `{ id, title, slug }`: busca paginada
+ * Páginas do escopo de um script, no DTO mínimo `{ id, title, slug, folder }`: busca paginada
  * (`q`, `page`, `pageSize`) ou resolução por id (`ids=a,b,c`, para nomear as páginas já
  * selecionadas fora da lista carregada e na comparação de versões). Com `ids` não há
  * paginação: `q`/`page`/`pageSize` são ignorados. Página na lixeira nunca volta.

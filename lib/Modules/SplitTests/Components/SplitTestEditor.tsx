@@ -3,36 +3,39 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Link as LinkIcon,
+  Pause,
+  Pencil,
+  Play,
+  Trash2,
+} from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import { SplitTestDestinations } from "@/lib/Modules/SplitTests/Components/SplitTestDestinations";
-import { DetailsPanel } from "@/components/Shared/DetailsPanel";
-import { RequiredMark } from "@/components/Shared/RequiredMark";
-import { StatusToggle } from "@/components/Shared/StatusToggle";
+import {
+  RowMenu,
+  StatePill,
+  useListCopy,
+} from "@/components/Shared/ContentList";
+import { NoticeToast } from "@/components/Shared/NoticeToast";
+import { RenameDialog } from "@/components/Shared/RenameDialog";
 import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SplitTestDestinations } from "@/lib/Modules/SplitTests/Components/SplitTestDestinations";
 import type {
   CampaignDetail,
   SplitTestsCopy,
 } from "@/lib/Modules/SplitTests/Components/SplitTestsTypes";
 import { campaignPublicPath } from "@/lib/Modules/SplitTests/constants";
-import { normalizeSlug } from "@/lib/Modules/SplitTests/slug";
 import { requestJson, type ApiError } from "@/lib/requestJson";
-import { cn } from "@/lib/utils";
 
-/** Chrome compartilhado pela ação compacta de copiar a URL pública. */
-const iconBtn =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-40";
-
-/** Formata metadados da campanha e mantém uma saída neutra para valores inválidos. */
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
-}
-
-/** Mantém o formulário e o ciclo de vida de uma campanha sem assumir a seleção de rota. */
+/**
+ * Tela de um Split test: nome, estado e as páginas que dividem os acessos. Não há formulário nem botão
+ * Salvar: cada ação grava na hora, e nome e endereço mudam no mesmo diálogo da lista.
+ *
+ * `justCreated` abre esse diálogo na chegada, porque o teste nasce com um nome provisório.
+ */
 export function SplitTestEditor({
   dictionary,
   campaignId,
@@ -46,10 +49,6 @@ export function SplitTestEditor({
 }) {
   const router = useRouter();
   const [campaign, setCampaign] = useState<CampaignDetail | null>(null);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [slugDirty, setSlugDirty] = useState(false);
-  const [status, setStatus] = useState<"ACTIVE" | "PAUSED">("ACTIVE");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,11 +60,12 @@ export function SplitTestEditor({
   } = useDismissibleNotice();
   const [deleteCampaignOpen, setDeleteCampaignOpen] = useState(false);
   // O parâmetro só sinaliza a primeira chegada; a URL é limpa para o refresh não repetir o diálogo.
-  const [activationPromptOpen, setActivationPromptOpen] = useState(justCreated);
+  const [renaming, setRenaming] = useState(justCreated);
+  const listCopy = useListCopy();
 
   /**
    * Única carga da campanha (GET `/api/admin/split-tests/<id>`): serve à montagem do editor e ao
-   * "Tentar de novo" e hidrata campanha e formulário a partir do snapshot atual da API.
+   * "Tentar de novo" e traz a campanha como está na API.
    * `isCurrent` descarta a resposta de um chamador que já não vale; o padrão (sempre vale) é o do
    * retry, que só existe com a tela de erro aberta, sem outra carga em voo. Mesmo padrão do
    * `CustomCodeEditor`.
@@ -80,10 +80,6 @@ export function SplitTestEditor({
         );
         if (!isCurrent()) return;
         setCampaign(result.campaign);
-        setName(result.campaign.name);
-        setSlug(result.campaign.slug);
-        setStatus(result.campaign.status);
-        setSlugDirty(true);
       } catch (loadError) {
         if (!isCurrent()) return;
         setError((loadError as ApiError).message || dictionary.error);
@@ -96,7 +92,7 @@ export function SplitTestEditor({
 
   // Carga inicial. Strict Mode monta, desmonta e remonta o effect: a chamada fica num microtask
   // e só sai se o cleanup ainda não rodou, então a rede vê um único pedido, e `active` descarta
-  // a resposta de uma montagem antiga (ou de outra campanha) pra não sobrescrever o form. A
+  // a resposta de uma montagem antiga (ou de outra campanha) pra não sobrescrever a atual. A
   // chamada fora do corpo síncrono do effect também atende o eslint (sem setState síncrono no
   // body do effect).
   useEffect(() => {
@@ -118,34 +114,19 @@ export function SplitTestEditor({
     ? `${publicOrigin.replace(/\/$/, "")}${campaignPublicPath(campaign.slug)}`
     : "";
 
-  /** Persiste campos e, quando solicitado, a transição de status no mesmo PATCH. */
-  const saveCampaign = async (nextStatus?: "ACTIVE" | "PAUSED") => {
-    setSaving(true);
-    setError(null);
+  /** Grava nome, endereço ou estado e adota a resposta; o erro sobe para quem chamou. */
+  const updateCampaign = async (input: {
+    name?: string;
+    slug?: string;
+    status?: "ACTIVE" | "PAUSED";
+  }) => {
     clearMessage();
-    try {
-      const result = await requestJson<{ campaign: CampaignDetail }>(
-        `/api/admin/split-tests/${campaignId}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            name,
-            slug,
-            status: nextStatus ?? status,
-          }),
-        },
-      );
-      setCampaign(result.campaign);
-      setName(result.campaign.name);
-      setSlug(result.campaign.slug);
-      setStatus(result.campaign.status);
-      showMessage(dictionary.saved);
-      if (nextStatus === "ACTIVE") setActivationPromptOpen(false);
-    } catch (saveError) {
-      setError((saveError as ApiError).message || dictionary.error);
-    } finally {
-      setSaving(false);
-    }
+    const result = await requestJson<{ campaign: CampaignDetail }>(
+      `/api/admin/split-tests/${campaignId}`,
+      { method: "PATCH", body: JSON.stringify(input) },
+    );
+    setCampaign(result.campaign);
+    showMessage(dictionary.saved);
   };
 
   /** Copia a URL pública e mantém falhas de clipboard visíveis no editor. */
@@ -153,16 +134,23 @@ export function SplitTestEditor({
     if (!publicUrl) return;
     try {
       await navigator.clipboard.writeText(publicUrl);
-      showMessage(dictionary.copied);
+      showMessage(listCopy.linkCopied);
     } catch {
       setError(dictionary.error);
     }
   };
 
-  /** Persiste o próximo status; a UI só muda após a confirmação do servidor. */
-  const toggleCampaignStatus = async () => {
-    const next = status === "ACTIVE" ? "PAUSED" : "ACTIVE";
-    await saveCampaign(next);
+  /** Ativa ou pausa; a tela só muda após a confirmação do servidor. */
+  const setStatus = async (status: "ACTIVE" | "PAUSED") => {
+    setSaving(true);
+    setError(null);
+    try {
+      await updateCampaign({ status });
+    } catch (saveError) {
+      setError((saveError as ApiError).message || dictionary.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -193,190 +181,120 @@ export function SplitTestEditor({
     );
   }
 
-  // Coluna Details: só Name/Slug + meta — New Destination foi pra linha final da lista.
-  const details = (
-    <>
-      <label className="block space-y-1 text-sm" htmlFor="split-campaign-name">
-        <span className="flex items-center gap-0.5">
-          {dictionary.name}
-          <RequiredMark />
-        </span>
-        <Input
-          className="h-9 rounded-lg"
-          id="split-campaign-name"
-          value={name}
-          onChange={(event) => {
-            const value = event.target.value;
-            setName(value);
-            if (!slugDirty) setSlug(normalizeSlug(value));
-          }}
-        />
-      </label>
-
-      <label className="block space-y-1 text-sm" htmlFor="split-campaign-slug">
-        <span className="flex items-center gap-0.5">
-          {dictionary.slug}
-          <RequiredMark />
-        </span>
-        <div className="flex items-center gap-1.5">
-          <span className="text-muted-foreground shrink-0 font-mono text-xs">
-            /s/
-          </span>
-          <Input
-            className="h-9 rounded-lg"
-            id="split-campaign-slug"
-            value={slug}
-            onChange={(event) => {
-              setSlugDirty(true);
-              setSlug(event.target.value);
-            }}
-          />
-        </div>
-      </label>
-
-      <dl className="text-muted-foreground border-border mt-auto space-y-1.5 border-t pt-4 text-xs">
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.createdAtLabel}:</dt>
-          <dd className="text-foreground tabular-nums">
-            {formatDate(campaign.createdAt)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.updatedAtLabel}:</dt>
-          <dd className="text-foreground tabular-nums">
-            {formatDate(campaign.updatedAt)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.author}:</dt>
-          <dd className="text-foreground">{campaign.author?.name ?? "—"}</dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt>{dictionary.totalHits}:</dt>
-          <dd className="text-foreground tabular-nums">
-            {campaign.totalHits.toLocaleString()}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <dt>{dictionary.publicUrl}:</dt>
-          <dd className="text-foreground flex max-w-[12rem] min-w-0 items-center gap-1">
-            <span className="truncate font-mono text-[10px]" title={publicUrl}>
-              {campaignPublicPath(campaign.slug)}
-            </span>
-            <button
-              aria-label={dictionary.copyUrl}
-              className={cn(iconBtn, "size-6 shrink-0")}
-              type="button"
-              onClick={() => void copyEditorUrl()}
-            >
-              <Copy className="size-3.5" />
-            </button>
-          </dd>
-        </div>
-      </dl>
-    </>
-  );
+  const active = campaign.status === "ACTIVE";
 
   return (
-    // Layout Figma SplitTests EDIT: header + DetailsPanel + tabela de destinos. Abaixo de lg a
-    // seção inteira rola (Details em faixa + destinos, uma rolagem natural, ver `DetailsPanel
-    // flowOnMobile`); de lg em diante ocupa a altura e só as colunas rolam. Mesmo contrato dos
-    // editores de Pages e Scripts.
-    <section className="flex h-full min-h-0 w-full flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 md:px-8 md:py-5 lg:overflow-hidden xl:px-10">
-      <div className="flex shrink-0 flex-col gap-2">
+    <section className="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 md:px-8 md:py-5 xl:px-10">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Link
-          className="text-muted-foreground w-fit text-xs hover:underline"
+          aria-label={dictionary.back}
+          className={buttonVariants({ size: "icon", variant: "ghost" })}
+          data-tip={dictionary.back}
           href="/admin/split-tests"
         >
-          ← {dictionary.back}
+          <ArrowLeft aria-hidden className="size-4" />
         </Link>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
+        <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight">
+          {campaign.name}
+        </h1>
+        <StatePill kind="split" row={{ live: active }} />
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            disabled={saving}
+            type="button"
+            variant="outline"
+            onClick={() => void copyEditorUrl()}
+          >
+            <LinkIcon aria-hidden className="size-4" />
+            {dictionary.copyUrl}
+          </Button>
+          {active ? null : (
             <Button
               disabled={saving}
-              size="sm"
               type="button"
-              variant="outline"
-              onClick={() => void saveCampaign()}
+              variant="go"
+              onClick={() => void setStatus("ACTIVE")}
             >
-              {saving ? dictionary.working : dictionary.save}
+              <Play aria-hidden className="size-4" />
+              {saving ? dictionary.working : dictionary.publish}
             </Button>
-
-            <h1 className="text-foreground min-w-0 truncate text-xl font-medium tracking-tight md:text-2xl">
-              {name || campaign.name}
-            </h1>
-
-            <StatusToggle
-              appearance="switch"
-              busy={saving}
-              draftLabel={dictionary.draft}
-              published={status === "ACTIVE"}
-              publishedLabel={dictionary.published}
-              publishLabel={dictionary.publish}
-              unpublishLabel={dictionary.unpublish}
-              onToggle={() => void toggleCampaignStatus()}
-            />
-          </div>
-
-          <Button
-            className="bg-destructive hover:bg-destructive/90 text-white"
-            disabled={saving}
-            size="sm"
-            type="button"
-            variant="destructive"
-            onClick={() => setDeleteCampaignOpen(true)}
-          >
-            <Trash2 className="size-3.5" />
-            {dictionary.delete}
-          </Button>
+          )}
+          <RowMenu
+            items={[
+              {
+                key: "rename",
+                label: listCopy.rename.title,
+                icon: Pencil,
+                disabled: saving,
+                onSelect: () => setRenaming(true),
+              },
+              ...(active
+                ? [
+                    {
+                      key: "status",
+                      label: dictionary.unpublish,
+                      icon: Pause,
+                      disabled: saving,
+                      onSelect: () => void setStatus("PAUSED"),
+                    },
+                  ]
+                : []),
+              {
+                key: "trash",
+                label: dictionary.moveToTrash,
+                icon: Trash2,
+                destructive: true,
+                disabled: saving,
+                onSelect: () => setDeleteCampaignOpen(true),
+              },
+            ]}
+            name={campaign.name}
+          />
         </div>
-      </div>
+      </header>
 
       {error ? (
         <div
-          className="border-destructive/40 bg-destructive/10 text-destructive shrink-0 rounded-lg border px-3 py-2 text-sm"
+          className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
           role="alert"
         >
           {error}
         </div>
       ) : null}
-      {message ? (
-        <div
-          className="border-primary/30 bg-primary/5 text-primary shrink-0 rounded-lg border px-3 py-2 text-sm"
-          role="status"
-        >
-          {message}
-        </div>
-      ) : null}
 
-      {/* Sem `className`: `flowOnMobile` já devolve `lg:h-full lg:min-h-0 lg:flex-1` e, abaixo de
-          lg, o painel cresce com o conteúdo (um `flex-1` aqui disputaria a altura com ele). */}
-      <DetailsPanel details={details} flowOnMobile growDetailsOnMobile>
-        <SplitTestDestinations
-          busy={saving}
-          campaign={campaign}
-          campaignId={campaignId}
-          dictionary={dictionary}
-          onBusyChange={setSaving}
-          onCampaignChange={setCampaign}
-          onError={setError}
-          onSaved={() => showMessage(dictionary.saved)}
-        />
-      </DetailsPanel>
-
-      <ConfirmDialog
-        open={activationPromptOpen}
-        title={dictionary.activationPrompt.title}
-        description={dictionary.activationPrompt.description}
-        confirmLabel={dictionary.publish}
-        cancelLabel={dictionary.activationPrompt.keepDraft}
-        closeLabel={dictionary.close}
+      <p className="text-muted-foreground text-sm">
+        {dictionary.splitNote.replace(
+          "{count}",
+          campaign.totalHits.toLocaleString(),
+        )}
+      </p>
+      <SplitTestDestinations
         busy={saving}
-        onOpenChange={(open) => {
-          if (!open && !saving) setActivationPromptOpen(false);
-        }}
-        onConfirm={() => void saveCampaign("ACTIVE")}
+        campaign={campaign}
+        campaignId={campaignId}
+        dictionary={dictionary}
+        onBusyChange={setSaving}
+        onCampaignChange={setCampaign}
+        onError={setError}
+        onSaved={() => showMessage(dictionary.saved)}
+      />
+
+      {renaming ? (
+        <RenameDialog
+          copy={dictionary}
+          errorFallback={dictionary.error}
+          item={{ name: campaign.name, slug: campaign.slug }}
+          prefix={campaignPublicPath("")}
+          whenLive={active ? "now" : undefined}
+          onClose={() => setRenaming(false)}
+          onSave={updateCampaign}
+        />
+      ) : null}
+      <NoticeToast
+        action={null}
+        closeLabel={dictionary.close}
+        notice={message}
+        onClose={clearMessage}
       />
 
       <ConfirmDialog

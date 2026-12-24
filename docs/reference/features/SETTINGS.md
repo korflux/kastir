@@ -8,7 +8,7 @@ Equivalente a "Ajustes → Geral/Leitura" do WordPress: uma tela única com as c
 
 ## Onde vive no menu
 
-Item **Configurações** do grupo Sistema, no menu lateral, visível só para Administrador (Master ou comum); no mobile, dentro de "Mais". Ver [`PANEL.md`](./PANEL.md). Conexões MCP e Registro são itens próprios do mesmo grupo, não seções desta tela.
+Item **Configurações** do menu lateral; no mobile, dentro de "Mais". A mesma área lista as seções do site, Backup e, depois de um divisor, Equipe, Agentes (conexões MCP) e Registro. O Editor entra nela e vê só Agentes. Ver [`PANEL.md`](./PANEL.md).
 
 ## Permissões
 
@@ -110,7 +110,7 @@ Salvar Configurações gera **um único registro** em [`LOGS.md`](./LOGS.md) (ex
 
 ## Decisões Fechadas
 
-- ✅ Item do grupo Sistema no menu lateral, visível só para Administrador.
+- ✅ Seções do site e Backup visíveis só para Administrador, dentro da área Configurações.
 - ✅ Fuso horário, formato de data/hora e "semana começa em" valem só para o painel — nenhum efeito sobre o conteúdo da página publicada.
 - ✅ Tela restrita a Administrador (Master e comuns); Editor sem acesso.
 - ✅ Título e Descrição do site servem de fallback para os campos de SEO por página quando estes estão vazios.

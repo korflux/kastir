@@ -7,6 +7,7 @@ import {
   compilePage,
   type CompilablePage,
   type CompilableSiteSettings,
+  type CompilableSnippet,
   type CompilePageOptions,
 } from "@/lib/Publishing/compile";
 
@@ -39,9 +40,17 @@ export type PageCompilationDatabase = {
 
 export type PageCompiler = (page: CompilablePage) => Promise<string>;
 
+type PageCompilerOptions = CompilePageOptions & {
+  /**
+   * Script em edição, só para a prévia: entra no lugar da versão publicada dele (mesmo `id`) e vale
+   * para a página pedida, seja qual for o escopo. Nunca é usado ao publicar.
+   */
+  draftSnippet?: Omit<CompilableSnippet, "createdAt">;
+};
+
 export function createPageCompiler(
   database: PageCompilationDatabase,
-  compileOptions: CompilePageOptions = {},
+  { draftSnippet, ...compileOptions }: PageCompilerOptions = {},
 ): PageCompiler {
   return async (page) => {
     // Escopo vem da revisão publicada. Sem page.id só ALL_PAGES — has:undefined
@@ -74,6 +83,17 @@ export function createPageCompiler(
       .map(resolvePublishedSnippet)
       .filter((snippet) => snippet !== null)
       .filter((snippet) => snippetAppliesToPage(snippet, page.id));
+    const applied: CompilableSnippet[] = draftSnippet
+      ? [
+          ...snippets.filter(({ id }) => id !== draftSnippet.id),
+          {
+            ...draftSnippet,
+            createdAt:
+              snippets.find(({ id }) => id === draftSnippet.id)?.createdAt ??
+              new Date(),
+          },
+        ]
+      : snippets;
 
     let settings: CompilableSiteSettings | undefined;
     if (database.siteSettings) {
@@ -109,6 +129,6 @@ export function createPageCompiler(
       }
     }
 
-    return compilePage(page, snippets, settings, compileOptions);
+    return compilePage(page, applied, settings, compileOptions);
   };
 }

@@ -47,26 +47,18 @@ vi.mock("@/components/Shared/ConfirmDialog", () => ({
       : null,
 }));
 
-vi.mock(
-  "@/lib/Modules/CustomCode/Components/CustomCodeQuickEditPopover",
-  () => ({
-    CustomCodeQuickEditPopover: () => null,
-  }),
-);
-
-vi.mock(
-  "@/lib/Modules/SplitTests/Components/SplitTestQuickEditPopover",
-  () => ({
-    SplitTestQuickEditPopover: () => null,
-  }),
-);
-
 import { CustomCodeList } from "@/lib/Modules/CustomCode/Components/CustomCodeList";
 import { SplitTestsList } from "@/lib/Modules/SplitTests/Components/SplitTestsList";
 import { listCopyEn } from "@/lib/i18n/listCopy";
 import { getPanelDictionary } from "@/lib/i18n/panel";
 
-import { chooseRowAction, contentRows, openRowMenu } from "./fixtures/rowMenu";
+import {
+  chooseRowAction,
+  chooseTab,
+  contentRows,
+  openRowMenu,
+  toggleSort,
+} from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 
@@ -135,12 +127,13 @@ describe("seleção das listas após mutação individual", () => {
       contentRows(container)[0]!,
       dictionary.customCode.moveToTrash,
     );
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="confirm-mutation"]')
-        ?.click();
-      await Promise.resolve();
-    });
+    // Rascunho vai direto para a lixeira: não há confirmação, há "Desfazer".
+    expect(
+      container.querySelector('[data-testid="confirm-mutation"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="notice"]')!.textContent,
+    ).toContain(listCopyEn.undo);
 
     expect(
       container.querySelector('[data-testid="bulk-action-bar"]'),
@@ -153,7 +146,7 @@ describe("seleção das listas após mutação individual", () => {
 
 /**
  * Scripts e Split Tests usam as mesmas peças de lista de Pages: a lixeira é o último item do `⋯` e a
- * direção da ordenação é anunciada pelo nome do botão, na lista ativa e na lixeira.
+ * ordenação do menu de filtro diz a ordem que vai aplicar, na lista ativa e na lixeira.
  */
 const campaign = {
   id: "campaign-a",
@@ -219,30 +212,21 @@ describe.each([
     await act(async () => root.unmount());
   });
 
-  it("a direção da ordenação é anunciada no botão e vale na lixeira", async () => {
+  it("a ordenação oferece sempre a ordem contrária e vale na lixeira", async () => {
     const { container, root } = await mountList();
-    const toggle = () =>
-      container.querySelector<HTMLButtonElement>(
-        '[data-testid="list-sort-toggle"]',
-      )!;
-    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortAsc);
-    await act(async () => toggle().click());
-    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortDesc);
-
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('[data-tab="trash"]')!.click(),
-    );
+    expect(await toggleSort(container)).toBe(listCopyEn.sortDesc);
+    await chooseTab(container, "trash");
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 220));
     });
-    expect(toggle().getAttribute("aria-label")).toBe(listCopyEn.sortDesc);
+    expect(await toggleSort(container)).toBe(listCopyEn.sortAsc);
     await act(async () => root.unmount());
   });
 });
 
 describe("tráfego do Split test na lista", () => {
   it.each([
-    [[60, 20], "75% / 25% of 80 visits"],
+    [[60, 20], "80 visits across 2 pages"],
     [[0, 0], listCopyEn.noHits],
   ])("acessos %j viram %s", async (destinationHits, text) => {
     requestJsonMock.mockResolvedValue({

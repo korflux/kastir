@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState } from "react";
+import { Folder } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +14,12 @@ import type {
   CustomCodeCopy,
   PageDto,
 } from "@/lib/Modules/CustomCode/Components/CustomCodeTypes";
+import { useEditorCopy } from "@/lib/Modules/Revisions/Components/EditorHeader";
 import { BULK_IDS_MAX } from "@/lib/Modules/Shared/BulkConstants";
 import { requestJson, type ApiError } from "@/lib/requestJson";
 import { cn } from "@/lib/utils";
 
-const SCOPE_PAGE_SIZE = 25;
+const SCOPE_PAGE_SIZE = 100;
 
 /**
  * Resolve páginas do escopo por id (`GET /api/admin/custom-code/pages?ids=`), no mesmo DTO da
@@ -131,7 +133,7 @@ export function CustomCodeSelectorPicker({
   );
 }
 
-/** Seletor paginado das páginas usadas pelo escopo específico. */
+/** Seletor das páginas do escopo específico, agrupadas por pasta: "Todas" marca a pasta inteira. */
 export function CustomCodeScopeSelector({
   disabled = false,
   dictionary,
@@ -146,6 +148,7 @@ export function CustomCodeScopeSelector({
   // Dois quick edits podem coexistir no DOM; o id local evita label apontando
   // para o campo de outro popover.
   const pageSearchId = `custom-code-page-search-${useId().replace(/:/g, "")}`;
+  const labels = useEditorCopy();
   const [pages, setPages] = useState<PageDto[]>([]);
   const [selectedMeta, setSelectedMeta] = useState<Record<string, PageDto>>({});
   // Ids já consultados por `ids` (achados ou não): evita repetir a consulta de página excluída.
@@ -245,6 +248,21 @@ export function CustomCodeScopeSelector({
     );
 
   const hasMore = pages.length < total;
+  // Só o que está carregado: "Todas" nunca marca uma página que a pessoa não vê.
+  const groups = new Map<string, PageDto[]>();
+  for (const item of pages) {
+    const folder = item.folder ?? "";
+    groups.set(folder, [...(groups.get(folder) ?? []), item]);
+  }
+
+  const pick = (items: PageDto[], checked: boolean) => {
+    const ids = new Set(items.map(({ id }) => id));
+    onChange(
+      checked
+        ? [...new Set([...pageIds, ...ids])]
+        : pageIds.filter((id) => !ids.has(id)),
+    );
+  };
 
   return (
     <div className="space-y-3">
@@ -298,36 +316,50 @@ export function CustomCodeScopeSelector({
           ))}
         </div>
       ) : null}
-      <div className="border-border max-h-48 space-y-2 overflow-y-auto rounded-lg border p-3 sm:max-h-[28rem]">
-        {pages.map((pageItem) => (
-          <label className="flex items-start gap-2 text-sm" key={pageItem.id}>
-            <input
-              name="scope-page"
-              checked={pageIds.includes(pageItem.id)}
-              disabled={disabled}
-              type="checkbox"
-              onChange={(event) => {
-                onChange(
-                  event.target.checked
-                    ? [...new Set([...pageIds, pageItem.id])]
-                    : pageIds.filter((id) => id !== pageItem.id),
-                );
-                if (event.target.checked) {
-                  setSelectedMeta((current) => ({
-                    ...current,
-                    [pageItem.id]: pageItem,
-                  }));
-                }
-              }}
-            />
-            <span>
-              <span className="block font-medium">{pageItem.title}</span>
-              <span className="text-muted-foreground block text-xs">
-                /{pageItem.slug}
-              </span>
-            </span>
-          </label>
-        ))}
+      <div className="border-border max-h-72 space-y-3 overflow-y-auto rounded-lg border p-3">
+        {[...groups].map(([folder, items]) => {
+          const all = items.every(({ id }) => pageIds.includes(id));
+          return (
+            <fieldset className="grid min-w-0 grid-cols-1 gap-2" key={folder}>
+              <legend className="sr-only">{folder}</legend>
+              <div className="flex items-center gap-2 text-sm">
+                <Folder
+                  aria-hidden
+                  className="text-muted-foreground size-4 shrink-0"
+                />
+                <span aria-hidden className="flex-1 truncate font-medium">
+                  {folder}
+                </span>
+                <Button
+                  aria-label={`${all ? labels.pickNone : labels.pickAll}: ${folder}`}
+                  disabled={disabled}
+                  size="xs"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => pick(items, !all)}
+                >
+                  {all ? labels.pickNone : labels.pickAll}
+                </Button>
+              </div>
+              {items.map((item) => (
+                <label
+                  className="ml-6 flex items-center gap-2 text-sm"
+                  key={item.id}
+                  title={`/${item.slug}`}
+                >
+                  <input
+                    checked={pageIds.includes(item.id)}
+                    disabled={disabled}
+                    name="scope-page"
+                    type="checkbox"
+                    onChange={(event) => pick([item], event.target.checked)}
+                  />
+                  <span className="truncate">{item.title}</span>
+                </label>
+              ))}
+            </fieldset>
+          );
+        })}
         {!pages.length && !loading ? (
           <p className="text-muted-foreground text-sm">
             {dictionary.pagesEmpty}

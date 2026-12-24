@@ -36,7 +36,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/home.png" alt="Kastir home: pages waiting to be published, latest changes and site status" width="100%" />
+  <img src="docs/assets/home.png" alt="Kastir home: pages waiting to be published and latest changes" width="100%" />
 </p>
 
 ---
@@ -79,13 +79,13 @@ Kastir takes the opposite path:
     </td>
     <td valign="top">
       <h3>🖼️ Media library</h3>
-      Images (optional WebP conversion), SVG, PDF and MP4, in folders with alt text and stable public URLs.
+      Images (optional WebP conversion), SVG, PDF and MP4, in folders with alt text, stable public URLs and a list of where each file is used.
     </td>
   </tr>
   <tr>
     <td valign="top">
       <h3>🧷 Custom code</h3>
-      Inject HTML/JS into the head, body start or body end, globally or per page, plus popups with triggers.
+      Inject HTML/JS into the head, body start or body end, globally or per page, plus popups with triggers. Try a script inside a page before publishing.
     </td>
     <td valign="top">
       <h3>🔀 Split tests</h3>
@@ -106,7 +106,7 @@ Kastir takes the opposite path:
 
 <p align="center">
   <img src="docs/assets/pages.png" alt="Pages list with folders" width="49%" />
-  <img src="docs/assets/editor.png" alt="HTML page editor with SEO fields" width="49%" />
+  <img src="docs/assets/editor.png" alt="HTML page editor" width="49%" />
 </p>
 <p align="center">
   <img src="docs/assets/media.png" alt="Media library" width="49%" />

@@ -44,7 +44,7 @@ describe("media selection lock", () => {
     expect(html).not.toContain('disabled=""');
   });
 
-  it("explains the read-only role without rendering a bulk toolbar", () => {
+  it("gives a read-only role neither selection nor a bulk toolbar", () => {
     const dictionary = getPanelDictionary("en");
     const html = renderToStaticMarkup(
       createElement(MediaLibrary, {
@@ -53,20 +53,24 @@ describe("media selection lock", () => {
         busyAction: null,
         canBulk: false,
         dictionary: dictionary.media,
-        bulkFolderId: "",
-        folders: [],
         hasMoreMedia: false,
         loading: false,
         loadingMore: false,
-        media: [],
+        media: [
+          {
+            ...item,
+            fileName: "banner.png",
+            description: null,
+            folderId: "base",
+            createdAt: "2026-08-10T00:00:00.000Z",
+          },
+        ],
         selectedIds: [],
         selectionAtLimit: false,
         someSelected: false,
         viewMode: "grid",
-        onConvert: () => undefined,
         onConvertSelected: () => undefined,
         onDeleteSelected: () => undefined,
-        onBulkFolderChange: () => undefined,
         onClearSelection: () => undefined,
         onToggleAllSelection: () => undefined,
         onMoveSelected: () => undefined,
@@ -77,7 +81,8 @@ describe("media selection lock", () => {
       }),
     );
 
-    expect(html).toContain(dictionary.bulk.noPermission);
+    expect(html).toContain("banner.png");
+    expect(html).not.toContain('type="checkbox"');
     expect(html).not.toContain('data-testid="bulk-action-bar"');
   });
 });

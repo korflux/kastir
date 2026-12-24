@@ -11,7 +11,7 @@ Mapa canônico do repo. Leia no início da sessão. **Se uma estrutura, módulo 
 ## Núcleo do projeto
 
 - `proxy.ts`: gate de `/admin` (sessão, papel por rota, redirect para login ou forbidden) e CSP com nonce por requisição; ler antes de mexer em login, acesso a rota do painel, CSP ou headers do admin.
-- `lib/Modules/Panel/Permissions.ts`: menu do painel e mapa de papéis MASTER/ADMIN/EDITOR; ler antes de incluir item de menu, tela ou papel.
+- `lib/Modules/Panel/Permissions.ts` (com `lib/Modules/Settings/nav.ts` para a área Configurações): menu do painel e mapa de papéis MASTER/ADMIN/EDITOR; ler antes de incluir item de menu, tela ou papel.
 - `lib/Modules/Panel/Policy.ts`: decisão `allow | login | forbidden` por caminho e `canBulkMutate`; ler antes de mudar acesso a rota ou ação em massa.
 - `lib/Modules/Panel/MutationSecurity.ts`: autenticação, papel e limite de corpo das mutações do painel; ler antes de criar ou alterar rota em `app/api/admin/`.
 - `lib/Modules/Mcp/Tools/`: superfície das tools MCP, um arquivo por domínio, registradas por `ToolRegistry.ts`; ler antes de criar, renomear ou alterar tool MCP.
@@ -23,8 +23,8 @@ Mapa canônico do repo. Leia no início da sessão. **Se uma estrutura, módulo 
 - `docs/reference/features/`: spec viva por módulo; ler a feature da área antes de mudar comportamento.
 - `lib/Publishing/`: compilação, fila, rebuild e reconcile dos artefatos públicos; ler antes de mudar publicação, rascunho ou publicado.
 - `prisma/schema/`: schema Prisma por domínio; ler antes de qualquer alteração de modelo, que exige parada e aprovação.
-- `components/Shared/ContentList.tsx`: linha, abas, estado e menu `⋯` das listagens de conteúdo, com as regras de filtro em `listTabs.ts` e a pendência e a última mudança vindas de `lib/Modules/Revisions/listState.ts`; ler antes de mexer em qualquer listagem do CMS.
-- `lib/i18n/panel.ts`: dicionário do painel com blocos `en` e `pt-BR`; a seção `common` chega aos componentes compartilhados (Details, marca de obrigatório, seletor de mídia) por `components/Shared/PanelCommonCopy.tsx`, injetado no layout do painel; ler antes de alterar texto de UI.
+- `components/Shared/ContentList.tsx`: cabeçalho, filtros, linha, estado e menu `⋯` das listagens de conteúdo, com as regras de filtro em `listTabs.ts` e a pendência e a última mudança vindas de `lib/Modules/Revisions/listState.ts`; ler antes de mexer em qualquer listagem do CMS.
+- `lib/i18n/panel.ts`: dicionário do painel com blocos `en` e `pt-BR`; a seção `common` chega aos componentes compartilhados (listas, editores, marca de obrigatório, seletor de mídia) por `components/Shared/PanelCommonCopy.tsx`, injetado no layout do painel; ler antes de alterar texto de UI.
 
 ## Ambiente
 
@@ -196,7 +196,8 @@ Mapa de o quê verificar (não “printar tudo”):
 
 Ordem única em Páginas, Scripts e Split tests, sobre as peças de `components/Shared/ContentList.tsx` (reutilizar, não refazer linha própria):
 
-- **Linha:** à direita ficam só os atalhos (publicar, quando há pendência, e ver ou editar) e o menu `⋯`, que tem todas as ações. A **lixeira é sempre a última opção do `⋯`**, em vermelho e depois de um separador; nunca um botão solto na linha. Ações que o módulo não tem são omitidas, não inventadas.
-- **Lixeira (aba):** restaurar e, por último, excluir permanentemente, só para quem o papel permite.
+- **Linha:** à direita ficam só os atalhos (publicar, quando há pendência, e ver) e o menu `⋯`, que tem todas as ações. A **lixeira é sempre a última opção do `⋯`**, em vermelho e depois de um separador; nunca um botão solto na linha. Ações que o módulo não tem são omitidas, não inventadas.
+- **Mover para a lixeira:** não pergunta e oferece Desfazer; confirma antes quando restaurar não devolve tudo (item no ar, página com script ativo).
+- **Lixeira (filtro):** restaurar e, por último, excluir permanentemente, só para quem o papel permite.
 - **Bulk (`BulkActionBar`):** não destrutivo à esquerda (`actions`), destrutivo à direita e em vermelho (`destructiveActions`); não misturar lixeira no grupo do mover.
 - Telas fora do padrão de lista seguem a regra se ganharem o mesmo padrão.

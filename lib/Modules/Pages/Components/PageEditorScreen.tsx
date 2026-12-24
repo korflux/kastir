@@ -1,63 +1,72 @@
 "use client";
 
 /**
- * Editor de página (`/admin/pages/<id>` e `/admin/pages/new`), no modelo do switch da fase 2:
- * o switch No ar / Fora do ar é o publicar; o botão principal diz se mexe no ar; o menu ⋯
- * guarda as ações raras; o bloco Versões compara na direção rascunho → versão.
+ * Editor de página (`/admin/pages/<id>` e `/admin/pages/new`): uma barra única e a área principal,
+ * que alterna entre Código e Página ou dá lugar à comparação de versão. Nome, endereço, pasta e
+ * Google ficam no diálogo de dados; imagens e versões, em diálogos do `⋯`.
  *
  * Seções deste arquivo:
- *   1. Tipos e helpers puros (`EditorPage`, pasta por caminho, mescla do DTO).
+ *   1. Tipos e helpers puros.
  *   2. Estado do formulário, carga da página e "sujo" (`isDirty`).
  *   3. Salvar: `persistDraft` (núcleo) e `savePage` (formulário → servidor, com erros e avisos).
- *   4. Ciclo de vida: ligar (`turnOnPage`), Salvar e publicar (`saveAndPublish`), tirar do ar
- *      (`takeOffline`), Pré-visualizar (`openPreview`) e excluir (`trashPage`).
+ *   4. Ciclo de vida: publicar (`publish`), tirar do ar, duplicar e excluir.
  *   5. Versões: restaurar com Desfazer (`restoreVersion`, `undoRestore`) e campos da comparação.
- *   6. Render: Details (formulário + bloco Versões), cabeçalho e a área principal, que alterna
- *      entre Código e Página (`mode`) ou dá lugar à comparação de versão.
+ *   6. Render: barra, área principal e diálogos.
  *
- * Regra que atravessa tudo (spec C1): nada vai ao ar além do que está no editor. Por isso ligar
- * o switch com edição não salva SEMPRE salva antes de publicar, e a escolha entre publicar e
- * reativar a versão publicada é do servidor (recusa "sem alteração não publicada"), nunca de
- * uma comparação feita no navegador. Em comparação de versão, formulário, switch, botão e menu
- * ficam pausados (o hook de histórico só vira `selectedId` quando a versão carregou).
+ * Regra que atravessa tudo (spec C1): nada vai ao ar além do que está no editor. Por isso publicar
+ * com edição não salva SEMPRE salva antes, e a escolha entre publicar e reativar a versão
+ * publicada é do servidor (recusa "sem alteração não publicada"), nunca de uma comparação feita no
+ * navegador. Em comparação de versão a barra fica pausada (o hook de histórico só vira
+ * `selectedId` quando a versão carregou).
  */
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Folder as FolderIcon, Trash2 } from "lucide-react";
+import {
+  CloudOff,
+  Copy,
+  ExternalLink,
+  History,
+  ImageIcon,
+  Trash2,
+} from "lucide-react";
 
 import { ConfirmDialog } from "@/components/Shared/ConfirmDialog";
-import { DetailsPanel } from "@/components/Shared/DetailsPanel";
+import type { RowMenuItem } from "@/components/Shared/ContentList";
+import { folderPath } from "@/components/Shared/folders";
+import { publishableRowState } from "@/components/Shared/listTabs";
 import { RequiredMark } from "@/components/Shared/RequiredMark";
 import { SelectChevron } from "@/components/Shared/SelectChevron";
 import { SlugField } from "@/components/Shared/SlugField";
 import { useDismissibleNotice } from "@/components/Shared/useDismissibleNotice";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ImagesDialog } from "@/lib/Modules/Pages/Components/ImagesDialog";
 import {
-  SeoDot,
+  PageEditor,
+  type PageEditorHandle,
+} from "@/lib/Modules/Pages/Components/PageEditor";
+import {
+  PagePreview,
+  type PreviewDevice,
+} from "@/lib/Modules/Pages/Components/PagePreview";
+import {
   SeoFields,
   type SeoValues,
 } from "@/lib/Modules/Pages/Components/SeoFields";
-import { PageEditor } from "@/lib/Modules/Pages/Components/PageEditor";
-import {
-  PagePreview,
-  PreviewDeviceToggle,
-  type PreviewDevice,
-} from "@/lib/Modules/Pages/Components/PagePreview";
+import { findMediaReferenceRanges } from "@/lib/Modules/Pages/Components/mediaReferenceRanges";
+import { getPublishedPagePath } from "@/lib/Modules/Pages/publicUrl";
 import { normalizeSlug } from "@/lib/Modules/Pages/slug";
 import {
+  EditorComparison,
+  EditorDialog,
   EditorFeedback,
   EditorHeader,
-  type EditorHeaderBusy,
+  useEditorCopy,
+  VersionsDialog,
+  type EditorMode,
 } from "@/lib/Modules/Revisions/Components/EditorHeader";
-import { RevisionCompareBar } from "@/lib/Modules/Revisions/Components/RevisionCompareBar";
-import { RevisionDiffPane } from "@/lib/Modules/Revisions/Components/RevisionDiffPane";
 import {
   fillRevisionCopy,
-  RevisionHistoryPanel,
-  revisionShortId,
   type RevisionHistoryItem,
 } from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import {
@@ -68,7 +77,6 @@ import {
   isOptimisticSaveConflict,
   turnOn,
   turnOnNoticeKey,
-  type HeaderMenuItem,
 } from "@/lib/Modules/Revisions/Components/revisionEditorState";
 import { pageFieldChanges } from "@/lib/Modules/Revisions/Components/revisionFieldChanges";
 import { useRevisionHistory } from "@/lib/Modules/Revisions/Components/useRevisionHistory";
@@ -102,6 +110,8 @@ type EditorPage = {
   publishedRevisionId?: string | null;
   hasUnpublishedChanges?: boolean;
   draftFingerprint?: string;
+  /** Última mudança de conteúdo; só o GET devolve. */
+  lastChange?: { source: "PANEL" | "MCP" } | null;
   author?: { id: string; name: string } | null;
 };
 
@@ -125,32 +135,13 @@ type DraftValues = {
   seoKeyword: string | null;
 };
 
-/** Operação em andamento. O cabeçalho só distingue as que mudam rótulo (ver `EditorHeaderBusy`). */
-type Busy =
-  | "saving"
-  | "publishing"
-  | "turningOn"
-  | "turningOff"
-  | "previewing"
-  | "undoing";
+/** Operação em andamento; a barra só muda o texto de salvar e publicar. */
+type Busy = "saving" | "publishing" | "other";
 
 /** Texto vazio vira `null`: o servidor guarda SEO opcional assim. */
 function emptyToNull(value: string): string | null {
   const normalized = value.trim();
   return normalized ? normalized : null;
-}
-
-/** Caminho legível da pasta ("Base / Campanhas / 2026"), usado no seletor e na comparação. */
-function folderPath(folderId: string, folders: FolderDto[]): string {
-  const parts: string[] = [];
-  let current = folders.find((folder) => folder.id === folderId);
-  while (current) {
-    parts.unshift(current.name);
-    current = current.parentId
-      ? folders.find((folder) => folder.id === current!.parentId)
-      : undefined;
-  }
-  return parts.join(" / ");
 }
 
 /** Os campos de uma página que o salvar grava (também usado para regravar no Desfazer). */
@@ -166,7 +157,7 @@ function draftValuesOf(page: EditorPage): DraftValues {
   };
 }
 
-/** create/update/publicar não devolvem `author`: preserva o do GET. */
+/** create/update/publicar não devolvem `author` nem `lastChange`: preserva os do GET. */
 function mergeEditorPage(
   next: EditorPage,
   previous: EditorPage | null,
@@ -174,6 +165,7 @@ function mergeEditorPage(
   return {
     ...next,
     author: next.author ?? previous?.author ?? null,
+    lastChange: next.lastChange ?? previous?.lastChange ?? null,
   };
 }
 
@@ -183,8 +175,8 @@ function mergeEditorPage(
 
 /**
  * Tela do editor de página: dono do estado do formulário e das chamadas ao servidor (salvar,
- * publicar, ativar, tirar do ar, restaurar). Os componentes de apresentação (`EditorHeader`,
- * `RevisionHistoryPanel`, `RevisionCompareBar`) só recebem estado pronto e disparam callbacks.
+ * publicar, tirar do ar, restaurar). As peças de `EditorHeader.tsx` só recebem estado pronto e
+ * disparam callbacks.
  * `pageId === "new"` é o modo de criação: o item só existe no servidor depois do primeiro salvar.
  */
 export function PageEditorScreen({
@@ -194,6 +186,7 @@ export function PageEditorScreen({
   revisions,
   revisionRetentionLimit = REVISION_RETENTION_DEFAULT,
   formatSettings,
+  addressPrefix,
   locale = "en",
 }: {
   pageId: string;
@@ -204,17 +197,21 @@ export function PageEditorScreen({
   revisionRetentionLimit?: number;
   /** Fuso e formatos de data e hora do painel; sem eles valem os padrões do painel. */
   formatSettings?: PanelFormatSettings;
+  /** Começo fixo do endereço público, como "site.com/". */
+  addressPrefix?: string;
   locale?: string;
 }) {
   const router = useRouter();
   const publishing = dictionary.publishing;
+  const labels = useEditorCopy();
+  const codeRef = useRef<PageEditorHandle>(null);
   const isNew = pageId === "new";
   const [page, setPage] = useState<EditorPage | null>(null);
   const [folders, setFolders] = useState<FolderDto[]>([]);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   /** Área principal: o código, ou a página como ele a renderiza agora (salvo ou não). */
-  const [mode, setMode] = useState<"code" | "page">("code");
+  const [mode, setMode] = useState<EditorMode>("code");
   const [device, setDevice] = useState<PreviewDevice>("computer");
   const [content, setContent] = useState("");
   const [folderId, setFolderId] = useState(initialFolderId ?? "");
@@ -229,6 +226,11 @@ export function PageEditorScreen({
   const busyRef = useRef<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slugError, setSlugError] = useState<string | undefined>();
+  const [dialog, setDialog] = useState<"data" | "images" | "versions" | null>(
+    null,
+  );
+  /** O que falta no diálogo de dados, quando foi salvar ou publicar que o abriu. */
+  const [dataError, setDataError] = useState<string | null>(null);
   // Sucesso some sozinho (com Desfazer, em 10 s); erro fica fixo (SC#8 fase 32).
   const {
     notice,
@@ -237,7 +239,6 @@ export function PageEditorScreen({
     clear: clearNotice,
   } = useDismissibleNotice();
   const [confirmTrash, setConfirmTrash] = useState(false);
-  const [trashing, setTrashing] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const history = useRevisionHistory<PageSnapshot>({
     enabled: Boolean(page?.id),
@@ -331,14 +332,12 @@ export function PageEditorScreen({
     pageId,
   ]);
 
-  // Limite do conteúdo (2 MiB, igual a `MAX_PAGE_CONTENT_BYTES` do servidor) e pré-condição do
-  // salvar: o formulário só grava com nome, pasta e conteúdo dentro do limite.
+  // Limite do conteúdo (2 MiB, igual a `MAX_PAGE_CONTENT_BYTES` do servidor).
   const contentBytes = useMemo(
     () => new TextEncoder().encode(content).byteLength,
     [content],
   );
   const contentTooLarge = contentBytes > 2 * 1024 * 1024;
-  const canSave = Boolean(title.trim() && folderId && !contentTooLarge);
 
   /** Há edição na tela que ainda não está salva (comparação com o rascunho salvo). */
   const isDirty = useMemo(() => {
@@ -372,35 +371,25 @@ export function PageEditorScreen({
     title,
   ]);
 
-  // Estado derivado que alimenta o cabeçalho e a faixa do bloco Versões: `inspecting` = em
-  // comparação de versão (tudo pausado); `live` = no ar; `headerState` = o que o cabeçalho mostra
-  // e habilita (decidido em `getEditorHeaderState`, não aqui); `draftState` = situação do rascunho.
+  // Estado derivado: `inspecting` = em comparação de versão (barra pausada); `live` = no ar;
+  // `headerState` = o que a barra oferece; `draftState` = situação do rascunho nas Versões.
   const inspecting = history.selectedId !== null;
   const live = page?.status === "PUBLISHED";
-  const hasPublishedRevision = Boolean(page?.publishedRevisionId);
   const hasUnpublishedChanges = Boolean(page?.hasUnpublishedChanges);
   const headerState = getEditorHeaderState({
-    hasResource: Boolean(page),
-    hasPublishedRevision,
     live,
     hasUnpublishedChanges,
     isDirty,
     inspecting,
-    formValid: canSave,
-    canPreview: true,
   });
   const draftState = draftRowState({
     isDirty,
     live,
-    hasPublishedRevision,
+    hasPublishedRevision: Boolean(page?.publishedRevisionId),
     hasUnpublishedChanges,
   });
-  /** O cabeçalho só distingue as operações que mudam rótulo; as demais apenas travam. */
-  const headerBusy: EditorHeaderBusy = trashing
-    ? "other"
-    : busy === "previewing" || busy === "undoing"
-      ? "other"
-      : busy;
+  // A versão escolhida ocupa a área principal, então o diálogo que a abriu sai da frente.
+  if (inspecting && dialog) setDialog(null);
 
   /* ------------------------------------------------------------------------ */
   /* 3. Salvar                                                                 */
@@ -450,12 +439,16 @@ export function PageEditorScreen({
         ),
       },
     );
-    return mergeEditorPage(result.page, previous);
+    // Quem salva pelo painel é a pessoa: a marca do agente sai.
+    return {
+      ...mergeEditorPage(result.page, previous),
+      lastChange: null,
+    };
   };
 
   /**
    * Mensagem de um erro de salvar. Conflito de versão (outra sessão) ≠ conflito de slug: o
-   * primeiro vai para a faixa de erro, o segundo para o campo slug (`slug` preenchido).
+   * primeiro vai para a faixa de erro, o segundo para o endereço, no diálogo de dados.
    */
   const describeSaveError = (
     saveError: ApiError,
@@ -482,10 +475,11 @@ export function PageEditorScreen({
       navigate?: boolean;
     } = {},
   ): Promise<EditorPage | null> => {
-    if (!canSave) {
-      setError(
-        contentTooLarge ? dictionary.contentTooLarge : dictionary.invalidForm,
-      );
+    // Conteúdo grande demais já está avisado na tela; o que falta de dado abre o diálogo.
+    if (contentTooLarge) return null;
+    if (!title.trim() || !folderId) {
+      setDataError(dictionary.invalidForm);
+      setDialog("data");
       return null;
     }
 
@@ -504,13 +498,15 @@ export function PageEditorScreen({
       return saved;
     } catch (saveError) {
       const described = describeSaveError(saveError as ApiError);
-      if (described.slug) setSlugError(described.slug);
-      else setError(described.message ?? dictionary.error);
+      if (described.slug) {
+        setSlugError(described.slug);
+        setDialog("data");
+      } else setError(described.message ?? dictionary.error);
       return null;
     }
   };
 
-  /** Salvar sem publicar (botão "Salvar"/"Criar" fora do ar, e "Salvar sem publicar" no menu). */
+  /** Salvar sem publicar: com a página no ar, o site continua com a versão anterior. */
   const saveDraft = async () => {
     if (!beginBusy("saving")) return;
     try {
@@ -524,7 +520,7 @@ export function PageEditorScreen({
   };
 
   /* ------------------------------------------------------------------------ */
-  /* 4. Ciclo de vida: ligar, publicar, tirar do ar, pré-visualizar, excluir    */
+  /* 4. Ciclo de vida: publicar, tirar do ar, duplicar, excluir                */
   /* ------------------------------------------------------------------------ */
 
   /** Chama publicar, ativar ou despublicar e devolve o DTO atualizado (sem tocar o formulário). */
@@ -541,15 +537,15 @@ export function PageEditorScreen({
   };
 
   /**
-   * Liga o switch (F2): coloca no ar exatamente o conteúdo do editor. Com edição não salva (ou
+   * Publica o que está fora do ar (F2): coloca no ar exatamente o conteúdo do editor. Com edição não salva (ou
    * item novo) salva antes, nunca publica o que ficou para trás (C1); publica o rascunho salvo e,
    * só quando o servidor recusa por "sem alteração não publicada", volta a versão publicada ao
    * ar (`turnOn`). Falha no salvar não publica nada; falha ao publicar deixa o rascunho salvo e
-   * o switch fora do ar, com a mensagem do servidor. Item novo vai para a página criada ao
+   * a página fora do ar, com a mensagem do servidor. Item novo vai para a página criada ao
    * final, ou logo após o erro se o item já tinha sido criado (evita duplicar ao tentar de novo).
    */
   const turnOnPage = async () => {
-    if (!canSave || !beginBusy("turningOn")) return;
+    if (!beginBusy("publishing")) return;
     setError(null);
     clearNotice();
     let createdId: string | null = null;
@@ -586,7 +582,7 @@ export function PageEditorScreen({
   };
 
   /**
-   * "Salvar e publicar" com o item no ar (F3): salva a edição, se houver, e publica o rascunho.
+   * Publica com o item já no ar (F3): salva a edição, se houver, e publica o rascunho.
    * Se o salvar deixa o rascunho igual ao que já está no ar, o servidor recusa publicar ("sem
    * alteração"); é sucesso benigno, pois o ar já é igual ao editor. Como nada foi publicado, o
    * aviso é `noticeSavedAlreadyLive` ("o ar já está com esta versão"), nunca "Salvo e publicado".
@@ -628,7 +624,7 @@ export function PageEditorScreen({
    * continuam no editor (só o DTO muda). Falha: o item continua no ar e a faixa mostra o erro.
    */
   const takeOffline = async () => {
-    if (!page || !beginBusy("turningOff")) return;
+    if (!page || !beginBusy("other")) return;
     setError(null);
     clearNotice();
     try {
@@ -642,61 +638,30 @@ export function PageEditorScreen({
     }
   };
 
-  /** Clique no switch: ligar publica na hora; desligar tira a URL do ar, então pede confirmação. */
-  const toggleLive = () => {
-    if (live) setConfirmUnpublish(true);
-    else void turnOnPage();
-  };
+  /** Botão "Publicar": leva o editor ao ar, esteja a página no ar ou não. */
+  const publish = () => void (live ? saveAndPublish() : turnOnPage());
 
-  /** Botão principal: cria (item novo), salva e publica (no ar) ou só salva (fora do ar). */
-  const runPrimary = () => {
-    if (live) void saveAndPublish();
-    else void saveDraft();
-  };
-
-  /**
-   * Pré-visualizar (F5): grava o rascunho sem publicar, se houver edição, e abre `/p/<slug>`
-   * (rota autenticada existente) numa aba nova. A aba abre JÁ, dentro do gesto do clique, porque
-   * depois do salvar o navegador a trataria como popup bloqueável; `opener = null` corta o
-   * vínculo antes de o HTML do rascunho carregar. Falha ao salvar fecha a aba e não abre nada.
-   * ponytail: se o navegador bloquear a aba em branco, cai em `window.open` após o salvar e pode
-   * ser bloqueado; trocar por uma rota de preview que não dependa do gesto se isso aparecer.
-   */
-  const openPreview = async () => {
-    if (!page || !beginBusy("previewing")) return;
+  /** Copia a página e abre a cópia; salva a edição antes, para a cópia sair igual ao editor. */
+  const duplicatePage = async () => {
+    if (!page || !beginBusy("other")) return;
     setError(null);
-    const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
     try {
-      let previewSlug = page.slug;
-      if (isDirty) {
-        const saved = await savePage({
-          notice: live ? "noticeSavedNotPublished" : "noticeDraftSaved",
-        });
-        if (!saved) {
-          tab?.close();
-          return;
-        }
-        previewSlug = saved.slug;
-      }
-      const url = `/p/${previewSlug}`;
-      if (tab) tab.location.href = url;
-      else window.open(url, "_blank", "noopener,noreferrer");
+      if (isDirty && !(await savePage())) return;
+      const { page: copy } = await requestJson<{ page: { id: string } }>(
+        `/api/admin/pages/${page.id}/duplicate`,
+        { method: "POST" },
+      );
+      router.push(`/admin/pages/${copy.id}`);
+    } catch (duplicateError) {
+      setError((duplicateError as ApiError).message || dictionary.error);
     } finally {
       endBusy();
     }
   };
 
-  /** Ação escolhida no menu ⋯ (só as listadas pelo estado do cabeçalho chegam aqui). */
-  const runMenuAction = (item: HeaderMenuItem) => {
-    if (item === "preview") void openPreview();
-    else void saveDraft();
-  };
-
   /** Move para a lixeira; salva a edição antes para não perder trabalho (comportamento atual). */
   const trashPage = async () => {
-    if (!page) return;
-    setTrashing(true);
+    if (!page || !beginBusy("other")) return;
     setError(null);
     try {
       if (isDirty) {
@@ -708,7 +673,7 @@ export function PageEditorScreen({
     } catch (trashError) {
       setError((trashError as ApiError).message || dictionary.error);
     } finally {
-      setTrashing(false);
+      endBusy();
       setConfirmTrash(false);
     }
   };
@@ -723,7 +688,7 @@ export function PageEditorScreen({
    * recusa e nada é sobrescrito). Não publica. Só vive enquanto o aviso estiver na tela.
    */
   const undoRestore = async (previous: EditorPage, restored: EditorPage) => {
-    if (!beginBusy("undoing")) return;
+    if (!beginBusy("other")) return;
     setError(null);
     try {
       const saved = await persistDraft(
@@ -745,7 +710,7 @@ export function PageEditorScreen({
   /**
    * Restaura a versão no rascunho (não publica). Guarda o DTO salvo de antes para o Desfazer e
    * mostra o aviso com a ação. Erro do servidor (conflito, pasta da versão excluída) fica no
-   * bloco Versões, onde o hook o publica; nada muda no formulário.
+   * topo da comparação, onde o hook o publica; nada muda no formulário.
    */
   const restoreVersion = async (target: RevisionHistoryItem) => {
     if (!page) return;
@@ -753,7 +718,10 @@ export function PageEditorScreen({
     const payload = await history.restore(target.id);
     const restoredDto = payload?.page as EditorPage | undefined;
     if (!restoredDto) return;
-    const restored = mergeEditorPage(restoredDto, previous);
+    const restored = {
+      ...mergeEditorPage(restoredDto, previous),
+      lastChange: null,
+    };
     applyPage(restored);
     showNotice(
       fillRevisionCopy(revisions.restored, {
@@ -826,369 +794,264 @@ export function PageEditorScreen({
     );
   }
 
-  /** Primeira linha do menu ⋯: quem e quando publicou a versão no ar (ou "Ainda não publicada"). */
-  const publishedItem = history.items.find((item) => item.published);
-  const versionInfo = fillRevisionCopy(
-    publishing[headerState.menu.versionInfo],
+  const imageCount = findMediaReferenceRanges(content).length;
+  /** Itens do `⋯`; a lixeira é sempre a última. */
+  const menu: RowMenuItem[] = [
     {
-      date: publishedItem
-        ? formatDateTime(publishedItem.createdAt)
-        : page?.publishedAt
-          ? formatDateTime(page.publishedAt)
-          : "—",
-      author: publishedItem?.authorName ?? "—",
+      key: "images",
+      label: labels.imagesCount.replace("{count}", String(imageCount)),
+      icon: ImageIcon,
+      onSelect: () => setDialog("images"),
     },
-  );
+    ...(page
+      ? [
+          {
+            key: "versions",
+            label: labels.versions,
+            icon: History,
+            onSelect: () => setDialog("versions"),
+          },
+          ...(live
+            ? [
+                {
+                  key: "open",
+                  label: labels.openLive,
+                  icon: ExternalLink,
+                  onSelect: () =>
+                    window.open(
+                      getPublishedPagePath(page.slug),
+                      "_blank",
+                      "noopener,noreferrer",
+                    ),
+                },
+              ]
+            : []),
+          {
+            key: "duplicate",
+            label: labels.duplicate,
+            icon: Copy,
+            onSelect: () => void duplicatePage(),
+          },
+          ...(live
+            ? [
+                {
+                  key: "offline",
+                  label: publishing.switchTurnOff,
+                  icon: CloudOff,
+                  onSelect: () => setConfirmUnpublish(true),
+                },
+              ]
+            : []),
+          {
+            key: "trash",
+            label: dictionary.moveToTrash,
+            icon: Trash2,
+            destructive: true,
+            onSelect: () => setConfirmTrash(true),
+          },
+        ]
+      : []),
+  ];
 
-  /**
-   * Coluna Details: formulário (nome, slug, pasta, SEO), bloco Versões e metadados. O formulário
-   * inteiro fica desabilitado em comparação (`inspecting`); toda edição limpa o aviso de resultado.
-   */
-  const details = (
-    <>
-      {/* Name* + bolinha no rótulo (branca até Fase 32). */}
-      <label className="block space-y-1 text-sm" htmlFor="page-title">
-        <span className="flex items-center gap-1.5">
-          <span className="flex items-center gap-0.5">
-            {dictionary.nameLabel}
-            <RequiredMark />
-          </span>
-          <SeoDot />
-        </span>
-        <Input
-          className="h-9 rounded-lg"
-          disabled={inspecting}
-          id="page-title"
-          maxLength={200}
-          required
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            clearNotice();
-          }}
-        />
-      </label>
-
-      <SlugField
-        key={page?.id ?? "new"}
-        autoValue={normalizeSlug(title)}
-        disabled={inspecting}
-        error={slugError}
-        hideHint
-        required
-        value={slug}
-        onChange={(value) => {
-          setSlugError(undefined);
-          setSlug(value);
-          clearNotice();
-        }}
-      />
-
-      {/* Folder com ícone + path (Figma). */}
-      <label className="block space-y-1 text-sm" htmlFor="page-folder">
-        <span className="sr-only">
-          {dictionary.folderLabel}
-          <RequiredMark />
-        </span>
-        <div className="relative">
-          <FolderIcon
-            aria-hidden
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-          />
-          <select
-            className="border-input bg-card text-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full appearance-none rounded-lg border py-1 pr-8 pl-8 text-sm outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={inspecting}
-            id="page-folder"
-            required
-            value={folderId}
-            onChange={(event) => {
-              setFolderId(event.target.value);
-              clearNotice();
-            }}
-          >
-            <option value="">{dictionary.selectFolder}</option>
-            {folders.map((folder) => (
-              <option key={folder.id} value={folder.id}>
-                {folderPath(folder.id, folders) || folder.name}
-              </option>
-            ))}
-          </select>
-          <SelectChevron />
-        </div>
-      </label>
-
-      <SeoFields
-        compact
-        disabled={inspecting}
-        labels={{
-          legend: dictionary.seo,
-          title: dictionary.seoTitle,
-          description: dictionary.seoDescription,
-          keyword: dictionary.seoKeyword,
-        }}
-        values={seo}
-        onChange={(values) => {
-          setSeo(values);
-          clearNotice();
-        }}
-      />
-
-      {page ? (
-        <div
-          className="border-border space-y-2 border-t pt-3"
-          data-testid="page-revision-block"
-        >
-          <RevisionHistoryPanel
-            busy={history.busy || busy !== null}
-            conflict={history.conflict}
-            copy={revisions}
-            draftState={draftState}
-            draftUpdatedAt={page.updatedAt ?? page.createdAt ?? ""}
-            errorMessage={history.errorMessage}
-            formatDateTime={formatDateTime}
-            items={history.items}
-            live={live}
-            retentionLimit={revisionRetentionLimit}
-            retryable={history.retryable}
-            selectedId={history.selectedId}
-            status={history.status}
-            onPin={(id, pinned) => void history.pin(id, pinned)}
-            onRetry={() => void history.retry(content)}
-            onSelect={(id) => {
-              if (id === null) history.closeView();
-              else void history.select(id, content);
-            }}
-          />
-        </div>
-      ) : null}
-
-      {page ? (
-        <dl className="text-muted-foreground border-border mt-auto space-y-1.5 border-t pt-4 text-xs">
-          {page.createdAt ? (
-            <div className="flex justify-between gap-2">
-              <dt>{dictionary.createdAtLabel}:</dt>
-              <dd className="text-foreground tabular-nums">
-                {new Date(page.createdAt).toLocaleDateString()}
-              </dd>
-            </div>
-          ) : null}
-          <div className="flex justify-between gap-2">
-            <dt>{dictionary.publishedAtLabel}:</dt>
-            <dd className="text-foreground tabular-nums">
-              {page.publishedAt
-                ? new Date(page.publishedAt).toLocaleDateString()
-                : "—"}
-            </dd>
-          </div>
-          {/* Author sempre no footer Details (Figma Pages EDIT). */}
-          <div className="flex justify-between gap-2">
-            <dt>{dictionary.author}:</dt>
-            <dd className="text-foreground" data-testid="page-details-author">
-              {page.author?.name ?? "—"}
-            </dd>
-          </div>
-        </dl>
-      ) : null}
-    </>
-  );
-
-  /**
-   * Em comparação o formulário inteiro fica pausado; a nota diz por quê. Vai no slot fixo do
-   * DetailsPanel (fora da rolagem do Details) para continuar visível sem cobrir nenhum campo.
-   */
-  const pausedNote = inspecting ? (
-    <p
-      className="text-muted-foreground border-border bg-muted rounded-lg border px-2.5 py-2 text-xs"
-      data-testid="editor-form-paused-note"
-      role="note"
-    >
-      {revisions.formPausedNote}
-    </p>
-  ) : null;
+  /** Fecha o diálogo de dados e esquece o que ele cobrava. */
+  const closeData = () => {
+    setDataError(null);
+    setDialog(null);
+  };
 
   return (
-    // Abaixo de lg a seção inteira rola (Details em faixa + conteúdo, uma rolagem natural, ver
-    // `DetailsPanel flowOnMobile`); de lg em diante ocupa a altura e só as colunas rolam.
-    <section className="flex h-full min-h-0 w-full flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 md:px-8 md:py-5 lg:overflow-hidden xl:px-10">
-      {/* Cabeçalho: ← Voltar, depois o cabeçalho compartilhado (título, switch, salvar, ⋯). */}
-      <div className="flex shrink-0 flex-col gap-2">
-        <Link
-          className="text-muted-foreground w-fit text-xs hover:underline"
-          href="/admin/pages"
-        >
-          ← {dictionary.back}
-        </Link>
-
-        <EditorHeader
-          busy={headerBusy}
-          copy={publishing}
-          state={headerState}
-          title={isNew ? dictionary.create : title || dictionary.title}
-          trailing={
-            page && !isNew ? (
-              <Button
-                className="bg-destructive hover:bg-destructive/90 text-white"
-                disabled={trashing || busy !== null}
-                size="sm"
-                type="button"
-                variant="destructive"
-                onClick={() => setConfirmTrash(true)}
-              >
-                <Trash2 className="size-3.5" />
-                {dictionary.delete}
-              </Button>
-            ) : null
-          }
-          versionInfo={versionInfo}
-          workingLabel={dictionary.working}
-          onMenuAction={runMenuAction}
-          onPrimary={runPrimary}
-          onToggle={toggleLive}
-        />
-      </div>
-
+    <section
+      className="flex h-full min-h-0 w-full flex-1 flex-col"
+      data-editor-screen
+    >
+      <EditorHeader
+        back={{ href: "/admin/pages", label: dictionary.back }}
+        busy={busy}
+        copy={publishing}
+        dataHint={labels.pageDataHint}
+        menu={menu}
+        name={title.trim() || labels.newPage}
+        row={page ? publishableRowState(page) : { live: false }}
+        state={headerState}
+        view={{ mode, onMode: setMode, device, onDevice: setDevice }}
+        viewer={dictionary.viewer}
+        onData={() => setDialog("data")}
+        onPublish={publish}
+        onSave={() => void saveDraft()}
+      />
       <EditorFeedback
         action={noticeAction}
-        actionBusy={busy === "undoing"}
-        actionBusyLabel={revisions.undoing}
-        error={error}
+        busy={busy !== null}
+        closeLabel={dictionary.close}
+        error={contentTooLarge ? dictionary.contentTooLarge : error}
         notice={notice}
+        onClose={clearNotice}
       />
 
-      <DetailsPanel
-        detailsNotice={pausedNote}
-        details={details}
-        flowOnMobile
-        wide
-      >
-        <div className="flex flex-col lg:h-full lg:min-h-0 lg:flex-1">
-          {contentTooLarge ? (
-            <div
-              className="text-destructive border-border shrink-0 border-b px-4 py-2 text-xs"
-              role="alert"
-            >
-              {dictionary.contentTooLarge}
-            </div>
-          ) : null}
-          {inspecting ? (
-            // Comparação: barra + diff. Abaixo de lg a coluna cresce com o conteúdo (barra, campos,
-            // ações e diff de altura fixa) e a seção do editor rola; de lg em diante o diff ocupa o
-            // que sobra da altura.
-            <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-              {history.selected ? (
-                <RevisionCompareBar
-                  busy={history.busy}
-                  copy={revisions}
-                  dirty={isDirty}
-                  draftFingerprint={page?.draftFingerprint ?? ""}
-                  fieldChanges={fieldChanges}
-                  formatDateTime={formatDateTime}
-                  lines={history.diffLines}
-                  live={live}
-                  replacesUnpublished={draftState === "draftUnpublished"}
-                  target={history.selected}
-                  onBack={history.closeView}
-                  onExpandAll={history.expandAll}
-                  onRestore={() => restoreVersion(history.selected!)}
-                />
-              ) : null}
-              <div className="h-96 shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
-                <RevisionDiffPane
-                  ariaLabel={revisions.versionCode}
-                  emptyLabel={revisions.noDifference}
-                  expandAllSignal={history.expandAllSignal}
-                  foldedLabel={revisions.foldedLines}
-                  footer={
-                    history.selected
-                      ? fillRevisionCopy(revisions.readOnlyFooter, {
-                          code: revisionShortId(history.selected.fingerprint),
-                          author: history.selected.authorName,
-                        })
-                      : undefined
-                  }
-                  lines={history.diffLines}
-                />
-              </div>
-            </div>
-          ) : (
-            // Abaixo de lg o código tem altura própria (28rem, a mesma do PageEditor sem `fill`);
-            // de lg em diante preenche a coluna.
-            <div className="flex h-[28rem] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
-              <div className="border-border flex h-10 shrink-0 items-center justify-between border-b px-2">
-                <div
-                  aria-label={dictionary.viewer.modeLabel}
-                  className="flex gap-0.5"
-                  role="group"
-                >
-                  {(["code", "page"] as const).map((key) => (
-                    <Button
-                      aria-pressed={mode === key}
-                      className={
-                        mode === key ? "bg-muted text-foreground" : undefined
-                      }
-                      data-testid={`editor-mode-${key}`}
-                      key={key}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setMode(key)}
-                    >
-                      {dictionary.viewer[key]}
-                    </Button>
-                  ))}
-                </div>
-                {mode === "page" ? (
-                  <PreviewDeviceToggle
-                    copy={dictionary.viewer}
-                    device={device}
-                    onChange={setDevice}
-                  />
-                ) : null}
-              </div>
-              {mode === "page" ? (
-                <PagePreview
-                  content={content}
-                  copy={dictionary.viewer}
-                  device={device}
-                  pageId={page?.id}
-                  title={title || dictionary.title}
-                />
-              ) : null}
-              {/* Escondido, não desmontado: preserva desfazer, seleção e rolagem do código. */}
-              <div
-                className={
-                  mode === "code" ? "flex min-h-0 flex-1 flex-col" : "hidden"
-                }
+      {inspecting ? (
+        <EditorComparison
+          copy={revisions}
+          dirty={isDirty}
+          draftFingerprint={page?.draftFingerprint ?? ""}
+          draftState={draftState}
+          fieldChanges={fieldChanges}
+          formatDateTime={formatDateTime}
+          history={history}
+          live={live}
+          onRestore={restoreVersion}
+        />
+      ) : null}
+      {!inspecting && mode === "page" ? (
+        <PagePreview
+          content={content}
+          copy={dictionary.viewer}
+          device={device}
+          pageId={page?.id}
+          title={title || dictionary.title}
+        />
+      ) : null}
+      <PageEditor
+        ariaLabel={dictionary.content}
+        fill
+        hidden={inspecting || mode === "page"}
+        mediaCancelLabel={dictionary.cancel}
+        mediaCloseLabel={dictionary.close}
+        mediaSelectLabel={dictionary.selectImage}
+        mediaTitle={dictionary.chooseImage}
+        placeholder={dictionary.contentPlaceholder}
+        ref={codeRef}
+        value={content}
+        onChange={(value) => {
+          // O editor de código reemite onChange quando o conteúdo é trocado por fora (restaurar,
+          // desfazer): o valor já é o do estado e não é edição do usuário, então não pode apagar
+          // o aviso (que traz o Desfazer).
+          if (value === content) return;
+          setContent(value);
+          clearNotice();
+        }}
+      />
+
+      {dialog === "data" ? (
+        <EditorDialog
+          closeLabel={dictionary.close}
+          doneLabel={labels.done}
+          error={dataError}
+          title={labels.pageData}
+          onClose={closeData}
+        >
+          <label className="grid gap-1.5 text-sm" htmlFor="page-title">
+            <span className="flex items-center gap-0.5">
+              {dictionary.nameLabel}
+              <RequiredMark />
+            </span>
+            <Input
+              id="page-title"
+              maxLength={200}
+              required
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                clearNotice();
+              }}
+            />
+          </label>
+          <SlugField
+            autoValue={normalizeSlug(title)}
+            error={slugError}
+            follow={isNew}
+            prefix={addressPrefix}
+            required
+            value={slug}
+            onChange={(value) => {
+              setSlugError(undefined);
+              setSlug(value);
+              clearNotice();
+            }}
+          />
+          <label className="grid gap-1.5 text-sm" htmlFor="page-folder">
+            <span className="flex items-center gap-0.5">
+              {dictionary.folderLabel}
+              <RequiredMark />
+            </span>
+            <span className="relative">
+              <select
+                className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full appearance-none rounded-lg border py-1 pr-8 pl-2.5 text-sm outline-none focus-visible:ring-3"
+                id="page-folder"
+                required
+                value={folderId}
+                onChange={(event) => {
+                  setFolderId(event.target.value);
+                  clearNotice();
+                }}
               >
-                <PageEditor
-                  ariaLabel={dictionary.content}
-                  fill
-                  mediaCancelLabel={dictionary.cancel}
-                  mediaCloseLabel={dictionary.close}
-                  mediaSelectLabel={dictionary.selectImage}
-                  mediaTitle={dictionary.chooseImage}
-                  placeholder={dictionary.contentPlaceholder}
-                  value={content}
-                  onChange={(value) => {
-                    // O editor de código reemite onChange quando o conteúdo é trocado por fora
-                    // (restaurar, desfazer): o valor já é o do estado e não é edição do usuário,
-                    // então não pode apagar o aviso (que traz o Desfazer).
-                    if (value === content) return;
-                    setContent(value);
-                    clearNotice();
-                  }}
-                />
-              </div>
+                <option value="">{dictionary.selectFolder}</option>
+                {folders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folderPath(folder.id, folders) || folder.name}
+                  </option>
+                ))}
+              </select>
+              <SelectChevron />
+            </span>
+          </label>
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium">
+              {labels.google}
+            </summary>
+            <div className="mt-3">
+              <SeoFields
+                labels={{
+                  title: labels.googleTitle,
+                  description: labels.googleDescription,
+                  keyword: labels.googleKeyword,
+                }}
+                titlePlaceholder={title}
+                values={seo}
+                onChange={(values) => {
+                  setSeo(values);
+                  clearNotice();
+                }}
+              />
             </div>
-          )}
-          <div className="text-muted-foreground border-border shrink-0 border-t px-3 py-1.5 text-[11px]">
-            {dictionary.contentBytes.replace("{count}", String(contentBytes))}
-          </div>
-        </div>
-      </DetailsPanel>
+          </details>
+        </EditorDialog>
+      ) : null}
+
+      {dialog === "images" ? (
+        <ImagesDialog
+          closeLabel={dictionary.close}
+          content={content}
+          onClose={() => setDialog(null)}
+          onSwap={(index) => {
+            setDialog(null);
+            codeRef.current?.swapImage(index);
+          }}
+        />
+      ) : null}
+
+      {dialog === "versions" && page ? (
+        <VersionsDialog
+          busy={busy !== null}
+          closeLabel={dictionary.close}
+          content={content}
+          copy={revisions}
+          draftState={draftState}
+          draftUpdatedAt={page.updatedAt ?? page.createdAt ?? ""}
+          footer={
+            page.createdAt
+              ? `${dictionary.createdAtLabel}: ${formatDateTime(page.createdAt)} · ${page.author?.name ?? "—"}`
+              : undefined
+          }
+          formatDateTime={formatDateTime}
+          history={history}
+          live={live}
+          retentionLimit={revisionRetentionLimit}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
 
       <ConfirmDialog
-        busy={busy === "turningOff"}
+        busy={busy === "other"}
         busyLabel={dictionary.working}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
@@ -1199,12 +1062,12 @@ export function PageEditorScreen({
         title={publishing.unpublishTitle}
         onConfirm={() => void takeOffline()}
         onOpenChange={(open) => {
-          if (!open && busy !== "turningOff") setConfirmUnpublish(false);
+          if (!open && !busy) setConfirmUnpublish(false);
         }}
       />
 
       <ConfirmDialog
-        busy={trashing}
+        busy={busy === "other"}
         cancelLabel={dictionary.cancel}
         closeLabel={dictionary.close}
         confirmLabel={dictionary.moveToTrash}
@@ -1214,7 +1077,7 @@ export function PageEditorScreen({
         title={dictionary.confirmTrashTitle}
         onConfirm={() => void trashPage()}
         onOpenChange={(open) => {
-          if (!open && !trashing) setConfirmTrash(false);
+          if (!open && !busy) setConfirmTrash(false);
         }}
       />
     </section>

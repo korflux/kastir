@@ -35,7 +35,7 @@ Somente metadado — **sem diff de conteúdo** (sem antes/depois do HTML), consi
 - **Objeto** (Página, Mídia, Pasta, Script, Split test, Usuário, Configurações)
 - **Origem**: tudo, só o painel ou só agentes (MCP)
 
-Cada filtro vale na hora. O período tem opções prontas (24 horas, 7 dias, 30 dias) e datas livres. Os registros aparecem agrupados por dia, no fuso do painel; o que um agente fez vem em violeta, com o nome da pessoa e "via MCP". Página e script existentes têm link para o editor. No MCP, `kastir_audit_logs_list` aceita os mesmos filtros.
+Os filtros abrem num menu, e os que estiverem ativos ficam à vista como etiquetas. Cada filtro vale na hora. O período tem opções prontas (24 horas, 7 dias, 30 dias) e datas livres. Os registros aparecem agrupados por dia, no fuso do painel; o que um agente fez vem em violeta, com o nome da pessoa e "via MCP". Página e script existentes têm link para o editor. No MCP, `kastir_audit_logs_list` aceita os mesmos filtros.
 
 ## Retenção
 

@@ -139,6 +139,47 @@ describe("compileDraftPreview", () => {
     ).toContain("<p>new</p>");
   });
 
+  it("shows the edited script in place of its published version, on any page", async () => {
+    const published = {
+      id: "s1",
+      status: "PUBLISHED",
+      deletedAt: null,
+      publishedRevisionId: "r1",
+      createdAt: new Date("2026-01-01"),
+      publishedRevision: {
+        id: "r1",
+        name: "Banner",
+        location: "BODY_END",
+        content: "<b>published</b>",
+        priority: null,
+        scopeType: "ALL_PAGES",
+        pageIds: [],
+        triggerType: null,
+        triggerConfig: null,
+        maxDisplays: null,
+        displayResetDays: null,
+      },
+    };
+    const database = {
+      page: {
+        findUnique: async () => ({ ...stored, content: "<body>x</body>" }),
+      },
+      snippet: { findMany: async () => [published] },
+    };
+    const html = await new PageService(database as never).compileDraftPreview({
+      pageId: "p1",
+      script: { id: "s1", location: "BODY_START", content: "<b>edited</b>" },
+    });
+    expect(html).toContain("<body><b>edited</b>");
+    expect(html).not.toContain("published");
+    await expect(
+      service(null).compileDraftPreview({
+        content: "<p>new</p>",
+        script: { id: "s1", location: "HEADER", content: "x" },
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
   it("refuses trashed pages, empty requests and content above the limit", async () => {
     await expect(
       service({ ...stored, deletedAt: new Date() }).compileDraftPreview({

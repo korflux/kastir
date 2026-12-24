@@ -95,17 +95,31 @@ export const patchPageSchema = z
 
 /**
  * Prévia embutida no painel: `content` é o texto do editor, ainda não salvo; sem ele vale o
- * rascunho salvo de `pageId`. Página nova manda só `content`.
+ * rascunho salvo de `pageId`. Página nova manda só `content`. `script` é o script em edição, testado
+ * numa página salva: sem gatilho, porque a prévia o mostra na hora.
  */
 export const previewPageSchema = z
   .object({
     pageId: z.string().trim().min(1).optional(),
     content: pageContentSchema.optional(),
+    script: z
+      .object({
+        id: z.string().trim().min(1),
+        location: z.enum(["HEADER", "BODY_START", "BODY_END"]),
+        content: pageContentSchema,
+        priority: z.number().int().nullable().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
     ({ pageId, content }) => pageId !== undefined || content !== undefined,
     "A page or its content is required",
+  )
+  .refine(
+    ({ pageId, script }) => script === undefined || pageId !== undefined,
+    "A script is previewed on a saved page",
   );
 
 export const createFolderSchema = z.object({

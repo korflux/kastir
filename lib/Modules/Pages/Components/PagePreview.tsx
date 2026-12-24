@@ -59,7 +59,7 @@ export function PreviewDeviceToggle({
           className={cn(device === key && "bg-muted text-foreground")}
           key={key}
           size="icon-sm"
-          title={copy[key]}
+          data-tip={copy[key]}
           type="button"
           variant="ghost"
           onClick={() => onChange(key)}
@@ -90,12 +90,20 @@ export function PagePreview({
   device,
   pageId,
   content,
+  script,
   title,
 }: {
   copy: ViewerCopy;
   device: PreviewDevice;
   pageId?: string;
   content?: string;
+  /** Script em edição, mostrado na página salva `pageId` no lugar da versão publicada dele. */
+  script?: {
+    id: string;
+    location: "HEADER" | "BODY_START" | "BODY_END";
+    content: string;
+    priority: number | null;
+  };
   /** Nome acessível do iframe. */
   title: string;
 }) {
@@ -117,11 +125,12 @@ export function PagePreview({
     return () => observer.disconnect();
   }, []);
 
+  const body = JSON.stringify({ pageId, content, script });
   useEffect(() => {
     let current = true;
     requestJson<{ html: string }>("/api/admin/pages/preview", {
       method: "POST",
-      body: JSON.stringify({ pageId, content }),
+      body,
     })
       .then(({ html }) => {
         if (current) setResult({ status: "ready", html });
@@ -136,7 +145,7 @@ export function PagePreview({
     return () => {
       current = false;
     };
-  }, [attempt, content, pageId]);
+  }, [attempt, body]);
 
   const deviceWidth = DEVICES.find(({ key }) => key === device)!.width;
   const width =

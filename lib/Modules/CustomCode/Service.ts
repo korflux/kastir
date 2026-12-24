@@ -63,6 +63,33 @@ import { SYSTEM_PAGE_RETENTION_ACTOR_ID } from "@/lib/SideEffects/Types";
 // porque chamadores e testes as importam por este caminho.
 export type { CustomCodeMutationOptions } from "@/lib/Modules/CustomCode/lifecycle";
 
+/** Página como o seletor de escopo a mostra. `folder` é o nome da pasta, para agrupar. */
+type ScopePage = {
+  id: string;
+  title: string;
+  slug: string;
+  folder: string | null;
+};
+
+const SCOPE_PAGE_SELECT = {
+  id: true,
+  title: true,
+  slug: true,
+  folder: { select: { name: true } },
+};
+
+const toScopePage = (page: {
+  id: string;
+  title?: string;
+  slug?: string;
+  folder?: { name: string } | null;
+}): ScopePage => ({
+  id: page.id,
+  title: page.title ?? page.id,
+  slug: page.slug ?? page.id,
+  folder: page.folder?.name ?? null,
+});
+
 /** Só o `add` da fila: é tudo que o rebuild precisa e facilita injetar dublê. */
 export type CustomCodeQueue = Pick<PublishingQueue, "add">;
 
@@ -452,7 +479,7 @@ export class CustomCodeService {
       pageSize?: number;
     } = {},
   ): Promise<{
-    items: Array<{ id: string; title: string; slug: string }>;
+    items: ScopePage[];
     total: number;
     page: number;
     pageSize: number;
@@ -462,16 +489,12 @@ export class CustomCodeService {
       const items = ids.length
         ? await this.database.page.findMany({
             where: { id: { in: ids }, deletedAt: null },
-            select: { id: true, title: true, slug: true },
+            select: SCOPE_PAGE_SELECT,
             take: ids.length,
           })
         : [];
       return {
-        items: items.map((item) => ({
-          id: item.id,
-          title: item.title ?? item.id,
-          slug: item.slug ?? item.id,
-        })),
+        items: items.map(toScopePage),
         total: items.length,
         page: 1,
         pageSize: ids.length,
@@ -494,18 +517,16 @@ export class CustomCodeService {
     const [items, total] = await Promise.all([
       this.database.page.findMany({
         where,
-        select: { id: true, title: true, slug: true },
+        select: SCOPE_PAGE_SELECT,
+        // Por pasta e nome: o seletor agrupa por pasta e a paginação precisa de ordem fixa.
+        orderBy: [{ folder: { name: "asc" } }, { title: "asc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
       this.database.page.count({ where }),
     ]);
     return {
-      items: items.map((item) => ({
-        id: item.id,
-        title: item.title ?? item.id,
-        slug: item.slug ?? item.id,
-      })),
+      items: items.map(toScopePage),
       total,
       page,
       pageSize,
@@ -537,6 +558,17 @@ export class CustomCodeService {
   async getSnippet(snippetId: string): Promise<SnippetWithLifecycle> {
     const snippet = await this.getSnippetRecord(snippetId);
     return this.lifecycle.withLifecycle(this.database, snippet);
+  }
+
+  /** Script do editor do painel: o de `getSnippet` com a última mudança, para marcar a do agente. */
+  async getSnippetForEditor(snippetId: string) {
+    const snippet = await this.getSnippet(snippetId);
+    const [{ lastChange }] = await readListStates(
+      [{ id: snippet.id, fingerprint: "" }],
+      "SCRIPT",
+      listStateStores(this.database, "snippetRevision"),
+    );
+    return { ...snippet, lastChange };
   }
 
   /**
@@ -856,17 +888,6 @@ export class CustomCodeService {
     });
   }
 
-  /** Overview da Home: total de snippets + drafts (ignora lixeira). */
-  async countOverview(): Promise<ScriptsOverview> {
-    const [total, draftCount] = await Promise.all([
-      this.database.snippet.count({ where: { deletedAt: null } }),
-      this.database.snippet.count({
-        where: { status: "DRAFT", deletedAt: null },
-      }),
-    ]);
-    return { total, draftCount };
-  }
-
   /**
    * Hard-delete scripts na lixeira além da retenção (paridade Pages).
    * Roda no mesmo scheduler diário de expire-trashed-pages.
@@ -927,10 +948,5 @@ export class CustomCodeService {
     return deleted;
   }
 }
-
-export type ScriptsOverview = {
-  total: number;
-  draftCount: number;
-};
 
 export const customCodeService = new CustomCodeService();

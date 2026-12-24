@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ListFilter, X } from "lucide-react";
 
-import { ListHeader } from "@/components/Shared/ListHeader";
+import { IconButton } from "@/components/Shared/IconButton";
 import { Button } from "@/components/ui/button";
 import {
-  LogFilters,
+  describeLogFilters,
+  LogFilterDialog,
+  type LogFilterState,
   type LogFilterValues,
   type LogUserOption,
 } from "@/lib/Modules/Logs/Components/LogFilters";
@@ -15,6 +18,8 @@ import {
 } from "@/lib/Modules/Logs/Components/LogTable";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import type { LogsListResult } from "@/lib/Modules/Logs/Types";
+import { SettingsFrame } from "@/lib/Modules/Settings/Components/SettingsFrame";
+import type { SettingsArea } from "@/lib/Modules/Settings/nav";
 import type { PanelFormatSettings } from "@/lib/Modules/Settings/format";
 
 type LogsCopy = PanelDictionary["logs"];
@@ -92,13 +97,18 @@ async function loadAllUserOptions(): Promise<LogUserOption[]> {
 
 /** Registro: quem mudou o quê e quando, em páginas de 50, só para administradores. */
 export function LogsWorkspace({
+  area,
   copy,
   initialData,
+  initialFilters = {},
   formatSettings,
   locale = "en",
 }: {
+  area?: SettingsArea;
   copy: LogsCopy;
   initialData: LogsListResult;
+  /** Filtro que veio no endereço; `initialData` já chega filtrado por ele. */
+  initialFilters?: LogFilterState;
   formatSettings?: PanelFormatSettings;
   locale?: string;
 }) {
@@ -106,7 +116,8 @@ export function LogsWorkspace({
     normalizeResult(initialData),
   );
   const [users, setUsers] = useState<LogUserOption[]>([]);
-  const [filters, setFilters] = useState<LogFilterValues>({});
+  const [filters, setFilters] = useState<LogFilterState>(initialFilters);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Pedido mais recente: a resposta de um filtro anterior que chegar depois é ignorada. */
@@ -145,32 +156,43 @@ export function LogsWorkspace({
   }, [loadUsers]);
 
   const pageCount = Math.max(1, Math.ceil(data.total / data.pageSize));
-  const pageSummary = useMemo(
-    () =>
-      copy.pageSummary
-        .replace("{page}", String(data.page))
-        .replace("{pages}", String(pageCount)),
-    [copy.pageSummary, data.page, pageCount],
-  );
-  const totalSummary = useMemo(
-    () => copy.totalCount.replace("{total}", String(data.total)),
-    [copy.totalCount, data.total],
-  );
-
-  const applyFilters = (nextFilters: LogFilterValues) => {
+  const applyFilters = (nextFilters: LogFilterState) => {
     setFilters(nextFilters);
     void load(1, nextFilters);
   };
 
+  const activeFilters = describeLogFilters(filters, copy, users);
   const retry = () => void load(data.page, filters);
 
   return (
-    <section
-      className="flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6 md:px-8"
-      data-testid="setup-logs"
+    <SettingsFrame
+      action={
+        <>
+          {activeFilters ? (
+            <button
+              aria-label={copy.removeFilter.replace(
+                "{filter}",
+                () => activeFilters,
+              )}
+              className="bg-muted focus-visible:ring-ring/50 flex h-8 max-w-64 items-center gap-1.5 rounded-full px-3 text-sm outline-none focus-visible:ring-2"
+              type="button"
+              onClick={() => applyFilters({})}
+            >
+              <span className="truncate">{activeFilters}</span>
+              <X aria-hidden className="size-3.5 shrink-0" />
+            </button>
+          ) : null}
+          <IconButton
+            icon={ListFilter}
+            label={copy.filter}
+            onClick={() => setFilterOpen(true)}
+          />
+        </>
+      }
+      active="logs"
+      area={area}
+      title={copy.title}
     >
-      <ListHeader subtitle={copy.description} title={copy.title} />
-
       {error ? (
         <div
           className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
@@ -184,8 +206,6 @@ export function LogsWorkspace({
           </div>
         </div>
       ) : null}
-
-      <LogFilters copy={copy} users={users} onApply={applyFilters} />
 
       <div
         className={
@@ -206,33 +226,46 @@ export function LogsWorkspace({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          className="text-muted-foreground flex flex-col gap-0.5 text-sm"
-          aria-live="polite"
-        >
-          <span data-testid="logs-total-summary">{totalSummary}</span>
-          <span data-testid="logs-page-summary">{pageSummary}</span>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            disabled={loading || data.page <= 1}
-            size="sm"
-            variant="outline"
-            onClick={() => void load(data.page - 1, filters)}
+      {pageCount > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span
+            aria-live="polite"
+            className="text-muted-foreground text-sm"
+            data-testid="logs-page-summary"
           >
-            {copy.previous}
-          </Button>
-          <Button
-            disabled={loading || data.page >= pageCount}
-            size="sm"
-            variant="outline"
-            onClick={() => void load(data.page + 1, filters)}
-          >
-            {copy.next}
-          </Button>
+            {copy.pageSummary
+              .replace("{page}", String(data.page))
+              .replace("{pages}", String(pageCount))}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              disabled={loading || data.page <= 1}
+              size="sm"
+              variant="outline"
+              onClick={() => void load(data.page - 1, filters)}
+            >
+              {copy.previous}
+            </Button>
+            <Button
+              disabled={loading || data.page >= pageCount}
+              size="sm"
+              variant="outline"
+              onClick={() => void load(data.page + 1, filters)}
+            >
+              {copy.next}
+            </Button>
+          </div>
         </div>
-      </div>
-    </section>
+      ) : null}
+
+      <LogFilterDialog
+        copy={copy}
+        open={filterOpen}
+        state={filters}
+        users={users}
+        onChange={applyFilters}
+        onOpenChange={setFilterOpen}
+      />
+    </SettingsFrame>
   );
 }

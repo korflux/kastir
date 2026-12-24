@@ -77,7 +77,7 @@ cada etapa. Revalidar se os arquivos em `lib/Modules/Mcp/Tools/` mudarem.
 
 | Mudança | Efeito |
 | --- | --- |
-| `kastir_pages_activate` / `kastir_scripts_activate` | Reproduzem o "voltar ao ar" do switch do painel: religam a revisão já publicada, sem publicar o rascunho e sem criar versão. Chamam o mesmo serviço do `POST …/activate` do painel |
+| `kastir_pages_activate` / `kastir_scripts_activate` | Reproduzem o "voltar ao ar" do painel: religam a revisão já publicada, sem publicar o rascunho e sem criar versão. Chamam o mesmo serviço do `POST …/activate` do painel |
 | Escopo e confirmação | Mesmo escopo de publish (`cms:pages:publish` / `cms:scripts:publish`); `kastir_scripts_activate` exige `PUBLISH_SCRIPT`. Sem escopo novo, então o token `cms:read` não as enxerga |
 | Recusa | Item nunca publicado devolve `INVALID_STATE` ("… has no published revision"); item já no ar devolve o estado atual sem efeito nem audit |
 | `publish` | Contrato inalterado. A descrição de `kastir_pages_publish` deixa de prometer "Activates if deactivated" sem ressalva: publish recusa com `INVALID_STATE` ("… has no unpublished changes") quando o rascunho é igual ao publicado, e nesse caso o caminho é activate |
@@ -105,7 +105,7 @@ cada etapa. Revalidar se os arquivos em `lib/Modules/Mcp/Tools/` mudarem.
 | `contentSha256` no create | `kastir_pages_create` e `kastir_scripts_create` devolvem `contentSha256` e `contentBytes` do conteúdo criado, a versão esperada do primeiro push |
 | Catálogo | 63 tools no token completo e 26 no token `cms:read` |
 
-Playbook do "ligar" do editor para o agente (também em `kastir_guide_get`,
+Playbook do publicar do painel para o agente (também em `kastir_guide_get`,
 tópicos `pages`, `scripts` e `publishing`, e no handshake): **No ar** = publish
 quando há alteração não publicada; se a recusa for `INVALID_STATE` "sem
 alteração", activate. **Fora do ar** = unpublish.
@@ -203,7 +203,7 @@ sem confirmação humana:
 | Tool | Tipo | Observação |
 | --- | --- | --- |
 | `kastir_media_list` | leitura | filtros + paginação, sem `processingToken`/timestamps |
-| `kastir_media_get` | leitura | detalhe inclui `createdAt`/`updatedAt` (listagem não) |
+| `kastir_media_get` | leitura | detalhe inclui `createdAt`/`updatedAt` (listagem não) e `usedIn` (páginas e scripts que citam o arquivo) |
 | `kastir_media_download` | leitura | URL assinada de curta duração |
 | `kastir_media_folders_list` | leitura | — |
 | `kastir_media_upload` | ação | base64 padrão até 20 MiB; filename, alt e descrição validados; nunca retorna bytes/path/token |
@@ -223,7 +223,7 @@ mas exclusão de mídia/pasta continua fora da superfície MCP.
 | --- | --- | --- |
 | `kastir_scripts_list` | leitura | sem `content`/`triggerConfig`; cada item traz `hasUnpublishedChanges` e `lastChange`, como em páginas |
 | `kastir_scripts_get` | leitura | default: meta + `contentTotal` (UTF-16), `contentBytes` e `contentSha256` do conteúdo inteiro; blocos via `contentStart`; o servidor não executa o conteúdo; após publish, o navegador pode executá-lo |
-| `kastir_scripts_scope_pages_list` | leitura | páginas elegíveis pra `SPECIFIC_PAGES`; é de onde saem os ids de `pageIds` |
+| `kastir_scripts_scope_pages_list` | leitura | páginas elegíveis pra `SPECIFIC_PAGES`, com a pasta de cada uma (`folder`); é de onde saem os ids de `pageIds` |
 | `kastir_scripts_pull` | leitura | `scriptId`; devolve URL assinada (`url`, `method`, `headers`, `expiresAt`) para baixar o rascunho com `curl`; não devolve conteúdo |
 | `kastir_scripts_push` | ação | `scriptId` + `expectedContentSha256`; devolve URL assinada para o `PUT` do rascunho editado; nunca publica |
 | `kastir_scripts_create` | ação | devolve `contentSha256` e `contentBytes`; trigger popup opcional; `pageIds` com o teto do escopo (abaixo); nasce `DRAFT`; `activationRequired: true` + summary aponta para `kastir_scripts_publish` |

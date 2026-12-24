@@ -14,7 +14,7 @@ Para alterar um trecho sem reenviar o conteúdo, `kastir_pages_patch` e
 `contentSha256` / `contentBytes` provam o que foi gravado (ver
 [`mcp-cms-catalogo.md`](./mcp-cms-catalogo.md#edição-parcial-e-hash-de-conteúdo)).
 Para voltar ao ar o que já foi publicado, sem alteração nova, use
-`kastir_pages_activate` / `kastir_scripts_activate` (o "ligar" do switch do
+`kastir_pages_activate` / `kastir_scripts_activate` (o publicar do
 editor: No ar / Fora do ar). Hard deletes e purge/delete de revisão continuam
 fora da superfície MCP.
 
@@ -310,7 +310,7 @@ Backup e migração (fase 22) ficaram **fora do escopo** deste MCP: não há
 | `kastir_pages_preview` | `pageId` ou `slug`, `contentStart?`, `contentLength?` | `contentTotal` (UTF-16, sem hash) por padrão; bloco no campo `html` e `nextStart` quando houver |
 | `kastir_media_list` | filtros de mídia + paginação | `PageResult<MediaListItem>` |
 | `kastir_media_folders_list` | `parentId?` | `PageResult<MediaFolder>` |
-| `kastir_media_get` | `mediaId` | `MediaDetail`, sem `processingToken` |
+| `kastir_media_get` | `mediaId` | `MediaDetail`, sem `processingToken`, com `usedIn` (páginas e scripts que citam o arquivo no rascunho ou no publicado) |
 | `kastir_media_download` | `mediaId` | URI temporária/recurso binário com expiração |
 | `kastir_scripts_list` | filtros de scripts + paginação | `PageResult<ScriptListItem>` sem conteúdo |
 | `kastir_scripts_get` | `scriptId` | `ScriptDetail` com conteúdo, escopos, `contentTotal` (UTF-16), `contentBytes` e `contentSha256` |
@@ -333,7 +333,7 @@ Criação e duplicação produzem `DRAFT` e não publicam o artefato. A resposta
 inclui `data.activationRequired: true` e aponta para
 `kastir_pages_publish`. Fluxo live: `update` → `publish`.
 
-O "ligar" do switch do editor (e o "Colocar no ar" do menu `⋯` das listas) vira dois passos para o agente: `publish` quando
+O publicar do painel vira dois passos para o agente: `publish` quando
 o rascunho tem alteração não publicada; se `publish` recusar com
 `INVALID_STATE` ("sem alteração não publicada"), `activate` religa a revisão já
 publicada, sem criar versão. `unpublish` é o "desligar" (Fora do ar).

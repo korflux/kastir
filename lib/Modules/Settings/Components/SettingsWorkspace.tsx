@@ -14,12 +14,21 @@ import {
   ComboboxList,
   ComboboxPopup,
 } from "@/components/ui/combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import {
   REVISION_RETENTION_MAX,
   REVISION_RETENTION_MIN,
 } from "@/lib/Modules/Settings/revisionRetention";
+import type { SettingsArea } from "@/lib/Modules/Settings/nav";
 import type { SettingsSection } from "@/lib/Modules/Settings/sections";
 import type {
   PublicSiteSettings,
@@ -139,7 +148,7 @@ function SwitchField({
   onCheckedChange,
 }: {
   checked: boolean;
-  help: string;
+  help?: string;
   id: string;
   label: string;
   onCheckedChange: (checked: boolean) => void;
@@ -148,18 +157,68 @@ function SwitchField({
     <div className="flex items-center justify-between gap-4">
       <label className="min-w-0 cursor-pointer text-sm" htmlFor={id}>
         <span className="block font-medium">{label}</span>
-        <span className="text-muted-foreground text-xs" id={`${id}-help`}>
-          {help}
-        </span>
+        {help ? (
+          <span className="text-muted-foreground text-xs" id={`${id}-help`}>
+            {help}
+          </span>
+        ) : null}
       </label>
       <Switch
-        aria-describedby={`${id}-help`}
+        aria-describedby={help ? `${id}-help` : undefined}
         checked={checked}
         id={id}
         name={id}
         onCheckedChange={onCheckedChange}
       />
     </div>
+  );
+}
+
+/** Linha de um ajuste raro: mostra o valor de agora e abre o diálogo para mudar. */
+function SummaryLine({
+  action,
+  label,
+  onClick,
+  value,
+}: {
+  action: string;
+  label: string;
+  onClick: () => void;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-sm">
+      <div className="min-w-0">
+        <p className="font-medium">{label}</p>
+        <p className="text-muted-foreground">{value}</p>
+      </div>
+      <Button
+        aria-label={`${action}: ${label}`}
+        type="button"
+        variant="outline"
+        onClick={onClick}
+      >
+        {action}
+      </Button>
+    </div>
+  );
+}
+
+/** Campos menos usados de uma seção, recolhidos. */
+function MoreOptions({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label: string;
+}) {
+  return (
+    <details className="group">
+      <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-sm">
+        {label}
+      </summary>
+      <div className="mt-4 grid gap-5">{children}</div>
+    </details>
   );
 }
 
@@ -173,11 +232,13 @@ const SECTION_LINKS =
  * reconstruído no máximo uma vez. Trocar o endereço do site pede confirmação (409 do servidor).
  */
 export function SettingsWorkspace({
+  area,
   copy,
   initialSection = "site",
   initialSettings,
   options,
 }: {
+  area?: SettingsArea;
   copy: SettingsCopy;
   initialSection?: SettingsSection;
   initialSettings: PublicSiteSettings;
@@ -194,6 +255,8 @@ export function SettingsWorkspace({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** Ajuste raro aberto em diálogo; escreve no mesmo formulário e só vale depois de Salvar. */
+  const [dialog, setDialog] = useState<"versions" | "cloudflare" | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [picked, setPicked] = useState<{
     id: string;
@@ -212,6 +275,16 @@ export function SettingsWorkspace({
     setForm((current) => ({ ...current, ...patch }));
     setSaved(false);
     setError(null);
+  };
+
+  /** Fechar pelo X com um número fora do limite volta ao que estava salvo. */
+  const closeDialog = (open: boolean) => {
+    if (open) return;
+    setDialog(null);
+    const limit = form.revisionRetentionLimit;
+    if (!(limit >= REVISION_RETENTION_MIN && limit <= REVISION_RETENTION_MAX)) {
+      update({ revisionRetentionLimit: base.revisionRetentionLimit });
+    }
   };
 
   const save = async (confirmSiteUrl = false) => {
@@ -304,28 +377,13 @@ export function SettingsWorkspace({
             onChange={(event) => update({ siteTitle: event.target.value })}
           />
         </Field>
-        <Field help={copy.taglineHelp} id="tagline" label={copy.tagline}>
+        <Field id="tagline" label={copy.tagline}>
           <input
-            aria-describedby="tagline-help"
             className={fieldClass()}
             id="tagline"
             maxLength={200}
             value={form.tagline}
             onChange={(event) => update({ tagline: event.target.value })}
-          />
-        </Field>
-        <Field
-          help={copy.seoDescriptionHelp}
-          id="seo-description"
-          label={copy.seoDescription}
-        >
-          <textarea
-            aria-describedby="seo-description-help"
-            className={`${fieldClass()} h-auto min-h-20 py-2`}
-            id="seo-description"
-            maxLength={320}
-            value={form.seoDescription}
-            onChange={(event) => update({ seoDescription: event.target.value })}
           />
         </Field>
         <Field help={copy.urlHelp} id="site-url" label={copy.url}>
@@ -368,9 +426,8 @@ export function SettingsWorkspace({
               </Button>
             ) : null}
           </div>
-          <p className="text-muted-foreground text-xs">{copy.faviconHelp}</p>
         </div>
-        <Field help={copy.homePageHelp} id="home-page" label={copy.homePage}>
+        <Field id="home-page" label={copy.homePage}>
           <SearchSelect
             emptyLabel={copy.noResults}
             id="home-page"
@@ -380,33 +437,49 @@ export function SettingsWorkspace({
             onChange={(value) => update({ homePageId: value })}
           />
         </Field>
-        <Field
-          help={copy.notFoundHelp}
-          id="not-found-page"
-          label={copy.notFoundPage}
-        >
-          <SearchSelect
-            disabled={form.notFoundRedirectToHome}
-            emptyLabel={copy.noResults}
-            id="not-found-page"
-            options={[{ value: "", label: copy.notFoundNone }, ...pageOptions]}
-            placeholder={copy.notFoundPage}
-            value={form.notFoundPageId}
-            onChange={(value) => update({ notFoundPageId: value })}
+        <MoreOptions label={copy.moreOptions}>
+          <Field
+            help={copy.seoDescriptionHelp}
+            id="seo-description"
+            label={copy.seoDescription}
+          >
+            <textarea
+              aria-describedby="seo-description-help"
+              className={`${fieldClass()} h-auto min-h-20 py-2`}
+              id="seo-description"
+              maxLength={320}
+              value={form.seoDescription}
+              onChange={(event) =>
+                update({ seoDescription: event.target.value })
+              }
+            />
+          </Field>
+          <Field id="not-found-page" label={copy.notFoundPage}>
+            <SearchSelect
+              disabled={form.notFoundRedirectToHome}
+              emptyLabel={copy.noResults}
+              id="not-found-page"
+              options={[
+                { value: "", label: copy.notFoundNone },
+                ...pageOptions,
+              ]}
+              placeholder={copy.notFoundPage}
+              value={form.notFoundPageId}
+              onChange={(value) => update({ notFoundPageId: value })}
+            />
+          </Field>
+          <SwitchField
+            checked={form.notFoundRedirectToHome}
+            id="not-found-redirect"
+            label={copy.redirect404}
+            onCheckedChange={(checked) =>
+              update({
+                notFoundRedirectToHome: checked,
+                ...(checked ? { notFoundPageId: "" } : {}),
+              })
+            }
           />
-        </Field>
-        <SwitchField
-          checked={form.notFoundRedirectToHome}
-          help={copy.redirect404Help}
-          id="not-found-redirect"
-          label={copy.redirect404}
-          onCheckedChange={(checked) =>
-            update({
-              notFoundRedirectToHome: checked,
-              ...(checked ? { notFoundPageId: "" } : {}),
-            })
-          }
-        />
+        </MoreOptions>
       </>
     ),
     search: () => (
@@ -420,7 +493,6 @@ export function SettingsWorkspace({
         />
         <SwitchField
           checked={form.sitemapEnabled}
-          help={copy.sitemapHelp}
           id="sitemap-enabled"
           label={copy.sitemapEnabled}
           onCheckedChange={(checked) => update({ sitemapEnabled: checked })}
@@ -432,20 +504,21 @@ export function SettingsWorkspace({
           label={copy.allowAiCrawlers}
           onCheckedChange={(checked) => update({ allowAiCrawlers: checked })}
         />
-        <div className="grid justify-items-start gap-1.5 text-sm">
-          <h3 className="font-medium">{copy.verifyPublished}</h3>
-          {["/robots.txt", "/sitemap.xml"].map((path) => (
-            <a
-              className="text-muted-foreground hover:text-foreground font-mono underline-offset-4 hover:underline"
-              href={path}
-              key={path}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {path}
-            </a>
-          ))}
-        </div>
+        <MoreOptions label={copy.verifyPublished}>
+          <div className="grid justify-items-start gap-1.5 text-sm">
+            {["/robots.txt", "/sitemap.xml"].map((path) => (
+              <a
+                className="text-muted-foreground hover:text-foreground font-mono underline-offset-4 hover:underline"
+                href={path}
+                key={path}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {path}
+              </a>
+            ))}
+          </div>
+        </MoreOptions>
       </>
     ),
     language: () => (
@@ -466,164 +539,111 @@ export function SettingsWorkspace({
             <option value="pt-BR">{copy.formats.ptBR}</option>
           </select>
         </Field>
-        <h3 className="font-medium">{copy.localization}</h3>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="timezone" label={copy.timezone}>
-            <select
-              className={fieldClass()}
-              id="timezone"
-              value={form.timezone}
-              onChange={(event) => update({ timezone: event.target.value })}
-            >
-              {timezoneOptions.map((timezone) => (
-                <option key={timezone} value={timezone}>
-                  {timezone}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="date-format" label={copy.dateFormat}>
-            <select
-              className={fieldClass()}
-              id="date-format"
-              value={form.dateFormat}
-              onChange={(event) =>
-                update({
-                  dateFormat: event.target
-                    .value as SettingsFormState["dateFormat"],
-                })
-              }
-            >
-              <option value="DD/MM/YYYY">{copy.formats.dateDMY}</option>
-              <option value="MM/DD/YYYY">{copy.formats.dateMDY}</option>
-              <option value="YYYY-MM-DD">{copy.formats.dateISO}</option>
-            </select>
-          </Field>
-          <Field id="time-format" label={copy.timeFormat}>
-            <select
-              className={fieldClass()}
-              id="time-format"
-              value={form.timeFormat}
-              onChange={(event) =>
-                update({
-                  timeFormat: event.target
-                    .value as SettingsFormState["timeFormat"],
-                })
-              }
-            >
-              <option value="24H">{copy.formats.time24}</option>
-              <option value="12H">{copy.formats.time12}</option>
-            </select>
-          </Field>
-          <Field id="week-starts-on" label={copy.weekStartsOn}>
-            <select
-              className={fieldClass()}
-              id="week-starts-on"
-              value={form.weekStartsOn}
-              onChange={(event) =>
-                update({ weekStartsOn: event.target.value as WeekStart })
-              }
-            >
-              {weekDays.map((day) => (
-                <option key={day.value} value={day.value}>
-                  {day.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+        <Field id="timezone" label={copy.timezone}>
+          <select
+            className={fieldClass()}
+            id="timezone"
+            value={form.timezone}
+            onChange={(event) => update({ timezone: event.target.value })}
+          >
+            {timezoneOptions.map((timezone) => (
+              <option key={timezone} value={timezone}>
+                {timezone}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <MoreOptions label={copy.dateFormats}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="date-format" label={copy.dateFormat}>
+              <select
+                className={fieldClass()}
+                id="date-format"
+                value={form.dateFormat}
+                onChange={(event) =>
+                  update({
+                    dateFormat: event.target
+                      .value as SettingsFormState["dateFormat"],
+                  })
+                }
+              >
+                <option value="DD/MM/YYYY">{copy.formats.dateDMY}</option>
+                <option value="MM/DD/YYYY">{copy.formats.dateMDY}</option>
+                <option value="YYYY-MM-DD">{copy.formats.dateISO}</option>
+              </select>
+            </Field>
+            <Field id="time-format" label={copy.timeFormat}>
+              <select
+                className={fieldClass()}
+                id="time-format"
+                value={form.timeFormat}
+                onChange={(event) =>
+                  update({
+                    timeFormat: event.target
+                      .value as SettingsFormState["timeFormat"],
+                  })
+                }
+              >
+                <option value="24H">{copy.formats.time24}</option>
+                <option value="12H">{copy.formats.time12}</option>
+              </select>
+            </Field>
+            <Field id="week-starts-on" label={copy.weekStartsOn}>
+              <select
+                className={fieldClass()}
+                id="week-starts-on"
+                value={form.weekStartsOn}
+                onChange={(event) =>
+                  update({ weekStartsOn: event.target.value as WeekStart })
+                }
+              >
+                {weekDays.map((day) => (
+                  <option key={day.value} value={day.value}>
+                    {day.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </MoreOptions>
       </>
     ),
     publishing: () => (
       <>
         <SwitchField
           checked={form.webpConversionEnabled}
-          help={copy.webpHelp}
           id="webp-conversion"
           label={copy.webpConversion}
           onCheckedChange={(checked) =>
             update({ webpConversionEnabled: checked })
           }
         />
-        <Field
-          help={copy.revisionRetentionHelp}
-          id="revision-retention"
-          label={copy.revisionRetentionLimit}
-        >
-          <input
-            aria-describedby="revision-retention-help"
-            className={`${fieldClass()} max-w-28`}
-            id="revision-retention"
-            inputMode="numeric"
-            max={REVISION_RETENTION_MAX}
-            min={REVISION_RETENTION_MIN}
-            required
-            type="number"
-            value={form.revisionRetentionLimit || ""}
-            onChange={(event) =>
-              update({ revisionRetentionLimit: Number(event.target.value) })
-            }
-          />
-        </Field>
-        <div>
-          <h3 className="font-medium">{copy.cache}</h3>
-          <p className="text-muted-foreground mt-1 text-sm">{copy.cacheHelp}</p>
-        </div>
-        <Field
-          help={tokenConfigured ? copy.tokenConfigured : undefined}
-          id="cloudflare-token"
-          label={copy.cloudflareToken}
-        >
-          <input
-            autoComplete="new-password"
-            className={fieldClass()}
-            disabled={form.removeCloudflareToken}
-            id="cloudflare-token"
-            placeholder={tokenConfigured ? copy.tokenPlaceholder : undefined}
-            type="password"
-            value={form.cloudflareApiToken}
-            onChange={(event) =>
-              update({ cloudflareApiToken: event.target.value })
-            }
-          />
-        </Field>
-        {tokenConfigured ? (
-          <label
-            className="flex items-center gap-2 text-sm"
-            htmlFor="remove-token"
-          >
-            <input
-              checked={form.removeCloudflareToken}
-              className="accent-primary size-4"
-              id="remove-token"
-              type="checkbox"
-              onChange={(event) =>
-                update({
-                  removeCloudflareToken: event.target.checked,
-                  cloudflareApiToken: "",
-                })
-              }
-            />
-            {copy.removeToken}
-          </label>
-        ) : null}
-        <Field id="cloudflare-zone" label={copy.cloudflareZoneId}>
-          <input
-            autoComplete="off"
-            className={fieldClass()}
-            id="cloudflare-zone"
-            value={form.cloudflareZoneId}
-            onChange={(event) =>
-              update({ cloudflareZoneId: event.target.value })
-            }
-          />
-        </Field>
+        <SummaryLine
+          action={copy.change}
+          label={copy.versionsKept}
+          value={copy.versionsKeptValue.replace(
+            "{count}",
+            String(form.revisionRetentionLimit),
+          )}
+          onClick={() => setDialog("versions")}
+        />
+        <SummaryLine
+          action={copy.change}
+          label={copy.cache}
+          value={
+            (tokenConfigured && !form.removeCloudflareToken) ||
+            form.cloudflareApiToken
+              ? copy.cloudflareOn
+              : copy.cloudflareOff
+          }
+          onClick={() => setDialog("cloudflare")}
+        />
       </>
     ),
   };
 
   return (
-    <SettingsFrame active={section} copy={copy} onSelect={setSection}>
+    <SettingsFrame active={section} area={area} onSelect={setSection}>
       <form
         aria-busy={saving}
         className="grid gap-5"
@@ -679,6 +699,110 @@ export function SettingsWorkspace({
           </div>
         ) : null}
       </form>
+
+      <Dialog open={dialog !== null} onOpenChange={closeDialog}>
+        <DialogContent className="sm:max-w-md" closeLabel={copy.close}>
+          {/* Formulário próprio: Pronto só fecha quando o valor é válido; quem grava é a barra. */}
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setDialog(null);
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {dialog === "versions" ? copy.versionsKept : copy.cache}
+              </DialogTitle>
+              {dialog === "cloudflare" ? (
+                <DialogDescription>{copy.cacheHelp}</DialogDescription>
+              ) : null}
+            </DialogHeader>
+            {dialog === "versions" ? (
+              <Field
+                help={copy.revisionRetentionHelp}
+                id="revision-retention"
+                label={copy.revisionRetentionLimit}
+              >
+                <input
+                  aria-describedby="revision-retention-help"
+                  className={`${fieldClass()} max-w-28`}
+                  id="revision-retention"
+                  inputMode="numeric"
+                  max={REVISION_RETENTION_MAX}
+                  min={REVISION_RETENTION_MIN}
+                  required
+                  type="number"
+                  value={form.revisionRetentionLimit || ""}
+                  onChange={(event) =>
+                    update({
+                      revisionRetentionLimit: Number(event.target.value),
+                    })
+                  }
+                />
+              </Field>
+            ) : null}
+            {dialog === "cloudflare" ? (
+              <>
+                <Field
+                  help={tokenConfigured ? copy.tokenConfigured : undefined}
+                  id="cloudflare-token"
+                  label={copy.cloudflareToken}
+                >
+                  <input
+                    autoComplete="new-password"
+                    className={fieldClass()}
+                    disabled={form.removeCloudflareToken}
+                    id="cloudflare-token"
+                    placeholder={
+                      tokenConfigured ? copy.tokenPlaceholder : undefined
+                    }
+                    type="password"
+                    value={form.cloudflareApiToken}
+                    onChange={(event) =>
+                      update({ cloudflareApiToken: event.target.value })
+                    }
+                  />
+                </Field>
+                {tokenConfigured ? (
+                  <label
+                    className="flex items-center gap-2 text-sm"
+                    htmlFor="remove-token"
+                  >
+                    <input
+                      checked={form.removeCloudflareToken}
+                      className="accent-primary size-4"
+                      id="remove-token"
+                      type="checkbox"
+                      onChange={(event) =>
+                        update({
+                          removeCloudflareToken: event.target.checked,
+                          cloudflareApiToken: "",
+                        })
+                      }
+                    />
+                    {copy.removeToken}
+                  </label>
+                ) : null}
+                <Field id="cloudflare-zone" label={copy.cloudflareZoneId}>
+                  <input
+                    autoComplete="off"
+                    className={fieldClass()}
+                    id="cloudflare-zone"
+                    value={form.cloudflareZoneId}
+                    onChange={(event) =>
+                      update({ cloudflareZoneId: event.target.value })
+                    }
+                  />
+                </Field>
+              </>
+            ) : null}
+            <DialogFooter>
+              <Button type="submit">{copy.done}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <MediaPickerDialog
         cancelLabel={copy.cancel}

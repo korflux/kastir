@@ -8,445 +8,55 @@ import {
   getEditorHeaderState,
   isNothingToPublishRefusal,
   isOptimisticSaveConflict,
-  statusSwitchLabelKey,
   turnOn,
   turnOnNoticeKey,
   type EditorStateInput,
 } from "@/lib/Modules/Revisions/Components/revisionEditorState";
-import { getPanelDictionary } from "@/lib/i18n/panel";
 
-/* -------------------------------------------------------------------------- */
-/* Modelo da fase 2: switch No ar / Fora do ar + botão principal + menu ⋯      */
-/* -------------------------------------------------------------------------- */
+describe("getEditorHeaderState", () => {
+  const flags = [false, true];
 
-/** Item existente, no ar, em dia, formulário limpo e válido, em Pages. */
-const BASE: EditorStateInput = {
-  hasResource: true,
-  hasPublishedRevision: true,
-  live: true,
-  hasUnpublishedChanges: false,
-  isDirty: false,
-  inspecting: false,
-  formValid: true,
-  canPreview: true,
-};
-
-/** Os cinco estados do item (o servidor devolve alteração não publicada = true em "nunca publicada"). */
-const STATES = {
-  never: {
-    ...BASE,
-    hasPublishedRevision: false,
-    live: false,
-    hasUnpublishedChanges: true,
-  },
-  off: { ...BASE, live: false },
-  offChanged: { ...BASE, live: false, hasUnpublishedChanges: true },
-  live: BASE,
-  liveChanged: { ...BASE, hasUnpublishedChanges: true },
-} satisfies Record<string, EditorStateInput>;
-
-const NEW_ITEM: EditorStateInput = {
-  ...BASE,
-  hasResource: false,
-  hasPublishedRevision: false,
-  live: false,
-  hasUnpublishedChanges: false,
-  isDirty: true,
-};
-
-/** Estado a partir de um dos cinco, com ou sem edição não salva. */
-function header(
-  name: keyof typeof STATES,
-  overrides: Partial<EditorStateInput> = {},
-) {
-  return getEditorHeaderState({ ...STATES[name], ...overrides });
-}
-
-describe("editor header state matrix", () => {
-  type Row = {
-    name: keyof typeof STATES;
-    dirty: boolean;
-    switchLabel: string;
-    on: boolean;
-    primary: string;
-    publishes: boolean;
-    primaryReason: string | null;
-    versionInfo: string;
-    items: string[];
-    banner: boolean;
-  };
-
-  // Cada estado da matriz da spec, sem e com edição não salva (A1 a A6).
-  const rows: Row[] = [
-    {
-      name: "never",
-      dirty: false,
-      switchLabel: "switchNeverPublished",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: "reasonNothingToSave",
-      versionInfo: "menuNeverPublished",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      name: "never",
-      dirty: true,
-      switchLabel: "switchNeverPublished",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: null,
-      versionInfo: "menuNeverPublished",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      name: "off",
-      dirty: false,
-      switchLabel: "switchOff",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: "reasonNothingToSave",
-      versionInfo: "menuStoredVersion",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      name: "off",
-      dirty: true,
-      switchLabel: "switchOff",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: null,
-      versionInfo: "menuStoredVersion",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      // Fora do ar com alteração salva: Salvar nada tem a gravar; quem leva ao ar é o switch.
-      name: "offChanged",
-      dirty: false,
-      switchLabel: "switchOff",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: "reasonNothingToSave",
-      versionInfo: "menuStoredVersion",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      name: "offChanged",
-      dirty: true,
-      switchLabel: "switchOff",
-      on: false,
-      primary: "buttonSave",
-      publishes: false,
-      primaryReason: null,
-      versionInfo: "menuStoredVersion",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      // No ar em dia, sem edição: nada a publicar (A4, botão desabilitado).
-      name: "live",
-      dirty: false,
-      switchLabel: "switchLive",
-      on: true,
-      primary: "buttonSaveAndPublish",
-      publishes: true,
-      primaryReason: "reasonNothingToPublish",
-      versionInfo: "menuLiveVersion",
-      items: ["preview"],
-      banner: false,
-    },
-    {
-      // No ar com edição: Salvar e publicar habilita e "Salvar sem publicar" entra no menu (A6).
-      name: "live",
-      dirty: true,
-      switchLabel: "switchLive",
-      on: true,
-      primary: "buttonSaveAndPublish",
-      publishes: true,
-      primaryReason: null,
-      versionInfo: "menuLiveVersion",
-      items: ["saveWithoutPublishing", "preview"],
-      banner: false,
-    },
-    {
-      // No ar com alteração salva e sem edição: botão habilitado e faixa inline (A4).
-      name: "liveChanged",
-      dirty: false,
-      switchLabel: "switchLive",
-      on: true,
-      primary: "buttonSaveAndPublish",
-      publishes: true,
-      primaryReason: null,
-      versionInfo: "menuLiveVersion",
-      items: ["preview"],
-      banner: true,
-    },
-    {
-      // Com edição por cima da alteração salva, a faixa dá lugar ao indicador Não salvo.
-      name: "liveChanged",
-      dirty: true,
-      switchLabel: "switchLive",
-      on: true,
-      primary: "buttonSaveAndPublish",
-      publishes: true,
-      primaryReason: null,
-      versionInfo: "menuLiveVersion",
-      items: ["saveWithoutPublishing", "preview"],
-      banner: false,
-    },
-  ];
-
-  it.each(rows)(
-    "$name, edição não salva: $dirty",
-    ({
-      name,
-      dirty,
-      switchLabel,
-      on,
-      primary,
-      publishes,
-      primaryReason,
-      versionInfo,
-      items,
-      banner,
-    }) => {
-      const state = header(name, { isDirty: dirty });
-
-      expect(state.switch).toEqual({
-        on,
-        label: switchLabel,
-        enabled: true,
-        disabledReason: null,
+  // Salvar só com edição na tela; Publicar com qualquer coisa que o ar ainda não mostra.
+  it.each([
+    { live: false, saved: false, dirty: false, save: false, publish: true },
+    { live: false, saved: true, dirty: true, save: true, publish: true },
+    { live: true, saved: false, dirty: false, save: false, publish: false },
+    { live: true, saved: false, dirty: true, save: true, publish: true },
+    { live: true, saved: true, dirty: false, save: false, publish: true },
+    { live: true, saved: true, dirty: true, save: true, publish: true },
+  ])(
+    "no ar: $live, salvo sem publicar: $saved, edição: $dirty",
+    ({ live, saved, dirty, save, publish }) => {
+      expect(
+        getEditorHeaderState({
+          live,
+          hasUnpublishedChanges: saved,
+          isDirty: dirty,
+          inspecting: false,
+        }),
+      ).toEqual({
+        unsaved: dirty,
+        canSave: save,
+        canPublish: publish,
+        paused: false,
       });
-      expect(state.primary).toEqual({
-        label: primary,
-        publishes,
-        enabled: primaryReason === null,
-        disabledReason: primaryReason,
-      });
-      expect(state.menu).toEqual({
-        enabled: true,
-        disabledReason: null,
-        versionInfo,
-        items,
-      });
-      expect(state.showUnsavedIndicator).toBe(dirty);
-      expect(state.showPendingBanner).toBe(banner);
-      expect(state.showPausedHint).toBe(false);
     },
   );
 
-  it("treats a new item as create-and-publish: switch on 'never published', button 'Criar', menu locked", () => {
-    const state = getEditorHeaderState(NEW_ITEM);
-
-    expect(state.switch).toEqual({
-      on: false,
-      label: "switchNeverPublished",
-      enabled: true,
-      disabledReason: null,
-    });
-    expect(state.primary).toEqual({
-      label: "buttonCreate",
-      publishes: false,
-      enabled: true,
-      disabledReason: null,
-    });
-    expect(state.menu.enabled).toBe(false);
-    expect(state.menu.disabledReason).toBe("reasonNewItem");
-    expect(state.menu.items).toEqual([]);
-    expect(state.showUnsavedIndicator).toBe(true);
-    expect(state.showPendingBanner).toBe(false);
-
-    const invalid = getEditorHeaderState({ ...NEW_ITEM, formValid: false });
-    expect(invalid.primary.disabledReason).toBe("reasonInvalidForm");
-    expect(invalid.switch.disabledReason).toBe("reasonInvalidForm");
-  });
-
-  it("pauses switch, main button and menu while comparing, in every state, with the pause as the reason", () => {
-    for (const name of Object.keys(STATES) as (keyof typeof STATES)[]) {
-      for (const dirty of [false, true]) {
-        const state = header(name, { inspecting: true, isDirty: dirty });
-
-        expect(state.switch.enabled).toBe(false);
-        expect(state.switch.disabledReason).toBe("reasonInspecting");
-        expect(state.primary.enabled).toBe(false);
-        expect(state.primary.disabledReason).toBe("reasonInspecting");
-        expect(state.menu.enabled).toBe(false);
-        expect(state.menu.disabledReason).toBe("reasonInspecting");
-        expect(state.showPausedHint).toBe(true);
-        // A edição não salva continua existindo e visível durante a comparação.
-        expect(state.showUnsavedIndicator).toBe(dirty);
+  it("comparar pausa a barra sem esconder a edição não salva", () => {
+    for (const live of flags)
+      for (const isDirty of flags) {
+        const input: EditorStateInput = {
+          live,
+          isDirty,
+          hasUnpublishedChanges: false,
+          inspecting: true,
+        };
+        expect(getEditorHeaderState(input)).toMatchObject({
+          paused: true,
+          unsaved: isDirty,
+        });
       }
-    }
-  });
-
-  it("keeps Switch off allowed with an invalid form but blocks Switch on and the save buttons", () => {
-    const live = header("live", { isDirty: true, formValid: false });
-    expect(live.switch.enabled).toBe(true);
-    expect(live.primary.disabledReason).toBe("reasonInvalidForm");
-    // Sem formulário válido não há o que salvar: o menu não oferece as ações que salvam.
-    expect(live.menu.items).toEqual([]);
-
-    const off = header("off", { isDirty: true, formValid: false });
-    expect(off.switch.enabled).toBe(false);
-    expect(off.switch.disabledReason).toBe("reasonInvalidForm");
-    expect(off.primary.disabledReason).toBe("reasonInvalidForm");
-    expect(off.menu.items).toEqual([]);
-  });
-
-  it("never lists Pré-visualizar for Scripts, which have no page of their own", () => {
-    expect(header("live", { canPreview: false }).menu.items).toEqual([]);
-    expect(
-      header("live", { canPreview: false, isDirty: true }).menu.items,
-    ).toEqual(["saveWithoutPublishing"]);
-  });
-
-  it("holds the invariants of the rules in every reachable combination (C1, C4)", () => {
-    const flags = [false, true];
-    let checked = 0;
-    for (const hasResource of flags)
-      for (const hasPublishedRevision of flags)
-        for (const live of flags)
-          for (const hasUnpublishedChanges of flags)
-            for (const isDirty of flags)
-              for (const inspecting of flags)
-                for (const formValid of flags)
-                  for (const canPreview of flags) {
-                    // Alcançável: no ar implica item existente e já publicado; item novo nunca foi publicado.
-                    if (live && !hasPublishedRevision) continue;
-                    if (!hasResource && (hasPublishedRevision || live))
-                      continue;
-                    const input: EditorStateInput = {
-                      hasResource,
-                      hasPublishedRevision,
-                      live,
-                      hasUnpublishedChanges,
-                      isDirty,
-                      inspecting,
-                      formValid,
-                      canPreview,
-                    };
-                    const state = getEditorHeaderState(input);
-                    checked += 1;
-
-                    // C4: controle desabilitado sempre traz o motivo; habilitado nunca.
-                    expect(state.switch.enabled).toBe(
-                      state.switch.disabledReason === null,
-                    );
-                    expect(state.primary.enabled).toBe(
-                      state.primary.disabledReason === null,
-                    );
-                    expect(state.menu.enabled).toBe(
-                      state.menu.disabledReason === null,
-                    );
-                    // Só existem Criar, Salvar e Salvar e publicar: nenhum botão Publicar avulso.
-                    expect([
-                      "buttonCreate",
-                      "buttonSave",
-                      "buttonSaveAndPublish",
-                    ]).toContain(state.primary.label);
-                    // C1: publicar (botão principal) só com o item no ar; o switch é o único caminho de ligar.
-                    expect(state.primary.publishes).toBe(live && hasResource);
-                    // Qualquer gravação exige formulário válido e fora de comparação.
-                    if (state.primary.enabled) {
-                      expect(formValid && !inspecting).toBe(true);
-                    }
-                    if (state.switch.enabled && !state.switch.on) {
-                      expect(formValid && !inspecting).toBe(true);
-                    }
-                    // Desligar é sempre possível fora de comparação.
-                    if (live && !inspecting) {
-                      expect(state.switch.enabled).toBe(true);
-                    }
-                    if (state.menu.items.includes("saveWithoutPublishing")) {
-                      expect(live && isDirty && formValid).toBe(true);
-                    }
-                    if (state.menu.items.includes("preview")) {
-                      expect(canPreview && hasResource).toBe(true);
-                    }
-                    if (state.showPendingBanner) {
-                      expect(live && !isDirty).toBe(true);
-                    }
-                    expect(state.showPausedHint).toBe(inspecting);
-                  }
-    expect(checked).toBeGreaterThan(100);
-  });
-
-  it("returns only dictionary keys that exist for Pages and Scripts in both languages", () => {
-    const flags = [false, true];
-    const keys = new Set<string>();
-    for (const hasResource of flags)
-      for (const hasPublishedRevision of flags)
-        for (const live of flags)
-          for (const isDirty of flags)
-            for (const inspecting of flags)
-              for (const formValid of flags) {
-                if (live && !hasPublishedRevision) continue;
-                const state = getEditorHeaderState({
-                  hasResource,
-                  hasPublishedRevision,
-                  live,
-                  hasUnpublishedChanges: true,
-                  isDirty,
-                  inspecting,
-                  formValid,
-                  canPreview: false,
-                });
-                keys.add(state.switch.label);
-                keys.add(state.primary.label);
-                keys.add(state.menu.versionInfo);
-                for (const reason of [
-                  state.switch.disabledReason,
-                  state.primary.disabledReason,
-                  state.menu.disabledReason,
-                ]) {
-                  if (reason) keys.add(reason);
-                }
-              }
-    for (const key of [
-      "noticeSavedAndPublished",
-      "noticePublished",
-      "noticeBackLive",
-    ]) {
-      keys.add(key);
-    }
-
-    expect(keys.size).toBeGreaterThanOrEqual(12);
-    for (const language of ["en", "pt-BR"]) {
-      const dictionary = getPanelDictionary(language);
-      for (const copy of [
-        dictionary.pages.publishing,
-        dictionary.customCode.publishing,
-      ]) {
-        for (const key of keys) {
-          const text = (copy as Record<string, string>)[key];
-          expect(text, `${language}: ${key}`).toBeTruthy();
-        }
-      }
-    }
-  });
-});
-
-describe("statusSwitchLabelKey (shared with the lists)", () => {
-  it("labels live, offline with a published version, and never published", () => {
-    expect(
-      statusSwitchLabelKey({ live: true, hasPublishedRevision: true }),
-    ).toBe("switchLive");
-    expect(
-      statusSwitchLabelKey({ live: false, hasPublishedRevision: true }),
-    ).toBe("switchOff");
-    expect(
-      statusSwitchLabelKey({ live: false, hasPublishedRevision: false }),
-    ).toBe("switchNeverPublished");
   });
 });
 

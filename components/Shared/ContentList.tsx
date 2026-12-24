@@ -1,27 +1,32 @@
 "use client";
 
 /**
- * Peças da lista única de Páginas, Scripts e Split tests: abas de filtro, linha, linha da lixeira,
- * selo de estado, autoria e menu `⋯`.
+ * Peças da lista única de Páginas, Scripts e Split tests: cabeçalho em uma linha (busca, filtro e ação
+ * principal), linha, linha da lixeira, estado, autoria e menu `⋯`.
  *
  * Lei das ações: a linha mostra o que se usa sempre; o resto fica no `⋯`, com a lixeira por último,
  * separada e em vermelho. Na lixeira, Restaurar vem antes e Excluir fica sozinho à direita.
  *
- * Larguras: abaixo de `sm` a linha tem dois níveis (nome em cima, selo embaixo) e só "Ver" em ícone
- * e o `⋯`; a coluna do meio (pasta, escopo, tráfego) e a autoria entram em `xl`. A coluna de ações
- * tem largura fixa de `sm` em diante porque cada linha é uma grade própria: com `auto`, o botão de
- * publicar, que só existe em linha pendente, tiraria as colunas do alinhamento.
+ * Larguras: abaixo de `sm` a linha tem dois níveis (nome em cima, estado embaixo) e só "Ver" e o `⋯`;
+ * a data entra em `lg`. A coluna de ações tem largura fixa de `sm` em diante porque cada linha é uma
+ * grade própria: com `auto`, o botão de publicar, que só existe em linha pendente, desalinharia tudo.
  */
 
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, type HTMLAttributes, type ReactNode } from "react";
 import {
+  ArrowDownAZ,
+  ArrowUpAZ,
+  Bot,
+  Check,
   CloudOff,
+  ListFilter,
   MoreHorizontal,
   Upload,
+  X,
   type LucideIcon,
 } from "lucide-react";
 
-import { NameSortIcon } from "@/components/Shared/NameSortIcon";
+import { ExpandingSearch } from "@/components/Shared/ExpandingSearch";
 import { usePanelCommonCopy } from "@/components/Shared/PanelCommonCopy";
 import type { ListRowState, ListTab } from "@/components/Shared/listTabs";
 import { Button } from "@/components/ui/button";
@@ -42,74 +47,123 @@ export function useListCopy(): ListCopy {
   return usePanelCommonCopy()?.list ?? listCopyEn;
 }
 
-/** Abas com contagem, ordenação por nome e, em `children`, o filtro extra do módulo (pastas). */
-export function ListToolbar({
+/**
+ * Cabeçalho da lista em uma linha: título, o que espera publicação, busca, filtro e, em `children`, a
+ * ação principal do módulo. O filtro ativo vira uma etiqueta que se tira com um toque, para ninguém
+ * achar que sumiram itens. A ordenação por nome fica no mesmo menu: é rara e não merece um botão.
+ */
+export function ListBar({
   active,
   children,
   counts,
   disabled,
   onChange,
   onToggleSort,
+  search,
   sortDir,
   tabs,
+  title,
 }: {
   active: ListTab;
   children?: ReactNode;
-  /** Só as abas com contagem conhecida: a da lixeira depende de outra consulta. */
+  /** Só os filtros com contagem conhecida: a lixeira depende de outra consulta. */
   counts: Partial<Record<ListTab, number>>;
   disabled: boolean;
   onChange: (tab: ListTab) => void;
   onToggleSort: () => void;
+  search: { label: string; value: string; onChange: (value: string) => void };
   sortDir: NameSortDir;
   tabs: readonly ListTab[];
+  title: string;
 }) {
   const copy = useListCopy();
+  const chipClass =
+    "focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-2";
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
-      <div
-        aria-label={copy.filterLabel}
-        className="-mx-1 flex min-w-0 flex-1 basis-60 gap-1 overflow-x-auto p-1"
-        data-testid="list-tabs"
-        role="group"
-      >
-        {tabs.map((tab) => (
+    <header
+      className="flex shrink-0 flex-wrap items-center gap-2"
+      data-testid="list-bar"
+    >
+      <h1 className="mr-2 text-2xl font-semibold tracking-tight">{title}</h1>
+      <div className="order-last w-full empty:hidden sm:order-none sm:w-auto">
+        {active !== "all" ? (
           <button
-            aria-pressed={tab === active}
-            className={cn(
-              "focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm outline-none focus-visible:ring-2",
-              tab === active
-                ? "bg-muted text-foreground font-medium"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            data-tab={tab}
+            className={cn(chipClass, "bg-muted border-border")}
+            data-testid="active-filter"
+            data-tip={copy.clearFilter}
             disabled={disabled}
-            key={tab}
             type="button"
-            onClick={() => onChange(tab)}
+            onClick={() => onChange("all")}
           >
-            {copy.tabs[tab]}
-            {counts[tab] === undefined ? null : (
-              <span className="text-xs tabular-nums opacity-70">
-                {counts[tab]}
-              </span>
-            )}
+            {copy.tabs[active]}
+            <X aria-hidden className="size-3.5" />
+            <span className="sr-only">{copy.clearFilter}</span>
           </button>
-        ))}
+        ) : counts.pending ? (
+          <button
+            className={cn(chipClass, "border-brand/40 text-brand")}
+            data-testid="pending-chip"
+            disabled={disabled}
+            type="button"
+            onClick={() => onChange("pending")}
+          >
+            {copy.pendingCount.replace("{count}", String(counts.pending))}
+          </button>
+        ) : null}
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <ExpandingSearch disabled={disabled} {...search} />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={copy.filterLabel}
+            data-testid="list-filter"
+            data-tip={copy.filterLabel}
+            disabled={disabled}
+            render={<Button size="icon" variant="ghost" />}
+          >
+            <ListFilter aria-hidden className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-52">
+            {tabs.map((tab) => (
+              <Fragment key={tab}>
+                {tab === "trash" ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  aria-current={tab === active ? "true" : undefined}
+                  className="gap-2.5 py-1.5"
+                  data-tab={tab}
+                  onClick={() => onChange(tab)}
+                >
+                  <Check
+                    aria-hidden
+                    className={cn(tab !== active && "invisible")}
+                  />
+                  <span className="flex-1">{copy.tabs[tab]}</span>
+                  {counts[tab] === undefined ? null : (
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {counts[tab]}
+                    </span>
+                  )}
+                </DropdownMenuItem>
+              </Fragment>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2.5 py-1.5"
+              data-testid="list-sort-toggle"
+              onClick={onToggleSort}
+            >
+              {sortDir === "asc" ? (
+                <ArrowUpAZ aria-hidden />
+              ) : (
+                <ArrowDownAZ aria-hidden />
+              )}
+              {sortDir === "asc" ? copy.sortDesc : copy.sortAsc}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {children}
-        <Button
-          aria-label={sortDir === "asc" ? copy.sortAsc : copy.sortDesc}
-          data-testid="list-sort-toggle"
-          type="button"
-          variant="outline"
-          onClick={onToggleSort}
-        >
-          {copy.sortName}
-          <NameSortIcon sortDir={sortDir} />
-        </Button>
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -117,7 +171,7 @@ export function ListToolbar({
 export function ContentRows({ children }: { children: ReactNode }) {
   return (
     <ul
-      className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border"
+      className="group/rows divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border"
       data-testid="content-rows"
     >
       {children}
@@ -125,7 +179,7 @@ export function ContentRows({ children }: { children: ReactNode }) {
   );
 }
 
-/** Seleção de uma linha; o rótulo de 32px recebe o toque e repassa ao checkbox de 16px. */
+/** Seleção de uma linha; o rótulo recebe o toque e repassa ao checkbox de 16px. */
 export type RowSelection = {
   checked: boolean;
   disabled: boolean;
@@ -134,10 +188,27 @@ export type RowSelection = {
   onToggle: () => void;
 };
 
-function RowCheckbox({ selection }: { selection?: RowSelection }) {
-  if (!selection) return <span aria-hidden />;
+function RowCheckbox({
+  overMedia = false,
+  selection,
+}: {
+  /**
+   * Sobre a miniatura, só aparece quando serve: mouse na linha, foco, algo já marcado na lista ou tela
+   * de toque, que não tem "passar o mouse".
+   */
+  overMedia?: boolean;
+  selection?: RowSelection;
+}) {
+  if (!selection) return overMedia ? null : <span aria-hidden />;
   return (
-    <label className="flex size-8 cursor-pointer items-center justify-center">
+    <label
+      className={cn(
+        "flex cursor-pointer items-center justify-center",
+        overMedia
+          ? "bg-background/85 absolute top-0.5 left-0.5 size-7 rounded-md opacity-0 group-hover/row:opacity-100 group-has-[input:checked]/rows:opacity-100 has-focus-visible:opacity-100 pointer-coarse:opacity-100"
+          : "size-8",
+      )}
+    >
       <input
         aria-label={selection.label}
         checked={selection.checked}
@@ -155,9 +226,9 @@ function RowCheckbox({ selection }: { selection?: RowSelection }) {
 export function ContentRow({
   actions,
   detail,
+  drag,
   media,
   meta,
-  middle,
   selection,
   state,
   title,
@@ -165,9 +236,10 @@ export function ContentRow({
   /** Ações visíveis e, por último, o `RowMenu`. */
   actions: ReactNode;
   detail: ReactNode;
+  /** Torna a linha arrastável até uma pasta (`folderDragProps`). */
+  drag?: HTMLAttributes<HTMLLIElement>;
   media: ReactNode;
   meta: ReactNode;
-  middle: ReactNode;
   /** Ausente para quem não pode agir em massa. */
   selection?: RowSelection;
   state: ReactNode;
@@ -175,32 +247,45 @@ export function ContentRow({
 }) {
   return (
     <li
+      {...drag}
       className={cn(
-        "grid grid-cols-[2rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-2 py-2.5 sm:grid-cols-[2rem_auto_minmax(0,1fr)_auto_10rem] xl:grid-cols-[2rem_auto_minmax(0,1.6fr)_minmax(0,1fr)_12rem_minmax(0,1fr)_10rem]",
+        "group/row hover:bg-muted/40 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)_6rem_12rem] sm:gap-x-4 lg:grid-cols-[auto_minmax(0,1fr)_6rem_6rem_12rem]",
         selection?.checked && "bg-primary/5",
       )}
       data-testid="content-row"
     >
-      <RowCheckbox selection={selection} />
-      <div className="row-span-2 sm:row-span-1">{media}</div>
+      <div className="relative row-span-2 sm:row-span-1">
+        <RowCheckbox overMedia selection={selection} />
+        {media}
+      </div>
       <div className="min-w-0" data-testid="row-title">
-        <div className="truncate font-medium">{title}</div>
+        <div className="flex min-w-0 items-center gap-1.5 font-medium">
+          {title}
+        </div>
         <div className="text-muted-foreground truncate text-xs">{detail}</div>
       </div>
-      <div className="text-muted-foreground hidden min-w-0 text-sm xl:block">
-        {middle}
-      </div>
-      <div className="col-3 row-2 min-w-0 sm:col-auto sm:row-auto">{state}</div>
-      <div className="text-muted-foreground hidden min-w-0 text-xs xl:block">
+      <div className="col-2 row-2 min-w-0 sm:col-auto sm:row-auto">{state}</div>
+      <div className="text-muted-foreground hidden min-w-0 text-xs lg:block">
         {meta}
       </div>
       <div
-        className="col-4 row-1 flex items-center justify-end gap-1 sm:col-auto sm:row-auto"
+        className="col-3 row-1 flex items-center justify-end gap-1 sm:col-auto sm:row-auto"
         data-testid="row-actions"
       >
         {actions}
       </div>
     </li>
+  );
+}
+
+/** Ícone violeta ao lado do nome: a última mudança foi de um agente. */
+export function AgentMark() {
+  const label = useListCopy().byAgent;
+  return (
+    <span className="text-agent shrink-0" data-tip={label}>
+      <Bot aria-hidden className="size-4" />
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 
@@ -287,7 +372,10 @@ export function RowMedia({
   );
 }
 
-/** Verde: no ar. Violeta: mudança do agente à espera. Neutro: rascunho. O texto diz o mesmo. */
+/**
+ * Ponto e palavra: verde no ar, vazado fora do ar. Abaixo de `sm`, onde o botão de publicar não cabe,
+ * o texto também diz que há mudança à espera.
+ */
 export function StatePill({
   busyLabel,
   kind = "publishable",
@@ -298,43 +386,44 @@ export function StatePill({
   kind?: "publishable" | "split";
   row: ListRowState;
 }) {
-  const { states } = useListCopy();
-  const agent = Boolean(row.agent && row.pending);
+  const copy = useListCopy();
+  const { states } = copy;
   const label =
     kind === "split"
       ? row.live
         ? states.active
         : states.paused
       : row.live
-        ? agent
-          ? states.liveAgent
-          : row.pending
-            ? states.livePending
-            : states.live
-        : agent
-          ? states.draftAgent
-          : states.draft;
+        ? states.live
+        : states.draft;
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
-        agent
-          ? "bg-agent/12 text-agent"
-          : row.live
-            ? "bg-brand/12 text-brand"
-            : "bg-muted text-muted-foreground",
+        "inline-flex max-w-full items-center gap-1.5 text-xs",
+        row.live ? "text-foreground" : "text-muted-foreground",
       )}
       data-testid="row-state"
       role={busyLabel ? "status" : undefined}
     >
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          row.live ? "bg-brand" : "border border-current",
+        )}
+      />
       <span className="truncate">{busyLabel ?? label}</span>
+      {row.live && row.pending && !busyLabel ? (
+        <span className="text-brand truncate sm:hidden">
+          {copy.tabs.pending}
+        </span>
+      ) : null}
     </span>
   );
 }
 
-/** Quem mudou por último e quando; sem registro, cai no autor e na data recebidos. */
-export function RowAuthor({
+/** Quando mudou; quem mudou aparece ao passar o mouse e para o leitor de tela. */
+export function RowWhen({
   change,
   fallback,
   format,
@@ -347,15 +436,16 @@ export function RowAuthor({
   const by = change
     ? change.source === "MCP"
       ? change.by
-        ? copy.viaAgent.replace("{name}", change.by)
+        ? copy.viaAgent.replace("{name}", () => change.by!)
         : copy.agent
       : change.by
     : fallback.by;
+  const label = by ? copy.changedBy.replace("{name}", () => by) : undefined;
   return (
-    <>
-      <div className="truncate">{by ?? "—"}</div>
-      <div className="truncate">{format(change?.at ?? fallback.at)}</div>
-    </>
+    <span className="block truncate" data-tip={label}>
+      {format(change?.at ?? fallback.at)}
+      {label ? <span className="sr-only">, {label}</span> : null}
+    </span>
   );
 }
 
@@ -366,12 +456,7 @@ export type RowMenuItem = {
   disabled?: boolean;
   /** Só a lixeira: vai depois do separador, em vermelho. */
   destructive?: boolean;
-  /**
-   * O item abre um popover preso ao botão `⋯`: o menu não devolve o foco ao fechar, senão o popover
-   * perderia o foco recém-recebido e fecharia.
-   */
-  opensPopover?: boolean;
-  onSelect: (trigger: HTMLButtonElement | null) => void;
+  onSelect: () => void;
 };
 
 /**
@@ -433,18 +518,18 @@ export function PublishButton({
   name: string;
   onClick: () => void;
 }) {
+  const copy = useListCopy();
   return (
     <Button
       aria-label={`${label}: ${name}`}
-      className="hidden sm:inline-flex"
+      className="text-brand hidden sm:inline-flex"
+      data-tip={copy.pendingHint}
       disabled={disabled}
-      size="icon"
-      title={label}
       type="button"
       variant="ghost"
       onClick={onClick}
     >
-      <Upload aria-hidden className="size-4" />
+      {copy.publish}
     </Button>
   );
 }
@@ -452,32 +537,26 @@ export function PublishButton({
 /** Menu `⋯` da linha. */
 export function RowMenu({
   items,
+  label,
   name,
 }: {
   items: readonly RowMenuItem[];
+  /** Nome do botão quando o menu é da tela, e não de uma linha. */
+  label?: string;
   name: string;
 }) {
   const copy = useListCopy();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const keepFocusRef = useRef(false);
+  const buttonLabel = label ?? copy.actionsFor.replace("{name}", () => name);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={copy.actionsFor.replace("{name}", name)}
-        ref={triggerRef}
+        aria-label={buttonLabel}
+        data-tip={buttonLabel}
         render={<Button size="icon" variant="ghost" />}
       >
         <MoreHorizontal aria-hidden className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-auto min-w-48"
-        finalFocus={() => {
-          const restore = !keepFocusRef.current;
-          keepFocusRef.current = false;
-          return restore;
-        }}
-      >
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
         {items.map((item) => (
           <Fragment key={item.key}>
             {item.destructive ? <DropdownMenuSeparator /> : null}
@@ -485,10 +564,7 @@ export function RowMenu({
               className="gap-2.5 py-1.5"
               disabled={item.disabled}
               variant={item.destructive ? "destructive" : "default"}
-              onClick={() => {
-                keepFocusRef.current = Boolean(item.opensPopover);
-                item.onSelect(triggerRef.current);
-              }}
+              onClick={item.onSelect}
             >
               <item.icon aria-hidden />
               {item.label}

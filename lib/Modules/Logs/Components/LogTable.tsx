@@ -35,8 +35,12 @@ function editorHref(item: LogListItemDto): string | null {
   return `${base}/${item.objectId}`;
 }
 
+/** O nome da ação entra no meio da frase ("Ana editou página"). */
+export const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 /**
- * Linhas do Registro agrupadas por dia, no fuso do painel. Violeta e "via MCP" marcam o que um
+ * Frases do Registro agrupadas por dia, no fuso do painel. Violeta e "via MCP" marcam o que um
  * agente fez em nome da pessoa.
  */
 export function LogTable({
@@ -79,13 +83,13 @@ export function LogTable({
     <div className="grid gap-5">
       {days.map(({ day, items }) => (
         <section className="grid gap-2" key={day}>
-          <h2 className="text-muted-foreground text-sm font-medium">
+          <h3 className="text-muted-foreground text-sm font-medium">
             {day === today
               ? copy.today
               : day === yesterday
                 ? copy.yesterday
                 : day}
-          </h2>
+          </h3>
           <ul className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
             {items.map((item) => {
               const agent = item.source === "MCP";
@@ -94,41 +98,32 @@ export function LogTable({
               const date = new Date(item.createdAt);
               return (
                 <li
-                  className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 text-sm md:grid-cols-[4.5rem_minmax(0,14rem)_minmax(0,1fr)]"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm"
                   data-source={item.source}
                   data-testid="log-row"
                   key={item.id}
                 >
-                  <time
-                    className="text-muted-foreground tabular-nums"
-                    dateTime={
-                      Number.isNaN(date.getTime())
-                        ? undefined
-                        : date.toISOString()
-                    }
-                  >
-                    {formatPanelTime(item.createdAt, formatSettings, locale)}
-                  </time>
                   <span
+                    aria-hidden
                     className={cn(
-                      "flex min-w-0 items-center gap-1.5",
-                      agent && "text-agent",
+                      "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium uppercase",
+                      agent ? "bg-agent/12 text-agent" : "bg-muted",
                     )}
-                    title={
-                      item.actor.role
-                        ? (copy.roles[item.actor.role] ?? item.actor.role)
-                        : undefined
-                    }
                   >
-                    {agent ? (
-                      <Bot aria-hidden className="size-4 shrink-0" />
-                    ) : null}
-                    <span className="truncate">
-                      {agent ? viaAgent.replace("{name}", () => name) : name}
-                    </span>
+                    {agent ? <Bot className="size-4" /> : name.trim().charAt(0)}
                   </span>
-                  <span className="col-start-2 min-w-0 break-words md:col-auto">
-                    {copy.actionLabels[item.action] ?? item.action}{" "}
+                  <p className="min-w-0 flex-1 break-words">
+                    <span
+                      className="font-medium"
+                      title={
+                        item.actor.role
+                          ? (copy.roles[item.actor.role] ?? item.actor.role)
+                          : undefined
+                      }
+                    >
+                      {agent ? viaAgent.replace("{name}", () => name) : name}
+                    </span>{" "}
+                    {lowerFirst(copy.actionLabels[item.action] ?? item.action)}{" "}
                     {/* O alvo de Configurações é sempre o mesmo e já está no nome da ação. */}
                     {item.objectType === "SETTINGS" ? null : href ? (
                       <Link
@@ -140,7 +135,17 @@ export function LogTable({
                     ) : (
                       <span className="font-medium">{item.objectLabel}</span>
                     )}
-                  </span>
+                  </p>
+                  <time
+                    className="text-muted-foreground shrink-0 tabular-nums"
+                    dateTime={
+                      Number.isNaN(date.getTime())
+                        ? undefined
+                        : date.toISOString()
+                    }
+                  >
+                    {formatPanelTime(item.createdAt, formatSettings, locale)}
+                  </time>
                 </li>
               );
             })}

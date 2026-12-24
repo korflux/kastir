@@ -5,7 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { StatusToggle } from "@/components/Shared/StatusToggle";
 import { revisionRestoreBlockedReason } from "@/lib/Modules/Revisions/Components/RevisionCompareBar";
 import {
   fillRevisionCopy,
@@ -754,25 +753,5 @@ describe("useRevisionHistory", () => {
     const before = latest?.expandAllSignal ?? 0;
     act(() => latest?.expandAll());
     expect(latest?.expandAllSignal).toBe(before + 1);
-  });
-});
-
-describe("StatusToggle inert availability", () => {
-  it("stays visible and disabled when the resource was never published", () => {
-    const html = renderToStaticMarkup(
-      createElement(StatusToggle, {
-        appearance: "switch",
-        published: false,
-        publishedLabel: "Activated",
-        draftLabel: "Deactivated",
-        publishLabel: "Activate",
-        unpublishLabel: "Deactivate",
-        disabled: true,
-        onToggle: () => undefined,
-      }),
-    );
-    expect(html).toContain("Deactivated");
-    expect(html).toContain("disabled");
-    expect(html).toContain('aria-disabled="true"');
   });
 });

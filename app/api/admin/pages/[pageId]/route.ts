@@ -23,7 +23,7 @@ export async function GET(request: Request, context: RouteContext) {
 
   try {
     const { pageId } = await context.params;
-    const page = await pageService.getPage(pageId);
+    const page = await pageService.getPageForEditor(pageId);
     return NextResponse.json({ page });
   } catch (error) {
     return pageApiError(error);

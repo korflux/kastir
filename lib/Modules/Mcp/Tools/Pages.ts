@@ -488,7 +488,7 @@ export async function publishMcpPage(
 }
 
 /**
- * "Voltar ao ar" do switch do editor (POST /api/admin/pages/:id/activate):
+ * "Voltar ao ar" do painel (POST /api/admin/pages/:id/activate):
  * religa só a revisão já publicada, sem materializar o rascunho nem criar
  * versão. Complementa publish, que recusa com INVALID_STATE quando não há
  * alteração. Usa o escopo de publicação porque coloca conteúdo no ar, como

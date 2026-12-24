@@ -34,4 +34,9 @@ export type SnippetDto = {
   createdAt: string;
   updatedAt: string;
 };
-export type PageDto = { id: string; title: string; slug: string };
+export type PageDto = {
+  id: string;
+  title: string;
+  slug: string;
+  folder?: string | null;
+};

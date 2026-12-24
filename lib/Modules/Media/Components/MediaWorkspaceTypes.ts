@@ -38,21 +38,3 @@ export function mediaStatusLabel(
   if (status === "FAILED") return copy.failed;
   return copy.ready;
 }
-
-/** Monta o caminho hierárquico e interrompe ciclos defensivamente. */
-export function mediaFolderPath(
-  folderId: string,
-  folders: readonly FolderDto[],
-): string {
-  const parts: string[] = [];
-  let current = folders.find((folder) => folder.id === folderId) ?? null;
-  const seen = new Set<string>();
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    parts.unshift(current.name);
-    current = current.parentId
-      ? (folders.find((folder) => folder.id === current!.parentId) ?? null)
-      : null;
-  }
-  return parts.join(" / ") || folderId;
-}

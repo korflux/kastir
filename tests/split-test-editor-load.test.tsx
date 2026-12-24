@@ -5,10 +5,10 @@
  *
  * O editor tinha uma carga que o effect disparava sem guarda: sob Strict Mode (dev) a montagem
  * remontava o effect e a rede via DOIS `GET /api/admin/split-tests/<id>`, e a resposta de uma
- * carga antiga (outra campanha, outra montagem) podia sobrescrever o formulário atual. Agora a
+ * carga antiga (outra campanha, outra montagem) podia sobrescrever a tela atual. Agora a
  * carga é única (`load(isCurrent)`), no padrão do `CustomCodeEditor`. Provado no DOM, com o
  * servidor simulado em `requestJson`:
- *   - abrir o editor, também sob Strict Mode, faz um único GET da campanha e o form reflete a
+ *   - abrir o editor, também sob Strict Mode, faz um único GET da campanha e a tela reflete a
  *     resposta;
  *   - a falha da carga mostra o erro e o "Tentar de novo" refaz o pedido uma única vez;
  *   - a resposta atrasada de uma campanha anterior não sobrescreve a campanha atual.
@@ -129,11 +129,10 @@ async function flush() {
   }
 }
 
-const nameInput = () =>
-  host?.querySelector<HTMLInputElement>("#split-campaign-name") ?? null;
+const heading = () => host?.querySelector("h1")?.textContent;
 
 describe("SplitTestEditor: carga inicial da campanha (A2)", () => {
-  it("abrir o editor pede a campanha uma única vez, também sob Strict Mode, e o form reflete a resposta", async () => {
+  it("abrir o editor pede a campanha uma única vez, também sob Strict Mode, e a tela reflete a resposta", async () => {
     requestJsonMock.mockResolvedValue({
       campaign: campaignDto("campaign-a", "Campanha A"),
     });
@@ -141,8 +140,7 @@ describe("SplitTestEditor: carga inicial da campanha (A2)", () => {
     await mountEditor("campaign-a", true);
 
     expect(campaignGets("campaign-a")).toHaveLength(1);
-    expect(nameInput()?.value).toBe("Campanha A");
-    expect(host?.querySelector("h1")?.textContent).toBe("Campanha A");
+    expect(heading()).toBe("Campanha A");
   });
 
   it("a falha da carga mostra o erro e o Tentar de novo refaz o pedido uma única vez", async () => {
@@ -172,11 +170,11 @@ describe("SplitTestEditor: carga inicial da campanha (A2)", () => {
     await flush();
 
     expect(campaignGets("campaign-a")).toHaveLength(2);
-    expect(nameInput()?.value).toBe("Depois do retry");
+    expect(heading()).toBe("Depois do retry");
     expect(host?.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("resposta atrasada de uma campanha anterior não sobrescreve o form da campanha atual", async () => {
+  it("resposta atrasada de uma campanha anterior não sobrescreve a campanha atual", async () => {
     let resolveStale!: (value: unknown) => void;
     const stale = new Promise((resolve) => {
       resolveStale = resolve;
@@ -195,7 +193,7 @@ describe("SplitTestEditor: carga inicial da campanha (A2)", () => {
       root?.render(editorFor("campaign-b", false));
     });
     await flush();
-    expect(nameInput()?.value).toBe("Campanha B");
+    expect(heading()).toBe("Campanha B");
 
     await act(async () => {
       resolveStale({
@@ -204,8 +202,7 @@ describe("SplitTestEditor: carga inicial da campanha (A2)", () => {
     });
     await flush();
 
-    expect(nameInput()?.value).toBe("Campanha B");
-    expect(host?.querySelector("h1")?.textContent).toBe("Campanha B");
+    expect(heading()).toBe("Campanha B");
     expect(campaignGets("campaign-a")).toHaveLength(1);
     expect(campaignGets("campaign-b")).toHaveLength(1);
   });

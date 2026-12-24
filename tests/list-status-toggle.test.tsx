@@ -4,8 +4,7 @@
  * Fase 2, T5: pôr no ar e tirar do ar pelo menu `⋯` das listagens de Pages e Scripts segue a mesma regra do editor
  * (spec A12, C1, F9). Jornadas observáveis no DOM, com o servidor mockado em `requestJson`:
  * ligar publica o rascunho salvo; ativar só entra na recusa "sem alteração não publicada";
- * item nunca publicado é ligável; desligar pede confirmação e só então chama unpublish;
- * o StatusToggle, que segue nos editores, mantém a marcação.
+ * item nunca publicado é ligável; desligar pede confirmação e só então chama unpublish.
  */
 
 import {
@@ -78,86 +77,21 @@ vi.mock("@/components/Shared/ConfirmDialog", () => ({
       : null,
 }));
 
-vi.mock("@/lib/Modules/Pages/Components/PageQuickEditPopover", () => ({
-  PageQuickEditPopover: () => null,
-}));
-vi.mock(
-  "@/lib/Modules/CustomCode/Components/CustomCodeQuickEditPopover",
-  () => ({
-    CustomCodeQuickEditPopover: () => null,
-  }),
-);
-
-import { StatusToggle } from "@/components/Shared/StatusToggle";
 import { CustomCodeList } from "@/lib/Modules/CustomCode/Components/CustomCodeList";
 import { PagesWorkspace } from "@/lib/Modules/Pages/Components/PagesWorkspace";
 import { listCopyEn } from "@/lib/i18n/listCopy";
 import { getPanelDictionary, type PublishingCopy } from "@/lib/i18n/panel";
 
-import { chooseRowAction, contentRows, openRowMenu } from "./fixtures/rowMenu";
+import {
+  chooseRowAction,
+  chooseTab,
+  contentRows,
+  openRowMenu,
+} from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 const pagesCopy = dictionary.pages;
 const scriptsCopy = dictionary.customCode;
-
-/* -------------------------------------------------------------------------- */
-/* StatusToggle                                                                */
-/* -------------------------------------------------------------------------- */
-
-describe("StatusToggle", () => {
-  const base = {
-    appearance: "switch" as const,
-    publishedLabel: "Live",
-    draftLabel: "Offline",
-    publishLabel: "Put live",
-    unpublishLabel: "Take offline",
-    busyLabel: "Working",
-    onToggle: () => undefined,
-  };
-
-  // Marcação de referência: os editores consomem o switch e não devem mudar por causa das listas.
-  const TRACK_ON =
-    '<span aria-hidden="true" class="relative inline-flex h-[19px] w-10 shrink-0 items-center rounded-full transition-colors bg-brand"><span class="absolute top-1/2 size-[17px] -translate-y-1/2 rounded-full bg-white shadow transition-all left-[21px]"></span></span>';
-  const TRACK_OFF =
-    '<span aria-hidden="true" class="relative inline-flex h-[19px] w-10 shrink-0 items-center rounded-full transition-colors bg-muted"><span class="absolute top-1/2 size-[17px] -translate-y-1/2 rounded-full bg-white shadow transition-all left-0.5"></span></span>';
-  const BUTTON_CLASS =
-    "focus-visible:ring-ring/50 inline-flex min-h-8 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2";
-
-  it("renderiza a marcação de sempre nos três estados", () => {
-    expect(
-      renderToStaticMarkup(
-        createElement(StatusToggle, { ...base, published: true }),
-      ),
-    ).toBe(
-      `<button aria-checked="true" aria-disabled="false" aria-label="Take offline" class="${BUTTON_CLASS}" role="switch" type="button">${TRACK_ON}<span class="text-sm text-foreground">Live</span></button>`,
-    );
-    expect(
-      renderToStaticMarkup(
-        createElement(StatusToggle, { ...base, published: false }),
-      ),
-    ).toBe(
-      `<button aria-checked="false" aria-disabled="false" aria-label="Put live" class="${BUTTON_CLASS}" role="switch" type="button">${TRACK_OFF}<span class="text-sm text-muted-foreground">Offline</span></button>`,
-    );
-    expect(
-      renderToStaticMarkup(
-        createElement(StatusToggle, { ...base, published: false, busy: true }),
-      ),
-    ).toBe(
-      `<button aria-checked="false" aria-disabled="true" aria-label="Put live" class="${BUTTON_CLASS} opacity-60" disabled="" role="switch" type="button">${TRACK_OFF}<span class="text-sm text-muted-foreground">Working</span></button>`,
-    );
-    expect(
-      renderToStaticMarkup(
-        createElement(StatusToggle, {
-          ...base,
-          published: false,
-          disabled: true,
-        }),
-      ),
-    ).toBe(
-      `<button aria-checked="false" aria-disabled="true" aria-label="Put live" class="${BUTTON_CLASS} opacity-60" disabled="" role="switch" type="button">${TRACK_OFF}<span class="text-sm text-muted-foreground">Offline</span></button>`,
-    );
-  });
-});
 
 /* -------------------------------------------------------------------------- */
 /* Apoio das jornadas das listagens                                            */
@@ -408,7 +342,7 @@ describe.each(scenarios)(
   (scenario) => {
     const { copy } = scenario;
     const noticeText = (container: HTMLElement) =>
-      container.querySelector('[role="status"]')?.textContent ?? "";
+      byTestId(container, "notice")?.textContent ?? "";
 
     it("o selo mostra o estado e o menu oferece só a ação que cabe a cada linha", async () => {
       scenario.install();
@@ -586,8 +520,9 @@ describe.each(["en", "pt-BR"] as const)(
             name: "Script A",
             location: "HEADER",
             priority: 1,
-            status: "DRAFT",
-            publishedRevisionId: null,
+            // No ar: é o caso em que a lixeira ainda pergunta antes.
+            status: "PUBLISHED",
+            publishedRevisionId: "rev-1",
             createdAt: "2026-08-10T00:00:00.000Z",
             deletedAt: url.includes("trash=1")
               ? "2026-08-11T00:00:00.000Z"
@@ -629,11 +564,7 @@ describe.each(["en", "pt-BR"] as const)(
       installList();
       const container = await mountList();
 
-      // Entra na lixeira pela aba.
-      const toggle =
-        container.querySelector<HTMLButtonElement>('[data-tab="trash"]');
-      expect(toggle).not.toBeNull();
-      await click(toggle!);
+      await chooseTab(container, "trash");
       await act(async () => {
         await new Promise((resolve) => window.setTimeout(resolve, 260));
       });

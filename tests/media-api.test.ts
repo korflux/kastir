@@ -28,6 +28,7 @@ vi.mock("@/lib/Modules/Media/Service", () => ({
     uploadMany,
     updateMetadata,
     convertToWebp,
+    getMedia,
   },
 }));
 vi.mock("@/lib/Modules/Media/FolderService", () => ({
@@ -37,7 +38,18 @@ vi.mock("@/lib/Modules/Media/FolderService", () => ({
   },
 }));
 
+const { countMediaByFolder, findMediaUses, getMedia } = vi.hoisted(() => ({
+  countMediaByFolder: vi.fn(async () => ({ base: 3 })),
+  findMediaUses: vi.fn(async () => []),
+  getMedia: vi.fn(async (id: string) => ({ id })),
+}));
+vi.mock("@/lib/Modules/Media/Usage", () => ({
+  countMediaByFolder,
+  findMediaUses,
+}));
+
 import { GET, POST } from "@/app/api/admin/media/route";
+import { GET as usageGet } from "@/app/api/admin/media/[mediaId]/usage/route";
 import { PATCH } from "@/app/api/admin/media/[mediaId]/route";
 import { POST as convertPost } from "@/app/api/admin/media/[mediaId]/convert/route";
 import { POST as createFolderPost } from "@/app/api/admin/media/folders/route";
@@ -73,6 +85,18 @@ describe("admin media API", () => {
     const response = await GET(new Request("http://localhost/api/admin/media"));
 
     expect(response.status).toBe(401);
+  });
+
+  it("reports where a file is used only to a signed-in user", async () => {
+    const request = new Request("http://localhost/api/admin/media/m-1/usage");
+    getSession.mockResolvedValue(null);
+    expect((await usageGet(request, routeContext("m-1"))).status).toBe(401);
+    expect(findMediaUses).not.toHaveBeenCalled();
+
+    getSession.mockResolvedValue({ user: { id: "user-id", role: "EDITOR" } });
+    const response = await usageGet(request, routeContext("m-1"));
+    expect(await response.json()).toEqual({ uses: [] });
+    expect(findMediaUses).toHaveBeenCalledWith("m-1");
   });
 
   it("lists media and folders with safe query filters", async () => {
@@ -119,6 +143,7 @@ describe("admin media API", () => {
     await expect(response.json()).resolves.toEqual({
       media: [{ id: "m1" }],
       folders: [],
+      folderCounts: { base: 3 },
       total: 9,
       page: 1,
       pageSize: 8,

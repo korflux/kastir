@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Rodapé do menu do painel: Ver site, Notificações e a conta (perfil, tema, itens do menu, sair).
+ * Rodapé do menu do painel, em uma linha: a conta (perfil, tema, itens do menu, versão, sair) e, em
+ * ícone, Notificações e Ver site.
  *
  * Fonte única dessas ações: o `Sidebar` (de `lg` em diante) o mostra embaixo e o diálogo "Mais" da
  * `BottomNav` (abaixo de `lg`) o repete, porque o celular não tem outra casca para elas.
@@ -10,7 +11,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { ChevronsUpDown, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -32,7 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PanelIcon } from "@/components/Shared/PanelIcons";
 import { sideRowClass } from "@/components/Shared/sideRow";
@@ -44,6 +45,9 @@ import type { EffectiveRole } from "@/lib/Modules/Panel/Types";
 import type { PanelDictionary } from "@/lib/i18n/panel";
 import type { PanelFormatSettings } from "@/lib/Modules/Settings/format";
 import { cn } from "@/lib/utils";
+import packageJson from "@/package.json";
+
+export const PANEL_RELEASES_URL = "https://github.com/korflux/kastir/releases";
 
 export type AccountMenuProps = {
   dictionary: PanelDictionary;
@@ -55,17 +59,13 @@ export type AccountMenuProps = {
 };
 
 export function AccountMenu({
-  collapsed = false,
   dictionary,
   initialUnreadCount,
   locale,
   formatSettings,
   role,
   user,
-}: AccountMenuProps & {
-  /** Só ícones: o menu lateral recolhido dos editores. */
-  collapsed?: boolean;
-}) {
+}: AccountMenuProps) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(
@@ -80,7 +80,10 @@ export function AccountMenu({
   const [profileStatus, setProfileStatus] = useState<string | null>(null);
   const isDark = mounted && resolvedTheme === "dark";
   const { hiddenKeys, toggleKey } = useMenuVisibility();
-  const roleItems = visibleMenuItems(role);
+  // Equipe está dentro de Configurações: não é item do menu para esconder.
+  const roleItems = visibleMenuItems(role).filter(
+    (item) => item.key !== "users",
+  );
   const siteItem = roleItems.find((item) => item.key === "home");
 
   async function handleProfileSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -118,32 +121,13 @@ export function AccountMenu({
   }
 
   return (
-    <div className="grid gap-0.5">
-      {siteItem && !hiddenKeys.includes("home") ? (
-        <Link
-          aria-label={dictionary.menu.home}
-          className={sideRowClass({ collapsed })}
-          href={siteItem.href}
-          title={collapsed ? dictionary.menu.home : undefined}
-        >
-          <ExternalLink aria-hidden className="size-4 shrink-0" />
-          {collapsed ? null : <span>{dictionary.menu.home}</span>}
-        </Link>
-      ) : null}
-      <NotificationBell
-        buttonClassName={sideRowClass({ collapsed })}
-        copy={dictionary.notifications}
-        formatSettings={formatSettings}
-        initialUnreadCount={initialUnreadCount}
-        label={collapsed ? undefined : dictionary.shell.notifications}
-        locale={locale}
-      />
+    <div className="flex items-center gap-0.5">
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`${dictionary.shell.profile}: ${name}`}
           render={
             <Button
-              className={cn(sideRowClass({ collapsed }), "h-11 px-2")}
+              className={cn(sideRowClass(), "h-11 min-w-0 flex-1 gap-2 px-2")}
               variant="ghost"
             />
           }
@@ -153,17 +137,7 @@ export function AccountMenu({
               {initials(name)}
             </AvatarFallback>
           </Avatar>
-          {collapsed ? null : (
-            <>
-              <span className="grid min-w-0 flex-1 text-left leading-tight">
-                <span className="text-foreground truncate">{name}</span>
-                <span className="text-xs">
-                  {dictionary.profile.roles[role]}
-                </span>
-              </span>
-              <ChevronsUpDown aria-hidden className="size-3.5 opacity-70" />
-            </>
-          )}
+          <span className="truncate">{name}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-52" side="top">
           <DropdownMenuGroup>
@@ -186,11 +160,38 @@ export function AccountMenu({
           <DropdownMenuItem onClick={() => setMenuCustomizeOpen(true)}>
             {dictionary.shell.customizeMenu}
           </DropdownMenuItem>
+          <DropdownMenuItem
+            render={
+              <a href={PANEL_RELEASES_URL} rel="noreferrer" target="_blank" />
+            }
+          >
+            <span>
+              {dictionary.footer.version}{" "}
+              <span data-testid="panel-version">{packageJson.version}</span>
+            </span>
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={handleLogout}>
             {dictionary.profile.logout}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <NotificationBell
+        copy={dictionary.notifications}
+        formatSettings={formatSettings}
+        initialUnreadCount={initialUnreadCount}
+        locale={locale}
+      />
+      {siteItem && !hiddenKeys.includes("home") ? (
+        <Link
+          aria-label={dictionary.menu.home}
+          className={buttonVariants({ size: "icon", variant: "ghost" })}
+          data-tip={dictionary.menu.home}
+          href={siteItem.href}
+        >
+          <ExternalLink aria-hidden className="size-4" />
+        </Link>
+      ) : null}
 
       {/* Toggle de abas do menu — preferência localStorage, não permissão. */}
       <Dialog onOpenChange={setMenuCustomizeOpen} open={menuCustomizeOpen}>

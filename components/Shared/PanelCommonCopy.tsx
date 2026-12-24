@@ -6,7 +6,7 @@ import type { PanelDictionary } from "@/lib/i18n/panel";
 
 /**
  * Textos comuns do painel (`PanelDictionary["common"]`) para componentes compartilhados que
- * aparecem em vários módulos (Details, marca de obrigatório, seletor de mídia). O layout do
+ * aparecem em vários módulos (marca de obrigatório, seletor de mídia, listas). O layout do
  * painel injeta a seção no idioma configurado, e os componentes leem por `usePanelCommonCopy`
  * em vez de receber o texto por props em cada tela.
  *

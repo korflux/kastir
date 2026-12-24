@@ -6,8 +6,10 @@ import {
   findMenuItemForPath,
   groupSideNav,
   isEditorPath,
+  isSettingsAreaPath,
   sideNavKeyForPath,
   partitionBottomNav,
+  settingsEntry,
   toEffectiveRole,
   visibleMenuItems,
 } from "@/lib/Modules/Panel/Permissions";
@@ -49,6 +51,21 @@ describe("side menu", () => {
     expect(sideNavKeyForPath("/admin/settings/backup")).toBe("settings");
     expect(sideNavKeyForPath("/admin/pages/abc")).toBe("pages");
     expect(sideNavKeyForPath("/admin/unknown")).toBeUndefined();
+  });
+
+  it("offers one settings entry, on a screen the role can open", () => {
+    expect(settingsEntry("MASTER")?.href).toBe("/admin/settings");
+    expect(settingsEntry("ADMIN")?.href).toBe("/admin/settings");
+    expect(settingsEntry("EDITOR")?.href).toBe("/admin/settings/connections");
+    expect(isSettingsAreaPath("/admin/users")).toBe(true);
+    expect(isSettingsAreaPath("/admin/settings/logs")).toBe(true);
+    expect(isSettingsAreaPath("/admin/usersx")).toBe(false);
+  });
+
+  it("keeps the team reachable even when an old preference hides it", () => {
+    expect(
+      groupSideNav("MASTER", ["users"]).system.map((item) => item.key),
+    ).toContain("users");
   });
 
   it("recognizes only content editors as editor routes", () => {

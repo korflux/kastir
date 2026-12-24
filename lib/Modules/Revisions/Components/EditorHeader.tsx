@@ -1,391 +1,488 @@
 "use client";
 
 /**
- * Cabeçalho compartilhado dos editores de Pages e Scripts (fase 2: versões e publicação).
+ * Peças de tela dos editores de Páginas e Scripts, que só diferem nos dados e no menu:
  *
- * Seções deste arquivo:
- *   1. Tipos públicos (`EditorHeaderCopy`, `EditorHeaderBusy`).
- *   2. `EditorHeader`: título, switch No ar / Fora do ar, indicador "Não salvo", botão
- *      principal, menu ⋯, motivos de controle indisponível, dica de pausa e faixa de
- *      "alterações salvas ainda não no ar".
- *   3. `EditorFeedback`: faixa de erro e faixa de resultado (com ação opcional, ex.: Desfazer).
+ *   1. `EditorHeader`: a barra única (voltar, nome, estado | Código ou Página | salvar, publicar, `⋯`).
+ *   2. `EditorFeedback`: faixa de erro e aviso de resultado (com ação opcional, como Desfazer).
+ *   3. `EditorComparison`: a versão comparada com o rascunho, no lugar do código.
+ *   4. `VersionsDialog` e `EditorDialog`: o que é ocasional abre em diálogo.
  *
- * É apresentacional: não decide nada. Quem decide (rótulo, habilitação, itens do menu, motivos,
- * faixa) é `getEditorHeaderState` (revisionEditorState.ts); quem fala com o servidor é o
- * editor dono, que reage a `onPrimary`, `onToggle` e `onMenuAction`. Por isso Pages e Scripts
- * montam o mesmo componente e só diferem no dicionário (`dictionary.publishing`), em
- * `canPreview` (entra no estado, não aqui) e no botão Excluir (`trailing`).
- *
- * Contrato de uso (T3 Pages, T4 Scripts):
- *   <EditorHeader
- *     copy={dictionary.publishing}
- *     state={getEditorHeaderState({ ..., canPreview })}
- *     title={nome}
- *     versionInfo={texto pronto da 1ª linha do menu}
- *     busy={operação em andamento}
- *     workingLabel={dictionary.working}
- *     onPrimary / onToggle / onMenuAction
- *     trailing={<Button destrutivo Excluir />}
- *   />
+ * São apresentacionais: o que aparece vem de `getEditorHeaderState` e quem fala com o servidor é o
+ * editor dono.
  */
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { ArrowLeft, Code2, Eye, Settings2 } from "lucide-react";
 
-import { useId } from "react";
-import { ExternalLink, MoreHorizontal } from "lucide-react";
-
-import { StatusToggle } from "@/components/Shared/StatusToggle";
-import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  AgentMark,
+  RowMenu,
+  StatePill,
+  type RowMenuItem,
+} from "@/components/Shared/ContentList";
+import type { ListRowState } from "@/components/Shared/listTabs";
+import { NoticeToast } from "@/components/Shared/NoticeToast";
+import { usePanelCommonCopy } from "@/components/Shared/PanelCommonCopy";
+import type { NoticeAction } from "@/components/Shared/useDismissibleNotice";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  PreviewDeviceToggle,
+  type PreviewDevice,
+} from "@/lib/Modules/Pages/Components/PagePreview";
+import { RevisionCompareBar } from "@/lib/Modules/Revisions/Components/RevisionCompareBar";
+import { RevisionDiffPane } from "@/lib/Modules/Revisions/Components/RevisionDiffPane";
+import {
+  fillRevisionCopy,
+  RevisionHistoryPanel,
+  revisionShortId,
+  type RevisionHistoryItem,
+} from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import type {
+  DraftRowKey,
   EditorHeaderState,
-  HeaderMenuItem,
-  HeaderReasonKey,
 } from "@/lib/Modules/Revisions/Components/revisionEditorState";
-import type { PublishingCopy } from "@/lib/i18n/panel";
+import type { RevisionFieldChange } from "@/lib/Modules/Revisions/Components/revisionFieldChanges";
+import type { useRevisionHistory } from "@/lib/Modules/Revisions/Components/useRevisionHistory";
+import { editorCopyEn } from "@/lib/i18n/editorCopy";
+import type { PanelDictionary, PublishingCopy } from "@/lib/i18n/panel";
 import { cn } from "@/lib/utils";
 
-/* -------------------------------------------------------------------------- */
-/* 1. Tipos públicos                                                           */
-/* -------------------------------------------------------------------------- */
+/** Textos dos editores no idioma do painel; em teste isolado, inglês. */
+export const useEditorCopy = () => usePanelCommonCopy()?.editor ?? editorCopyEn;
 
-/**
- * Textos do cabeçalho: o bloco `publishing` do módulo (`pages.publishing` ou
- * `customCode.publishing`). Pré-visualizar existe só em Pages, por isso os dois campos são
- * opcionais aqui e o item só aparece quando o estado o lista (`canPreview`).
- */
-export type EditorHeaderCopy = PublishingCopy & {
-  menuPreview?: string;
-  menuPreviewHint?: string;
+/** Código, ou a página como ele a mostra agora. */
+export type EditorMode = "code" | "page";
+
+/** Tamanho de tela da prévia e modo da área principal. */
+export type EditorView = {
+  mode: EditorMode;
+  onMode: (mode: EditorMode) => void;
+  device: PreviewDevice;
+  onDevice: (device: PreviewDevice) => void;
 };
 
 /**
- * Operação do servidor em andamento, refletida nos controles (todos ficam inertes enquanto
- * houver uma): `saving` e `publishing` trocam o rótulo do botão principal; `turningOn` e
- * `turningOff` põem o switch em estado ocupado; `other` (pré-visualizar, desfazer, excluir)
- * só trava os controles.
+ * Operação em andamento: `saving` e `publishing` trocam o texto do botão; `other` só trava. Com
+ * qualquer uma, todos os controles ficam inertes (anti clique duplo).
  */
-export type EditorHeaderBusy =
-  "saving" | "publishing" | "turningOn" | "turningOff" | "other" | null;
+export type EditorHeaderBusy = "saving" | "publishing" | "other" | null;
 
 /* -------------------------------------------------------------------------- */
-/* 2. Cabeçalho                                                                */
+/* 1. Barra                                                                    */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Cabeçalho do editor: título, switch No ar / Fora do ar, indicador "Não salvo", botão principal,
- * menu ⋯ e, abaixo, a faixa de "alterações salvas ainda não no ar". Renderiza só o que `state`
- * manda mostrar e habilitar; os cliques saem por `onPrimary`, `onToggle` e `onMenuAction`. Com
- * qualquer operação em andamento (`busy`) todos os controles ficam inertes (anti clique duplo).
+ * Barra única do editor. "Salvar" e "Publicar" só existem quando há o que salvar ou publicar. No
+ * celular a troca Código/Página desce para uma segunda linha e o tamanho de tela some.
  */
 export function EditorHeader({
-  copy,
-  state,
-  title,
-  versionInfo,
+  back,
   busy = null,
-  workingLabel,
-  onPrimary,
-  onToggle,
-  onMenuAction,
-  trailing,
+  copy,
+  dataHint,
+  menu,
+  name,
+  onData,
+  onPublish,
+  onSave,
+  row,
+  state,
+  view,
+  viewer,
 }: {
-  copy: EditorHeaderCopy;
-  /** Saída de `getEditorHeaderState`: tudo que o cabeçalho mostra e habilita. */
-  state: EditorHeaderState;
-  /** Texto do h1 (nome do item, ou o rótulo de "novo"). */
-  title: string;
-  /** Primeira linha do menu ⋯ já preenchida ("Versão no ar: <data> · <autor>" etc.). */
-  versionInfo: string;
+  back: { href: string; label: string };
   busy?: EditorHeaderBusy;
-  /** Rótulo genérico de ocupado (`dictionary.working`), usado no switch ao tirar do ar. */
-  workingLabel: string;
-  /** Clique no botão principal (Salvar, Salvar e publicar ou Criar, conforme `state.primary`). */
-  onPrimary: () => void;
-  /** Clique no switch: o editor decide entre ligar (salvar e publicar) e pedir confirmação. */
-  onToggle: () => void;
-  /** Clique num item do menu ⋯ (só os listados em `state.menu.items`). */
-  onMenuAction: (item: HeaderMenuItem) => void;
-  /** Destrutivo (Excluir): fica sozinho na ponta direita, separado das demais ações (lei E/D). */
-  trailing?: React.ReactNode;
+  copy: PublishingCopy;
+  /** Dica do nome: o que o diálogo de dados muda. */
+  dataHint: string;
+  menu: RowMenuItem[];
+  name: string;
+  onData: () => void;
+  onPublish: () => void;
+  onSave: () => void;
+  /** Situação do item, na mesma leitura das listas. */
+  row: ListRowState;
+  /** Saída de `getEditorHeaderState`. */
+  state: EditorHeaderState;
+  view: EditorView;
+  viewer: PanelDictionary["pages"]["viewer"];
 }) {
-  const reasonsId = useId();
-  const pausedHintId = useId();
+  const labels = useEditorCopy();
   const inert = busy !== null;
-  const primaryLabel =
-    busy === "saving"
-      ? copy.buttonSaving
-      : busy === "publishing"
-        ? copy.buttonPublishing
-        : copy[state.primary.label];
-
-  // Motivos de controle indisponível, sem repetir o mesmo texto (o formulário inválido bloqueia
-  // o switch e o botão ao mesmo tempo). A pausa da comparação tem a própria dica, ao lado do
-  // título, então não entra aqui.
-  const reasons = [
-    ...new Set(
-      [
-        state.primary.disabledReason,
-        state.switch.disabledReason,
-        state.menu.disabledReason,
-      ].filter(
-        (key): key is Exclude<HeaderReasonKey, "reasonInspecting"> =>
-          key !== null && key !== "reasonInspecting",
-      ),
-    ),
-  ];
-
-  /** Controle indisponível aponta para o motivo visível: a dica de pausa ou a linha de motivos. */
-  const describedBy = (enabled: boolean) =>
-    enabled
-      ? undefined
-      : state.showPausedHint
-        ? pausedHintId
-        : reasons.length
-          ? reasonsId
-          : undefined;
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {/* Esquerda: onde o item está (título → switch → dica de pausa). */}
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h1 className="text-foreground max-w-full min-w-0 truncate text-xl font-medium tracking-tight md:text-2xl">
-            {title}
-          </h1>
-          <StatusToggle
-            appearance="switch"
-            busy={busy === "turningOn" || busy === "turningOff"}
-            busyLabel={
-              busy === "turningOn" ? copy.buttonPublishing : workingLabel
-            }
-            disabled={!state.switch.enabled || inert}
-            draftLabel={copy[state.switch.label]}
-            published={state.switch.on}
-            publishedLabel={copy.switchLive}
-            publishLabel={copy.switchTurnOn}
-            unpublishLabel={copy.switchTurnOff}
-            onToggle={onToggle}
-          />
-          {state.showPausedHint ? (
-            <span
-              className="text-muted-foreground text-xs"
-              data-testid="editor-paused-hint"
-              id={pausedHintId}
-            >
-              {copy.reasonInspecting}
-            </span>
-          ) : null}
-        </div>
-
-        {/* Direita: o que falta salvar → ação principal → ações raras → destrutivo. */}
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:basis-full">
-          {reasons.length ? (
-            <span
-              className="text-muted-foreground max-w-xs text-xs max-sm:max-w-none max-sm:basis-full"
-              data-testid="editor-header-reasons"
-              id={reasonsId}
-            >
-              {reasons.map((key) => (
-                <span className="mr-1.5" data-reason={key} key={key}>
-                  {copy[key]}
-                </span>
-              ))}
-            </span>
-          ) : null}
-
-          {state.showUnsavedIndicator ? (
-            <span
-              className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
-              data-testid="editor-unsaved-indicator"
-            >
-              <span
-                aria-hidden
-                className="bg-foreground size-1.5 shrink-0 rounded-full"
-              />
-              {/* No mobile só o ponto aparece; o texto segue como nome acessível. */}
-              <span className="max-sm:sr-only">{copy.unsavedIndicator}</span>
-            </span>
-          ) : null}
-
-          <Button
-            aria-describedby={describedBy(state.primary.enabled)}
-            data-testid="editor-primary-action"
-            disabled={!state.primary.enabled || inert}
-            size="sm"
+    <header className="border-border bg-card grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Link
+          aria-label={back.label}
+          className={buttonVariants({ size: "icon", variant: "ghost" })}
+          data-tip={back.label}
+          href={back.href}
+        >
+          <ArrowLeft aria-hidden />
+        </Link>
+        <h1 className="min-w-0">
+          <button
+            aria-label={`${name}: ${dataHint}`}
+            className="hover:bg-muted focus-visible:ring-ring/50 flex h-8 max-w-full items-center gap-1.5 rounded-lg px-2 text-sm font-semibold outline-none focus-visible:ring-3 disabled:opacity-60"
+            data-testid="editor-data"
+            data-tip={dataHint}
+            disabled={state.paused || inert}
             type="button"
-            variant="go"
-            onClick={onPrimary}
+            onClick={onData}
           >
-            {primaryLabel}
-          </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-describedby={describedBy(state.menu.enabled)}
-              aria-label={copy.moreActions}
-              data-testid="editor-more-actions"
-              disabled={!state.menu.enabled || inert}
-              render={
-                <Button
-                  size="icon-sm"
-                  title={copy.moreActions}
-                  variant="ghost"
-                />
-              }
-            >
-              <MoreHorizontal aria-hidden className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-72">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel data-testid="editor-version-info">
-                  {versionInfo}
-                </DropdownMenuLabel>
-              </DropdownMenuGroup>
-              {state.menu.items.length ? <DropdownMenuSeparator /> : null}
-              {state.menu.items.map((item) => (
-                <HeaderMenuEntry
-                  copy={copy}
-                  item={item}
-                  key={item}
-                  onSelect={() => onMenuAction(item)}
-                />
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {trailing ? (
-            <>
-              <span
-                aria-hidden
-                className="bg-border mx-1 h-5 w-px max-sm:hidden"
-              />
-              {trailing}
-            </>
-          ) : null}
-        </div>
+            <span className="truncate">{name}</span>
+            <Settings2
+              aria-hidden
+              className="text-muted-foreground size-4 shrink-0"
+            />
+          </button>
+        </h1>
+        <span
+          className="flex shrink-0 items-center gap-1.5 max-md:sr-only"
+          data-testid="editor-state"
+        >
+          <StatePill
+            busyLabel={state.unsaved ? labels.unsaved : undefined}
+            row={row}
+          />
+          {row.agent ? <AgentMark /> : null}
+        </span>
       </div>
 
-      {state.showPendingBanner ? (
-        <p
-          className="border-border bg-muted rounded-lg border px-3 py-2 text-sm"
-          data-testid="editor-pending-banner"
-          role="note"
+      {state.paused ? (
+        <span
+          className="text-muted-foreground text-xs max-md:order-last max-md:col-span-2"
+          data-testid="editor-paused-hint"
         >
-          {copy.pendingBanner}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** Item do menu ⋯: rótulo e uma linha de ajuda em texto muted logo abaixo. */
-function HeaderMenuEntry({
-  copy,
-  item,
-  onSelect,
-}: {
-  copy: EditorHeaderCopy;
-  item: HeaderMenuItem;
-  onSelect: () => void;
-}) {
-  const label =
-    item === "preview" ? copy.menuPreview : copy.menuSaveWithoutPublishing;
-  const hint =
-    item === "preview"
-      ? copy.menuPreviewHint
-      : copy.menuSaveWithoutPublishingHint;
-  // Item que o dicionário do módulo não define (Scripts não tem Pré-visualizar) nunca renderiza.
-  if (!label) return null;
-
-  return (
-    <DropdownMenuItem
-      className="flex-col items-stretch gap-0.5 py-1.5"
-      data-testid={`editor-menu-${item}`}
-      onClick={onSelect}
-    >
-      <span className="flex items-center justify-between gap-2">
-        {label}
-        {item === "preview" ? (
-          <ExternalLink
-            aria-hidden
-            className="text-muted-foreground size-3.5"
-          />
-        ) : null}
-      </span>
-      {hint ? (
-        <span className="text-muted-foreground text-xs leading-snug">
-          {hint}
+          {copy.reasonInspecting}
         </span>
-      ) : null}
-    </DropdownMenuItem>
+      ) : (
+        <div
+          aria-label={viewer.modeLabel}
+          className="bg-muted flex rounded-lg p-0.5 max-md:order-last max-md:col-span-2"
+          role="group"
+        >
+          {(
+            [
+              ["code", Code2],
+              ["page", Eye],
+            ] as const
+          ).map(([key, Icon]) => (
+            <Button
+              aria-pressed={view.mode === key}
+              className={cn(
+                "max-md:flex-1",
+                view.mode === key && "bg-card hover:bg-card shadow-sm",
+              )}
+              data-testid={`editor-mode-${key}`}
+              key={key}
+              size="sm"
+              type="button"
+              variant="ghost"
+              onClick={() => view.onMode(key)}
+            >
+              <Icon aria-hidden />
+              {viewer[key]}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-1.5">
+        {view.mode === "page" && !state.paused ? (
+          <div className="mr-1 max-md:hidden">
+            <PreviewDeviceToggle
+              copy={viewer}
+              device={view.device}
+              onChange={view.onDevice}
+            />
+          </div>
+        ) : null}
+        {state.canSave ? (
+          <Button
+            data-testid="editor-save"
+            disabled={inert || state.paused}
+            type="button"
+            variant="outline"
+            onClick={onSave}
+          >
+            {busy === "saving" ? copy.buttonSaving : labels.save}
+          </Button>
+        ) : null}
+        {state.canPublish ? (
+          <Button
+            data-testid="editor-publish"
+            disabled={inert || state.paused}
+            type="button"
+            variant="go"
+            onClick={onPublish}
+          >
+            {busy === "publishing" ? copy.buttonPublishing : labels.publish}
+          </Button>
+        ) : null}
+        {menu.length ? (
+          <fieldset
+            className="contents"
+            data-testid="editor-menu"
+            disabled={inert || state.paused}
+          >
+            <RowMenu
+              items={menu.map((item) => ({
+                ...item,
+                disabled: item.disabled || inert || state.paused,
+              }))}
+              label={copy.moreActions}
+              name={name}
+            />
+          </fieldset>
+        ) : null}
+      </div>
+    </header>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* 3. Faixas de erro e de resultado                                            */
+/* 2. Erro e resultado                                                         */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Faixas de feedback do editor, compartilhadas por Pages e Scripts: erro (`role="alert"`, fica
- * até o próximo clique) e resultado (`role="status"`, some sozinha via `useDismissibleNotice`).
- * O resultado pode carregar UMA ação (ex.: Desfazer após restaurar); `actionBusy` troca o rótulo
- * por `actionBusyLabel` ("Desfazendo…") e trava o botão enquanto a ação roda. O texto já chega
- * pronto: quem decide o que dizer (ex.: "Salvo e publicado" vs "O ar já está com esta versão")
- * é o editor dono, para o aviso descrever o resultado real.
+ * Erro numa faixa sob a barra (fica até a próxima ação) e resultado no aviso flutuante, que some
+ * sozinho. O texto já chega pronto: quem descreve o que aconteceu é o editor dono.
  */
 export function EditorFeedback({
+  action = null,
+  busy = false,
+  closeLabel,
   error,
   notice,
-  action,
-  actionBusy = false,
-  actionBusyLabel,
+  onClose,
 }: {
+  action?: NoticeAction | null;
+  /** Operação em curso: a ação do aviso não dispara de novo. */
+  busy?: boolean;
+  closeLabel: string;
   error: string | null;
   notice: string | null;
-  action?: { label: string; onAction: () => void } | null;
-  actionBusy?: boolean;
-  actionBusyLabel?: string;
+  onClose: () => void;
 }) {
   return (
     <>
       {error ? (
         <div
-          className="border-destructive/40 bg-destructive/10 text-destructive shrink-0 rounded-lg border px-3 py-2 text-sm"
+          className="border-destructive/40 bg-destructive/10 text-destructive shrink-0 border-b px-4 py-2 text-sm"
           role="alert"
         >
           {error}
         </div>
       ) : null}
-      {notice ? (
-        <div
-          className={cn(
-            "border-primary/30 bg-primary/5 text-primary shrink-0 rounded-lg border px-3 py-2 text-sm",
-            action && "flex flex-wrap items-center justify-between gap-2",
-          )}
-          role="status"
-        >
-          <span>{notice}</span>
-          {action ? (
-            <Button
-              data-testid="editor-notice-action"
-              disabled={actionBusy}
-              size="xs"
-              type="button"
-              variant="ghost"
-              onClick={action.onAction}
-            >
-              {actionBusy && actionBusyLabel ? actionBusyLabel : action.label}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <NoticeToast
+        action={busy ? null : action}
+        closeLabel={closeLabel}
+        notice={notice}
+        onClose={onClose}
+      />
     </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3 e 4. Versões                                                              */
+/* -------------------------------------------------------------------------- */
+
+type History = Omit<
+  ReturnType<typeof useRevisionHistory>,
+  "version" | "restore"
+>;
+
+/**
+ * Comparação rascunho → versão no lugar do código. O erro do histórico aparece aqui também, porque o
+ * diálogo Versões já fechou quando a pessoa restaura.
+ */
+export function EditorComparison({
+  copy,
+  dirty,
+  draftFingerprint,
+  draftState,
+  fieldChanges,
+  formatDateTime,
+  history,
+  live,
+  onRestore,
+}: {
+  copy: PanelDictionary["revisions"];
+  dirty: boolean;
+  draftFingerprint: string;
+  draftState: DraftRowKey;
+  fieldChanges: RevisionFieldChange[];
+  formatDateTime: (value: string) => string;
+  history: History;
+  live: boolean;
+  onRestore: (target: RevisionHistoryItem) => Promise<void>;
+}) {
+  const { selected } = history;
+  const failure = history.conflict ? copy.conflict : history.errorMessage;
+  return (
+    // No celular a comparação inteira rola; em tela grande só o código rola.
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
+      {failure ? (
+        <p
+          className="text-destructive border-border shrink-0 border-b px-3 py-2 text-sm"
+          role="alert"
+        >
+          {failure}
+        </p>
+      ) : null}
+      {selected ? (
+        <RevisionCompareBar
+          busy={history.busy}
+          copy={copy}
+          dirty={dirty}
+          draftFingerprint={draftFingerprint}
+          fieldChanges={fieldChanges}
+          formatDateTime={formatDateTime}
+          lines={history.diffLines}
+          live={live}
+          replacesUnpublished={draftState === "draftUnpublished"}
+          target={selected}
+          onBack={history.closeView}
+          onExpandAll={history.expandAll}
+          onRestore={() => onRestore(selected)}
+        />
+      ) : null}
+      <div className="h-96 shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
+        <RevisionDiffPane
+          ariaLabel={copy.versionCode}
+          emptyLabel={copy.noDifference}
+          expandAllSignal={history.expandAllSignal}
+          foldedLabel={copy.foldedLines}
+          footer={
+            selected
+              ? fillRevisionCopy(copy.readOnlyFooter, {
+                  code: revisionShortId(selected.fingerprint),
+                  author: selected.authorName,
+                })
+              : undefined
+          }
+          lines={history.diffLines}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Histórico de versões. Escolher uma abre a comparação; quem usa fecha o diálogo quando ela carrega. */
+export function VersionsDialog({
+  busy,
+  closeLabel,
+  content,
+  copy,
+  draftState,
+  draftUpdatedAt,
+  footer,
+  formatDateTime,
+  history,
+  live,
+  onClose,
+  retentionLimit,
+}: {
+  busy: boolean;
+  closeLabel: string;
+  /** Código que está no editor, a base da comparação. */
+  content: string;
+  copy: PanelDictionary["revisions"];
+  draftState: DraftRowKey;
+  draftUpdatedAt: string;
+  /** Quando e por quem o item foi criado. */
+  footer?: string;
+  formatDateTime: (value: string) => string;
+  history: History;
+  live: boolean;
+  onClose: () => void;
+  retentionLimit: number;
+}) {
+  return (
+    <EditorDialog closeLabel={closeLabel} title={copy.title} onClose={onClose}>
+      <RevisionHistoryPanel
+        busy={history.busy || busy}
+        conflict={history.conflict}
+        copy={copy}
+        draftState={draftState}
+        draftUpdatedAt={draftUpdatedAt}
+        errorMessage={history.errorMessage}
+        formatDateTime={formatDateTime}
+        items={history.items}
+        live={live}
+        retentionLimit={retentionLimit}
+        retryable={history.retryable}
+        selectedId={history.selectedId}
+        status={history.status}
+        onPin={(id, pinned) => void history.pin(id, pinned)}
+        onRetry={() => void history.retry(content)}
+        onSelect={(id) => {
+          if (id === null) onClose();
+          else void history.select(id, content);
+        }}
+      />
+      {footer ? (
+        <p className="text-muted-foreground text-xs">{footer}</p>
+      ) : null}
+    </EditorDialog>
+  );
+}
+
+/** Diálogo dos editores. Os campos mudam o rascunho na hora; `doneLabel` só fecha. */
+export function EditorDialog({
+  children,
+  className,
+  closeLabel,
+  doneLabel,
+  error,
+  onClose,
+  title,
+}: {
+  children: ReactNode;
+  className?: string;
+  closeLabel: string;
+  doneLabel?: string;
+  /** O que falta para salvar, quando foi o salvar que abriu o diálogo. */
+  error?: string | null;
+  onClose: () => void;
+  title: string;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className={cn("sm:max-w-lg", className)}
+        closeLabel={closeLabel}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <div className="-mx-1 grid max-h-[65svh] grid-cols-1 gap-4 overflow-y-auto p-1">
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {children}
+        </div>
+        {doneLabel ? (
+          <DialogFooter>
+            <DialogClose render={<Button variant="go" />}>
+              {doneLabel}
+            </DialogClose>
+          </DialogFooter>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -8,7 +8,7 @@ O painel é quase todo neutro. A cor só aparece quando informa algo, e cada cor
 
 | Papel | Token | Claro | Escuro | Onde aparece |
 | --- | --- | --- | --- | --- |
-| No ar | `brand` | `#0e7a35` | `#2ce36b` | Estado publicado, interruptores ligados, marcas de confirmação |
+| No ar | `brand` | `#0e7a35` | `#2ce36b` | Estado publicado, marcas de confirmação |
 | Ação principal | `go` (`go-hover`, texto `go-ink`) | `#2ce36b` | `#2ce36b` | Preenchimento do botão principal da tela, sempre com texto quase preto |
 | Feito por agente | `agent` | `#6d3fe0` | `#b4a0ff` | Mudanças que vieram do MCP |
 | Exclusão e erro | `ember` | `#c4231b` | `#ff5f57` | Lixeira, exclusão permanente, mensagens de erro |
@@ -47,10 +47,14 @@ O tema inicial segue o sistema (`prefers-color-scheme`). A troca manual fica no 
 
 ## Padrões de tela
 
-- **Uma ação principal por tela**, com o preenchimento `go`. As demais usam contorno ou só texto.
-- **Listas** (Páginas, Scripts, Split tests) usam as peças de `components/Shared/ContentList.tsx`: abas com contagem, atalhos à direita e o menu `⋯` com todas as ações. A lixeira é a última opção do `⋯`, em vermelho e depois de um separador.
+- **Uma ação principal por tela**, com ícone, palavra e o preenchimento `go`.
+- **Ação que se repete** é só ícone (`components/Shared/IconButton.tsx`), com o nome ao passar o mouse e para o leitor de tela.
+- **Tarefa ocasional** abre em diálogo ou fica no menu `⋯`. Informação repetida sai da tela.
+- **Listas** (Páginas, Scripts, Split tests) usam as peças de `components/Shared/ContentList.tsx`: cabeçalho em uma linha com busca e filtro, atalhos à direita e o menu `⋯` com todas as ações. A lixeira é a última opção do `⋯`, em vermelho e depois de um separador.
 - **Ações em massa:** não destrutivas à esquerda, destrutivas à direita e em vermelho.
-- **Exclusão** sempre pede confirmação.
+- **Pastas** (Páginas e Mídia) usam a faixa de `components/Shared/FolderChips.tsx`.
+- **Editores** têm uma barra só e o resto da tela para o código ou a página.
+- **Lixeira** oferece Desfazer; item no ar pede confirmação antes. **Exclusão permanente** sempre pede confirmação.
 - **Menu:** lateral a partir de 1024 px, barra inferior abaixo disso.
 - **Telas de entrada** (login, convite, nova senha, autorização de agente) usam a moldura de `lib/Modules/Auth/Components/AuthShell.tsx`.
 

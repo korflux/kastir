@@ -1,82 +1,108 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Image as ImageIcon, Trash2, X } from "lucide-react";
+import {
+  FileImage,
+  FolderInput,
+  Link as LinkIcon,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 
-import { RequiredMark } from "@/components/Shared/RequiredMark";
-import { SelectChevron } from "@/components/Shared/SelectChevron";
-import { Button } from "@/components/ui/button";
+import {
+  RowMenu,
+  useListCopy,
+  type RowMenuItem,
+} from "@/components/Shared/ContentList";
+import { IconButton } from "@/components/Shared/IconButton";
 import { Input } from "@/components/ui/input";
 import { isWebpConvertible } from "@/lib/Modules/Media/Components/MediaGrid";
 import type {
-  FolderDto,
   MediaCopy,
   MediaDto,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
 import {
   formatMediaBytes,
-  mediaFolderPath,
   mediaStatusLabel,
 } from "@/lib/Modules/Media/Components/MediaWorkspaceTypes";
-import { SeoDot } from "@/lib/Modules/Pages/Components/SeoFields";
+import type { MediaUse } from "@/lib/Modules/Media/Usage";
 import { requestJson, type ApiError } from "@/lib/requestJson";
 
 const AUTOSAVE_MS = 450;
 
-/** Mantém metadados, replace, conversão e cópia no painel da mídia ativa. */
+/** Onde o arquivo aparece; null enquanto carrega. Falha não atrapalha o resto do painel. */
+function useMediaUses(mediaId: string): MediaUse[] | "error" | null {
+  const [uses, setUses] = useState<MediaUse[] | "error" | null>(null);
+  useEffect(() => {
+    let current = true;
+    requestJson<{ uses: MediaUse[] }>(`/api/admin/media/${mediaId}/usage`)
+      .then((payload) => current && setUses(payload.uses))
+      .catch(() => current && setUses("error"));
+    return () => {
+      current = false;
+    };
+  }, [mediaId]);
+  return uses;
+}
+
+/**
+ * Detalhes do arquivo aberto: nome, imagem, texto alternativo e onde ele aparece. Mover, substituir,
+ * converter e excluir ficam no `⋯`. Nome e textos são salvos sozinhos, pouco depois de digitar.
+ *
+ * Quem usa monta com `key` do arquivo: o formulário nasce com os valores dele.
+ */
 export function MediaDetailsPanel({
   activeMedia,
   busyAction,
   dictionary,
-  folders,
   onBeginMutation,
   onFinishMutation,
   onClose,
   onConvert: convertToWebp,
   onDelete: requestDeleteMedia,
+  onMove,
   onError,
   onMediaChange,
   onNotice,
   onRefresh,
 }: {
-  activeMedia: MediaDto | null;
+  activeMedia: MediaDto;
   busyAction: string | null;
   dictionary: MediaCopy;
-  folders: FolderDto[];
   onBeginMutation: (action: string) => boolean;
   onFinishMutation: () => void;
   onClose: () => void;
   onConvert: () => void;
   onDelete: (ids: string[]) => void;
+  onMove: () => void;
   onError: (message: string | null) => void;
   onMediaChange: (media: MediaDto) => void;
   onNotice: (message: string) => void;
   onRefresh: () => Promise<void>;
 }) {
+  const listCopy = useListCopy();
   const replaceInputRef = useRef<HTMLInputElement>(null);
-  const [editName, setEditName] = useState(activeMedia?.name ?? "");
-  const [editAlt, setEditAlt] = useState(activeMedia?.alt ?? "");
+  const [editName, setEditName] = useState(activeMedia.name ?? "");
+  const [editAlt, setEditAlt] = useState(activeMedia.alt ?? "");
   const [editDescription, setEditDescription] = useState(
-    activeMedia?.description ?? "",
+    activeMedia.description ?? "",
   );
-  const [editFolderId, setEditFolderId] = useState(activeMedia?.folderId ?? "");
   const activeIsImage =
-    activeMedia &&
-    (activeMedia.category === "IMAGE_RASTER" ||
-      activeMedia.category === "IMAGE_SVG");
+    activeMedia.category === "IMAGE_RASTER" ||
+    activeMedia.category === "IMAGE_SVG";
   const mutationBusy = busyAction !== null;
 
   /** Persiste somente campos alterados e devolve o registro atualizado ao workspace. */
   const persistDetails = useCallback(async () => {
-    if (!activeMedia) return;
     const name = editName.trim();
     if (!name) return;
     if (
       activeMedia.name === name &&
       (activeMedia.alt ?? "") === editAlt &&
-      (activeMedia.description ?? "") === editDescription &&
-      activeMedia.folderId === editFolderId
+      (activeMedia.description ?? "") === editDescription
     ) {
       return;
     }
@@ -91,7 +117,6 @@ export function MediaDetailsPanel({
             name,
             alt: editAlt,
             description: editDescription,
-            folderId: editFolderId,
           }),
         },
       );
@@ -106,7 +131,6 @@ export function MediaDetailsPanel({
     dictionary.error,
     editAlt,
     editDescription,
-    editFolderId,
     editName,
     onBeginMutation,
     onFinishMutation,
@@ -115,23 +139,23 @@ export function MediaDetailsPanel({
   ]);
 
   useEffect(() => {
-    if (!activeMedia || mutationBusy) return;
+    if (mutationBusy) return;
     const timer = window.setTimeout(() => void persistDetails(), AUTOSAVE_MS);
     return () => window.clearTimeout(timer);
   }, [activeMedia, mutationBusy, persistDetails]);
 
   /** Copia somente URLs prontas e as resolve contra a origem atual. */
   const copyLink = async () => {
-    if (!activeMedia || activeMedia.processingStatus !== "READY") return;
+    if (activeMedia.processingStatus !== "READY") return;
     await navigator.clipboard.writeText(
       new URL(activeMedia.url, window.location.origin).toString(),
     );
-    onNotice(dictionary.copyLink);
+    onNotice(listCopy.linkCopied);
   };
 
   /** Substitui o arquivo ativo, atualiza a biblioteca e libera nova seleção do mesmo arquivo. */
   const submitReplacement = async (file: File | undefined) => {
-    if (!file || !activeMedia) return;
+    if (!file) return;
     if (!onBeginMutation(`replace:${activeMedia.id}`)) return;
     onError(null);
     try {
@@ -151,185 +175,167 @@ export function MediaDetailsPanel({
     }
   };
 
+  const uses = useMediaUses(activeMedia.id);
+  const menuItems: RowMenuItem[] = [
+    {
+      key: "move",
+      label: dictionary.moveToFolder,
+      icon: FolderInput,
+      disabled: mutationBusy,
+      onSelect: onMove,
+    },
+    {
+      key: "replace",
+      label: dictionary.replace,
+      icon: RefreshCw,
+      disabled: mutationBusy,
+      onSelect: () => replaceInputRef.current?.click(),
+    },
+    ...(isWebpConvertible(activeMedia)
+      ? [
+          {
+            key: "convert",
+            label: dictionary.convertToWebp,
+            icon: FileImage,
+            disabled: mutationBusy,
+            onSelect: convertToWebp,
+          },
+        ]
+      : []),
+    {
+      key: "delete",
+      label: dictionary.delete,
+      icon: Trash2,
+      destructive: true,
+      disabled: mutationBusy,
+      onSelect: () => requestDeleteMedia([activeMedia.id]),
+    },
+  ];
+
   return (
-    <aside className="bg-card border-border flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border p-3">
-      <div className="text-foreground mb-2 flex shrink-0 items-center gap-2 text-sm font-medium">
-        <ImageIcon aria-hidden className="size-3.5 opacity-80" />
-        <h2 className="flex-1">{dictionary.details}</h2>
-        <Button
-          aria-label={dictionary.close}
-          size="icon"
-          type="button"
-          variant="ghost"
+    <aside
+      aria-label={dictionary.details}
+      className="bg-card border-border flex h-full min-h-0 flex-col gap-3 overflow-y-auto rounded-2xl border p-3"
+      data-testid="media-details"
+    >
+      <div className="flex shrink-0 items-center gap-1">
+        <Input
+          aria-label={dictionary.name}
+          className="hover:border-input min-w-0 flex-1 border-transparent font-medium"
+          disabled={mutationBusy}
+          id="media-name"
+          required
+          value={editName}
+          onChange={(event) => setEditName(event.target.value)}
+        />
+        <IconButton
+          disabled={activeMedia.processingStatus !== "READY"}
+          icon={LinkIcon}
+          label={dictionary.copyLink}
+          onClick={() => void copyLink()}
+        />
+        <RowMenu items={menuItems} name={activeMedia.name} />
+        <IconButton
+          icon={X}
+          label={dictionary.close}
           // Grava antes de sair: o salvamento automático espera e seria cancelado ao desmontar.
           onClick={() => void persistDetails().then(onClose)}
-        >
-          <X aria-hidden className="size-4" />
-        </Button>
+        />
+        <input
+          accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.pdf,.mp4"
+          aria-label={dictionary.replace}
+          className="hidden"
+          disabled={mutationBusy}
+          name="media-replace-file"
+          ref={replaceInputRef}
+          type="file"
+          onChange={(event) => void submitReplacement(event.target.files?.[0])}
+        />
       </div>
 
-      {activeMedia ? (
-        <>
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
-            <div className="bg-muted/40 relative mx-auto h-24 w-full max-w-[10rem] shrink-0 overflow-hidden rounded-lg">
-              {activeIsImage && activeMedia.processingStatus === "READY" ? (
-                <Image
-                  alt={activeMedia.alt ?? activeMedia.name}
-                  className="object-contain p-1.5"
-                  fill
-                  sizes="10rem"
-                  src={activeMedia.url}
-                  unoptimized
-                />
-              ) : (
-                <span className="text-muted-foreground flex h-full items-center justify-center px-2 text-center text-[11px]">
-                  {mediaStatusLabel(activeMedia.processingStatus, dictionary)}
-                </span>
-              )}
-            </div>
+      <div className="bg-muted/40 relative h-56 shrink-0 overflow-hidden rounded-lg xl:h-44">
+        {activeIsImage && activeMedia.processingStatus === "READY" ? (
+          <Image
+            alt={activeMedia.alt ?? activeMedia.name}
+            className="object-contain p-1.5"
+            fill
+            sizes="(max-width: 1280px) 100vw, 20rem"
+            src={activeMedia.url}
+            unoptimized
+          />
+        ) : (
+          <span className="text-muted-foreground flex h-full items-center justify-center px-2 text-center text-xs">
+            {mediaStatusLabel(activeMedia.processingStatus, dictionary)}
+          </span>
+        )}
+      </div>
 
-            <label className="block space-y-0.5 text-sm" htmlFor="media-name">
-              <span className="text-muted-foreground text-xs">
-                {dictionary.name}
-                <RequiredMark />
-              </span>
-              <Input
-                className="h-8"
-                disabled={mutationBusy}
-                id="media-name"
-                required
-                value={editName}
-                onChange={(event) => setEditName(event.target.value)}
-              />
-            </label>
+      {activeIsImage ? (
+        <label className="grid gap-1.5 text-sm" htmlFor="media-alt">
+          {dictionary.alt}
+          <Input
+            disabled={mutationBusy}
+            id="media-alt"
+            value={editAlt}
+            onChange={(event) => setEditAlt(event.target.value)}
+          />
+        </label>
+      ) : null}
 
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                {activeMedia.fileName}
-              </span>
-              <button
-                aria-label={dictionary.copyLink}
-                className="text-muted-foreground hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10 disabled:opacity-40"
-                disabled={activeMedia.processingStatus !== "READY"}
-                type="button"
-                onClick={() => void copyLink()}
-              >
-                <Copy className="size-3.5" />
-              </button>
-            </div>
-
-            <label className="block space-y-0.5 text-sm" htmlFor="media-folder">
-              <span className="sr-only">{dictionary.folders}</span>
-              <div className="relative">
-                <select
-                  className="border-input bg-background h-8 w-full appearance-none rounded-lg border py-1 pr-8 pl-2 text-sm"
-                  disabled={mutationBusy}
-                  id="media-folder"
-                  value={editFolderId}
-                  onChange={(event) => setEditFolderId(event.target.value)}
+      <section className="grid gap-1.5 text-sm">
+        <h3>{dictionary.usedIn}</h3>
+        {uses === null ? (
+          <p className="text-muted-foreground" role="status">
+            {dictionary.loading}
+          </p>
+        ) : uses === "error" ? (
+          <p className="text-muted-foreground">{dictionary.usedInError}</p>
+        ) : uses.length ? (
+          <ul className="flex flex-wrap gap-1.5">
+            {uses.map((use) => (
+              <li className="min-w-0" key={`${use.type}:${use.id}`}>
+                <Link
+                  className="bg-muted hover:text-brand block truncate rounded-full px-2.5 py-1 text-xs"
+                  href={
+                    use.type === "PAGE"
+                      ? `/admin/pages/${use.id}`
+                      : `/admin/custom-code/${use.id}`
+                  }
                 >
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {mediaFolderPath(folder.id, folders)}
-                    </option>
-                  ))}
-                </select>
-                <SelectChevron />
-              </div>
-            </label>
+                  {use.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">{dictionary.usedNowhere}</p>
+        )}
+      </section>
 
-            <label className="block space-y-0.5 text-sm" htmlFor="media-alt">
-              <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-                {dictionary.alt}
-                <SeoDot />
-              </span>
-              <Input
-                className="h-8"
-                disabled={mutationBusy}
-                id="media-alt"
-                value={editAlt}
-                onChange={(event) => setEditAlt(event.target.value)}
-              />
-            </label>
-
-            <label
-              className="block space-y-0.5 text-sm"
-              htmlFor="media-description"
-            >
-              <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-                {dictionary.descriptionLabel}
-                <SeoDot />
-              </span>
-              <textarea
-                className="border-input bg-background focus-visible:ring-ring/50 min-h-12 w-full resize-none rounded-lg border px-2.5 py-1.5 text-sm outline-none focus-visible:ring-3"
-                disabled={mutationBusy}
-                id="media-description"
-                rows={2}
-                value={editDescription}
-                onChange={(event) => setEditDescription(event.target.value)}
-              />
-            </label>
-
-            <p className="text-muted-foreground shrink-0 text-[10px] leading-tight">
-              {dictionary.type}: {activeMedia.mimeType.split("/").pop()} ·{" "}
-              {dictionary.size}: {formatMediaBytes(activeMedia.sizeBytes)} ·{" "}
-              {dictionary.status}:{" "}
-              {mediaStatusLabel(activeMedia.processingStatus, dictionary)}
-              {busyAction === `save:${activeMedia.id}`
-                ? ` · ${dictionary.saving}`
-                : null}
-            </p>
-          </div>
-
-          <div className="border-border mt-2 flex shrink-0 flex-wrap gap-1.5 border-t pt-2">
-            <input
-              name="media-replace-file"
-              ref={replaceInputRef}
-              accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.pdf,.mp4"
-              className="sr-only"
-              disabled={mutationBusy}
-              type="file"
-              onChange={(event) =>
-                void submitReplacement(event.target.files?.[0])
-              }
-            />
-            <Button
-              disabled={mutationBusy}
-              size="sm"
-              type="button"
-              variant="outline"
-              onClick={() => replaceInputRef.current?.click()}
-            >
-              {dictionary.replace}
-            </Button>
-            {isWebpConvertible(activeMedia) ? (
-              <Button
-                disabled={mutationBusy}
-                size="sm"
-                type="button"
-                variant="outline"
-                onClick={() => void convertToWebp()}
-              >
-                {busyAction === `convert:${activeMedia.id}`
-                  ? dictionary.converting
-                  : dictionary.convertToWebp}
-              </Button>
-            ) : null}
-            <Button
-              disabled={mutationBusy}
-              size="sm"
-              type="button"
-              variant="destructive"
-              onClick={() => requestDeleteMedia([activeMedia.id])}
-            >
-              <Trash2 className="size-3.5" />
-              {dictionary.delete}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <p className="text-muted-foreground text-sm">{dictionary.empty}</p>
-      )}
+      <details className="text-sm">
+        <summary className="text-muted-foreground cursor-pointer">
+          {dictionary.moreDetails}
+        </summary>
+        <label className="mt-2 grid gap-1.5" htmlFor="media-description">
+          {dictionary.descriptionLabel}
+          <textarea
+            className="border-input bg-background focus-visible:ring-ring/50 min-h-16 w-full resize-none rounded-lg border px-2.5 py-1.5 outline-none focus-visible:ring-3"
+            disabled={mutationBusy}
+            id="media-description"
+            rows={2}
+            value={editDescription}
+            onChange={(event) => setEditDescription(event.target.value)}
+          />
+        </label>
+        <p className="text-muted-foreground mt-2 text-xs break-words">
+          {activeMedia.fileName}, {formatMediaBytes(activeMedia.sizeBytes)}
+        </p>
+      </details>
+      {busyAction === `save:${activeMedia.id}` ? (
+        <p className="text-muted-foreground text-xs" role="status">
+          {dictionary.saving}
+        </p>
+      ) : null}
     </aside>
   );
 }

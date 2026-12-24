@@ -14,20 +14,20 @@ A casca (shell) do painel administrativo: navegação, layout responsivo e a con
 
 ## Menu Lateral
 
-De cima para baixo: marca, **Buscar**, os itens do conteúdo, o grupo **Sistema** e a conta.
+De cima para baixo: marca, os itens do conteúdo, **Configurações** e a conta.
 
-| Grupo | Itens |
+| Parte | Itens |
 |---|---|
 | Conteúdo | [Início](./HOME.md), [Páginas](./PAGES.md), [Mídia](./MEDIA.md), [Scripts](./CUSTOM-CODE.md) e Split tests |
-| Sistema | Equipe ([`USERS.md`](./USERS.md)), Conexões MCP, [Registro](./LOGS.md) e [Configurações](./SETTINGS.md), conforme o papel |
-| Conta | Ver site, [Notificações](./NOTIFICATIONS.md) com contador, e o menu do usuário: perfil, tema, itens do menu e sair |
+| Configurações | Uma entrada só para as seções do site ([`SETTINGS.md`](./SETTINGS.md)), Backup, Equipe ([`USERS.md`](./USERS.md)), Agentes (conexões MCP) e [Registro](./LOGS.md). Abre a primeira seção que o papel enxerga; para o Editor, só Agentes |
+| Conta | [Notificações](./NOTIFICATIONS.md), ver site, perfil, tema, itens do menu, versão instalada e sair |
 
 - Os itens dependem do papel. "Personalizar menu" só esconde o item naquele navegador: a URL direta continua valendo e quem autoriza é o servidor.
-- Ordem e grupos vêm de `groupSideNav`, em `lib/Modules/Panel/Permissions.ts`.
+- As seções de Configurações vêm de `getSettingsArea`, em `lib/Modules/Settings/nav.ts`.
 
 ### A partir de 1024 px: menu à esquerda
 
-Largura fixa de 216 px. Dentro dos editores ele recolhe para uma coluna de ícones, para o código e a página ficarem com o espaço.
+Largura fixa de 204 px. Dentro dos editores ele sai de cena; o botão de voltar da barra do editor leva à lista.
 
 ### Abaixo de 1024 px: barra inferior
 
@@ -35,21 +35,40 @@ Itens principais sempre na barra; o resto, junto com a conta, fica em **Mais**. 
 
 ### Buscar (Ctrl K)
 
-Vai a qualquer tela que o papel enxerga, a uma página pelo título ou endereço, ou cria uma página. Ignora acento e maiúsculas. Setas escolhem, Enter abre. Se a lista de páginas falhar, a busca ainda leva às telas.
+Abre pelo atalho ou pelo botão no Início. Vai a qualquer tela que o papel enxerga, a uma página pelo título ou endereço, ou cria uma página. Ignora acento e maiúsculas. Setas escolhem, Enter abre. Se a lista de páginas falhar, a busca ainda leva às telas.
 
 ### Perfil
 
 Todos veem o papel, editam o nome e saem. **E-mail e senha:** (1) **Master**, nunca pelo painel; só via `MASTER_EMAIL` / `MASTER_PASSWORD` e, se necessário, `MASTER_FORCE_RESET` (ver [`USERS.md`](./USERS.md)); (2) **usuários convidados**, no painel, com reautenticação da senha atual. Não existe tela de "Perfil" no menu.
 
+## O que aparece e o que fica guardado
+
+Regra comum a todas as telas, para não haver informação demais à vista:
+
+| Tipo | Forma |
+|---|---|
+| Ação principal da tela | Ícone e palavra |
+| Ação que se repete em cada linha | Só o ícone; o nome aparece ao passar o mouse ou focar, e é lido pelo leitor de tela |
+| Tarefa ocasional | Diálogo próprio ou menu `⋯` |
+| Informação repetida | Não aparece |
+
+Limite: em tela de toque não existe "passar o mouse", então o ícone fica sem nome visível.
+
 ## Listas de conteúdo
 
 Páginas, Scripts e Split tests usam a mesma lista (`components/Shared/ContentList.tsx`):
 
-- **Abas com contagem:** Tudo, No ar, Rascunhos, **Para publicar**, **Do agente** e Lixeira. Split tests usa Tudo, Ativos, Pausados e Lixeira.
+- **Cabeçalho em uma linha:** título, quantos itens esperam publicação, busca, filtro e a ação principal. O filtro ativo vira uma etiqueta que se tira com um toque.
+- **Filtros com contagem:** Páginas usa Tudo, No ar, Rascunhos, **Para publicar**, **Do agente** e Lixeira. Scripts acrescenta No site todo e Só em algumas páginas. Split tests usa Tudo, Ativos, Pausados e Lixeira. A ordem por nome fica no mesmo menu.
 - **Para publicar:** o rascunho salvo difere da versão publicada, ou o item nunca foi publicado.
-- **Do agente:** a última mudança de conteúdo registrada veio pelo MCP. O registro guarda 180 dias, então a marca some depois disso.
-- **Linha:** seleção, miniatura ou ícone, nome e endereço, estado, autor e data da última mudança, atalhos e o menu `⋯`. A lixeira é a última opção do `⋯`, em vermelho.
+- **Do agente:** a última mudança de conteúdo registrada veio pelo MCP; o nome ganha um ícone violeta. O registro guarda 180 dias, então a marca some depois disso.
+- **Linha:** miniatura ou ícone, nome e endereço, estado, data da última mudança (com o autor ao passar o mouse), atalhos e o menu `⋯`. A lixeira é a última opção do `⋯`, em vermelho.
+- **Lixeira:** mover não pede confirmação e oferece **Desfazer**. Item no ar e página que usa scripts ativos pedem confirmação antes, porque restaurar não devolve tudo como estava. Excluir de vez sempre confirma.
 - **Seleção em massa:** só para Master e Administrador; a lixeira fica à direita e em vermelho.
+
+### Pastas
+
+Páginas e Mídia têm uma faixa de pastas em uma linha (`components/Shared/FolderChips.tsx`): até 6 pastas principais, e as demais em **Mais**. Tocar filtra; a pasta aberta mostra as subpastas e o menu dela. Arrastar uma página ou imagem até a pasta move, com **Desfazer**; o mesmo existe no menu `⋯`, em **Mover para pasta**. A Base só aparece quando tem algo.
 
 ## Botões no Site Publicado
 
@@ -78,16 +97,16 @@ Como a página publicada é um arquivo `.html` estático (ver arquitetura em [`P
 
 Isso preserva o princípio de performance pura para o visitante anônimo (o caminho crítico da maioria dos acessos), e só paga o custo de uma chamada de API extra — depois da página já estar de pé — para quem já está autenticado.
 
-## Rodapé do Painel
+## Versão instalada
 
-O fim do menu lateral (não do site publicado) exibe a **versão do Kastir** rodando naquela instalação, com **link para o GitHub** — útil para diagnosticar bugs e saber se uma atualização está pendente.
+O menu da conta exibe a **versão do Kastir** rodando naquela instalação, com **link para o GitHub** — útil para diagnosticar bugs e saber se uma atualização está pendente.
 
 ## Decisões Fechadas
 
 - ✅ **Master:** e-mail e senha **somente** por variáveis de ambiente (`MASTER_EMAIL` / `MASTER_PASSWORD` / `MASTER_FORCE_RESET`). O Perfil no painel permite editar **nome**, ver papel e sair — não oferece troca de e-mail/senha do Master.
 - ✅ **Usuários convidados (Fase 7+):** editar e-mail e demais campos sensíveis do Perfil exige reautenticação com a senha atual.
 - ✅ Lixeira da linha é a última opção do menu `⋯`, nunca um botão solto.
-- ✅ Link de versão no rodapé: `https://github.com/korflux/kastir/releases` até existir um `CHANGELOG.md` versionado no repositório.
+- ✅ Link da versão, no menu da conta: `https://github.com/korflux/kastir/releases` até existir um `CHANGELOG.md` versionado no repositório.
 
 ## Perguntas em Aberto
 

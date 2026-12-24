@@ -308,7 +308,7 @@ export function registerSplitTestTools(
       "kastir_split_tests_list",
       {
         title: "List Split Tests",
-        description: "List A/B campaigns with filters and pagination.",
+        description: "List split tests with filters and pagination.",
         inputSchema: splitTestListInputSchema,
         annotations: {
           readOnlyHint: true,
@@ -325,7 +325,7 @@ export function registerSplitTestTools(
       {
         title: "Get Split Test",
         description:
-          "Get one campaign with destinations, weights, and hit counts.",
+          "Get one split test with destinations, weights, and hit counts.",
         inputSchema: splitTestDetailInputSchema,
         annotations: {
           readOnlyHint: true,
@@ -361,7 +361,7 @@ export function registerSplitTestTools(
       {
         title: "Create Split Test",
         description:
-          "Create a PAUSED A/B campaign; call kastir_split_tests_update with status ACTIVE to activate.",
+          "Create a PAUSED split test; call kastir_split_tests_update with status ACTIVE to activate.",
         inputSchema: createSplitTestMcpInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -398,7 +398,7 @@ export function registerSplitTestTools(
       "kastir_split_tests_destinations_create",
       {
         title: "Create Split Test Destination",
-        description: "Add a destination to a split test campaign.",
+        description: "Add a destination to a split test.",
         inputSchema: createSplitTestDestinationMcpInputSchema,
         annotations: {
           readOnlyHint: false,
@@ -435,7 +435,7 @@ export function registerSplitTestTools(
       "kastir_split_tests_destinations_reorder",
       {
         title: "Reorder Split Test Destinations",
-        description: "Reorder all destinations of a campaign in one call.",
+        description: "Reorder all destinations of a split test in one call.",
         inputSchema: reorderSplitTestDestinationsMcpInputSchema,
         annotations: {
           readOnlyHint: false,

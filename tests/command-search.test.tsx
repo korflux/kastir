@@ -54,7 +54,6 @@ beforeEach(async () => {
   await act(async () => {
     root.render(
       createElement(CommandSearch, {
-        collapsed: false,
         dictionary,
         items: visibleMenuItems("EDITOR"),
       }),

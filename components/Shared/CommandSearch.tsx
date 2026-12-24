@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Busca do painel (Ctrl K ou o item "Buscar" do menu): vai a uma tela, a uma página ou cria uma.
+ * Busca do painel (Ctrl K ou `CommandSearchButton`): vai a uma tela, a uma página ou cria uma.
  * As telas são as que o papel já enxerga no menu; as páginas vêm da listagem do painel, pedida a
  * cada abertura. O campo é um `combobox` com a lista ao lado: setas escolhem, Enter abre.
  */
@@ -11,7 +11,7 @@ import { useEffect, useId, useState } from "react";
 import { FileText, Plus, Search } from "lucide-react";
 
 import { PanelIcon } from "@/components/Shared/PanelIcons";
-import { sideRowClass } from "@/components/Shared/sideRow";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PanelNavItem } from "@/lib/Modules/Panel/Types";
 import type { PanelDictionary } from "@/lib/i18n/panel";
@@ -19,6 +19,8 @@ import { requestJson } from "@/lib/requestJson";
 import { cn } from "@/lib/utils";
 
 const MAX_PAGES = 8;
+/** O botão e o diálogo vivem em partes diferentes da casca; conversam por este evento. */
+const OPEN_EVENT = "kastir-open-search";
 
 type PageHit = { id: string; title: string; slug: string };
 
@@ -31,11 +33,9 @@ export function searchText(value: string): string {
 }
 
 export function CommandSearch({
-  collapsed,
   dictionary,
   items,
 }: {
-  collapsed: boolean;
   dictionary: PanelDictionary;
   items: readonly PanelNavItem[];
 }) {
@@ -54,8 +54,13 @@ export function CommandSearch({
       event.preventDefault();
       setOpen(true);
     }
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, []);
 
   useEffect(() => {
@@ -131,95 +136,89 @@ export function CommandSearch({
   }
 
   return (
-    <>
-      <button
-        aria-haspopup="dialog"
-        aria-label={dictionary.shell.search}
-        className={cn(
-          sideRowClass({ collapsed }),
-          !collapsed && "border-border border",
-        )}
-        title={collapsed ? `${dictionary.shell.search} (Ctrl K)` : undefined}
-        type="button"
-        onClick={() => setOpen(true)}
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="top-[12vh] translate-y-0 gap-2 p-2 sm:max-w-lg"
+        showCloseButton={false}
       >
-        <Search aria-hidden className="size-4 shrink-0" />
-        {collapsed ? null : (
-          <>
-            <span className="flex-1 text-left">{dictionary.shell.search}</span>
-            <kbd className="font-mono text-[11px] opacity-70">Ctrl K</kbd>
-          </>
-        )}
-      </button>
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent
-          className="top-[12vh] translate-y-0 gap-2 p-2 sm:max-w-lg"
-          showCloseButton={false}
+        <DialogTitle className="sr-only">{dictionary.shell.search}</DialogTitle>
+        <input
+          aria-activedescendant={
+            options.length ? `${listId}-${active}` : undefined
+          }
+          aria-controls={listId}
+          aria-expanded
+          aria-label={dictionary.shell.searchPlaceholder}
+          autoComplete="off"
+          autoFocus
+          className="placeholder:text-muted-foreground h-10 w-full bg-transparent px-3 text-base outline-none"
+          name="panel-search"
+          placeholder={dictionary.shell.searchPlaceholder}
+          role="combobox"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={onInputKeyDown}
+        />
+        <ul
+          aria-label={dictionary.shell.search}
+          className="border-border max-h-[50vh] overflow-y-auto border-t pt-2"
+          id={listId}
+          role="listbox"
         >
-          <DialogTitle className="sr-only">
-            {dictionary.shell.search}
-          </DialogTitle>
-          <input
-            aria-activedescendant={
-              options.length ? `${listId}-${active}` : undefined
-            }
-            aria-controls={listId}
-            aria-expanded
-            aria-label={dictionary.shell.searchPlaceholder}
-            autoComplete="off"
-            autoFocus
-            className="placeholder:text-muted-foreground h-10 w-full bg-transparent px-3 text-base outline-none"
-            name="panel-search"
-            placeholder={dictionary.shell.searchPlaceholder}
-            role="combobox"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={onInputKeyDown}
-          />
-          <ul
-            aria-label={dictionary.shell.search}
-            className="border-border max-h-[50vh] overflow-y-auto border-t pt-2"
-            id={listId}
-            role="listbox"
-          >
-            {options.map((option, index) => (
-              <li
-                aria-selected={index === active}
-                className={cn(
-                  "text-muted-foreground flex h-9 cursor-pointer items-center gap-3 rounded-lg px-3",
-                  index === active && "bg-muted text-foreground",
-                )}
-                id={`${listId}-${index}`}
-                key={option.key}
-                ref={(element) => {
-                  if (index === active)
-                    element?.scrollIntoView?.({ block: "nearest" });
-                }}
-                role="option"
-                onClick={() => choose(option.href)}
-                onMouseMove={() => setActiveIndex(index)}
-              >
-                {option.icon}
-                <span className="truncate">{option.label}</span>
-                <span className="ml-auto truncate font-mono text-xs opacity-70">
-                  {option.detail}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {options.length ? null : (
-            <p
-              className="text-muted-foreground px-3 pb-3 text-center"
-              role="status"
+          {options.map((option, index) => (
+            <li
+              aria-selected={index === active}
+              className={cn(
+                "text-muted-foreground flex h-9 cursor-pointer items-center gap-3 rounded-lg px-3",
+                index === active && "bg-muted text-foreground",
+              )}
+              id={`${listId}-${index}`}
+              key={option.key}
+              ref={(element) => {
+                if (index === active)
+                  element?.scrollIntoView?.({ block: "nearest" });
+              }}
+              role="option"
+              onClick={() => choose(option.href)}
+              onMouseMove={() => setActiveIndex(index)}
             >
-              {dictionary.shell.searchEmpty}
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+              {option.icon}
+              <span className="truncate">{option.label}</span>
+              <span className="ml-auto truncate font-mono text-xs opacity-70">
+                {option.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {options.length ? null : (
+          <p
+            className="text-muted-foreground px-3 pb-3 text-center"
+            role="status"
+          >
+            {dictionary.shell.searchEmpty}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Abre a busca pelo mouse ou pelo toque. */
+export function CommandSearchButton({ label }: { label: string }) {
+  return (
+    <Button
+      aria-haspopup="dialog"
+      aria-label={label}
+      data-tip={`${label} (Ctrl K)`}
+      size="icon"
+      type="button"
+      variant="ghost"
+      onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+    >
+      <Search aria-hidden className="size-4" />
+    </Button>
   );
 }

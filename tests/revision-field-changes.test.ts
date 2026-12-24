@@ -159,13 +159,18 @@ describe("scriptFieldChanges", () => {
   it("reports each changed snapshot field, one by one, with readable values", () => {
     const cases: Array<[Partial<ScriptFieldValues>, string, string, string]> = [
       [{ name: "Support chat" }, "name", "Chat widget", "Support chat"],
-      [{ location: "BODY_END" }, "location", "Header", "Body end"],
+      [
+        { location: "BODY_END" },
+        "location",
+        "Invisible",
+        "On top or at the end",
+      ],
       [{ priority: 7 }, "priority", "1", "7"],
       [
         { scopeType: "SPECIFIC_PAGES" },
         "scope",
-        "All published pages",
-        "Selected pages",
+        "Whole site",
+        "Only some pages",
       ],
       [
         { pageIds: ["page-2", "page-1"] },
@@ -177,7 +182,7 @@ describe("scriptFieldChanges", () => {
         { triggerType: "SCROLL" },
         "trigger",
         en.customCode.triggerNone,
-        "On scroll",
+        en.customCode.triggerScroll,
       ],
       [
         { triggerConfig: { percentage: 40 } },
@@ -272,9 +277,9 @@ describe("scriptFieldChanges", () => {
     });
     expect(change).toEqual({
       field: "location",
-      label: "Injeção",
-      current: "Cabeçalho",
-      next: "Início do body",
+      label: "Lugar",
+      current: "Invisível",
+      next: "No topo",
     });
   });
 });

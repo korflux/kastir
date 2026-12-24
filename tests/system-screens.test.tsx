@@ -19,6 +19,7 @@ import { getPanelDictionary } from "@/lib/i18n/panel";
 import { BackupWorkspace } from "@/lib/Modules/Backup/Components/BackupWorkspace";
 import { LogsWorkspace } from "@/lib/Modules/Logs/Components/LogsWorkspace";
 import { SettingsWorkspace } from "@/lib/Modules/Settings/Components/SettingsWorkspace";
+import { getSettingsArea } from "@/lib/Modules/Settings/nav";
 import { parseSettingsSection } from "@/lib/Modules/Settings/sections";
 import type { PublicSiteSettings } from "@/lib/Modules/Settings/Types";
 import { UsersWorkspace } from "@/lib/Modules/Users/Components/UsersWorkspace";
@@ -33,6 +34,7 @@ vi.mock("next/link", () => ({
 }));
 
 const dictionary = getPanelDictionary("pt-BR");
+const area = getSettingsArea("MASTER", dictionary);
 let root: Root | undefined;
 
 afterEach(() => {
@@ -119,6 +121,7 @@ describe("Configurações", () => {
   const mountSettings = () =>
     mount(
       createElement(SettingsWorkspace, {
+        area,
         copy,
         initialSettings: settings,
         options: { faviconMedia: [], homePages: [] },
@@ -209,6 +212,24 @@ describe("Configurações", () => {
   });
 });
 
+describe("menu de Configurações", () => {
+  it("mostra a cada papel só as telas que ele abre", () => {
+    const keys = (role: "MASTER" | "EDITOR") =>
+      getSettingsArea(role, dictionary).items.map((item) => item.key);
+    expect(keys("MASTER")).toEqual([
+      "site",
+      "search",
+      "language",
+      "publishing",
+      "backup",
+      "users",
+      "connections",
+      "logs",
+    ]);
+    expect(keys("EDITOR")).toEqual(["connections"]);
+  });
+});
+
 describe("Registro", () => {
   const copy = dictionary.logs;
   const entry = (id: string, source: "PANEL" | "MCP", createdAt: string) => ({
@@ -251,7 +272,7 @@ describe("Registro", () => {
     await flush();
 
     expect(
-      [...document.querySelectorAll("h2")].map((item) => item.textContent),
+      [...document.querySelectorAll("h3")].map((item) => item.textContent),
     ).toEqual(["20/12/2026", "18/12/2026"]);
     expect(
       document.querySelector('[data-source="MCP"]')?.textContent,
@@ -260,6 +281,11 @@ describe("Registro", () => {
       document.querySelector('a[href="/admin/pages/a"]')?.textContent,
     ).toBe("Página a");
 
+    act(() =>
+      document
+        .querySelector<HTMLElement>(`[aria-label="${copy.filter}"]`)!
+        .click(),
+    );
     await act(async () => button(copy.sources.mcp).click());
     expect(fetchMock.mock.calls.at(-1)![0]).toContain("source=MCP");
     expect(document.body.textContent).toContain(copy.empty);
@@ -386,15 +412,23 @@ describe("Backup", () => {
         ],
       }),
     );
-    act(() =>
-      document
-        .querySelector<HTMLElement>(`button[title="${copy.delete}"]`)!
-        .click(),
-    );
+    const row = document.querySelector('[data-testid="backup-row"]')!;
+    await act(async () => row.querySelector("button")!.click());
+    expect(
+      [...document.querySelectorAll('[role="menuitem"]')].map((item) =>
+        item.textContent?.trim(),
+      ),
+    ).toEqual([copy.download, copy.restore, copy.delete]);
+    await act(async () => button(copy.delete).click());
     expect(fetchMock).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain(copy.deleteTitle);
 
-    await act(async () => button(copy.delete).click());
+    const dialog = document.querySelector('[data-slot="dialog-content"]')!;
+    await act(async () =>
+      [...dialog.querySelectorAll("button")]
+        .find((item) => item.textContent?.trim() === copy.delete)!
+        .click(),
+    );
     expect(fetchMock.mock.calls[0]).toEqual([
       "/api/admin/backup/snapshots/s1",
       { method: "DELETE" },

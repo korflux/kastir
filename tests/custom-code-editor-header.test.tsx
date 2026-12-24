@@ -68,10 +68,12 @@ vi.mock("@/lib/Modules/Pages/Components/PageEditor", async () => {
       mediaCloseLabel,
       mediaSelectLabel,
       mediaTitle,
+      hidden,
       onChange,
       value,
     }: {
       ariaLabel: string;
+      hidden?: boolean;
       mediaCancelLabel?: string;
       mediaCloseLabel?: string;
       mediaSelectLabel?: string;
@@ -92,6 +94,7 @@ vi.mock("@/lib/Modules/Pages/Components/PageEditor", async () => {
         "data-media-select": mediaSelectLabel,
         "data-media-title": mediaTitle,
         "data-testid": "content",
+        hidden,
         value,
         onChange: (event: { target: { value: string } }) => {
           doc.current = event.target.value;
@@ -177,7 +180,24 @@ vi.mock("@/components/Shared/ConfirmDialog", () => ({
 import { CustomCodeEditor } from "@/lib/Modules/CustomCode/Components/CustomCodeEditor";
 import { fillRevisionCopy } from "@/lib/Modules/Revisions/Components/RevisionHistoryPanel";
 import { formatPanelDateTime } from "@/lib/Modules/Settings/format";
+import { editorCopyEn } from "@/lib/i18n/editorCopy";
 import { getPanelDictionary } from "@/lib/i18n/panel";
+
+import {
+  byTestId,
+  chooseMenu,
+  compareVersion,
+  flush,
+  isLive,
+  isUnsaved,
+  menuButton,
+  noticeAction,
+  noticeText,
+  openData,
+  publishButton,
+  saveButton,
+} from "./fixtures/editorBar";
+import { fill } from "./fixtures/rowMenu";
 
 const dictionary = getPanelDictionary("en");
 const scripts = dictionary.customCode;
@@ -421,6 +441,10 @@ async function handle(url: string, init?: RequestInit) {
     return { snippet: snippetDto() };
   }
 
+  if (method === "POST" && url === "/api/admin/pages/preview") {
+    return { html: "<p>preview</p>" };
+  }
+
   // Catálogo de páginas do escopo: busca paginada (só as primeiras) ou resolução por ids.
   if (method === "GET" && url.startsWith("/api/admin/custom-code/pages?")) {
     const params = new URL(url, "http://localhost").searchParams;
@@ -455,6 +479,13 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   requestJsonMock.mockImplementation(handle);
   routerMock.replace.mockReset();
   routerMock.push.mockReset();
@@ -469,15 +500,6 @@ afterEach(() => {
   requestJsonMock.mockReset();
   vi.restoreAllMocks();
 });
-
-/** Deixa as cadeias de promessas e efeitos assentarem (várias voltas de macrotarefa). */
-async function flush() {
-  for (let index = 0; index < 5; index += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
 
 /** O seletor de escopo carrega a lista depois do debounce de 200 ms e só então consulta por ids. */
 async function waitForScopeList() {
@@ -508,6 +530,7 @@ async function mountEditor(
     locale: options.language,
     revisions: panel.revisions,
     snippetId: "s1",
+    viewer: panel.pages.viewer,
   });
   await act(async () => {
     root!.render(
@@ -517,12 +540,6 @@ async function mountEditor(
   await flush();
 }
 
-const byTestId = (id: string) =>
-  document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const switchEl = () =>
-  document.body.querySelector<HTMLButtonElement>('[role="switch"]')!;
-const primary = () => byTestId("editor-primary-action") as HTMLButtonElement;
-const moreActions = () => byTestId("editor-more-actions") as HTMLButtonElement;
 const contentInput = () => byTestId("content") as HTMLTextAreaElement;
 const nameInput = () =>
   document.body.querySelector<HTMLInputElement>("#snippet-name")!;
@@ -554,16 +571,6 @@ async function click(element: Element | null) {
   await flush();
 }
 
-/** O menu do Base UI abre por teclado no jsdom (o clique do mouse depende de eventos de ponteiro). */
-async function openMoreActions() {
-  await act(async () => {
-    moreActions().focus();
-    moreActions().dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }),
-    );
-  });
-}
-
 /** Chamadas que mudam o servidor, na ordem, como "METHOD /caminho" (sem as leituras). */
 const mutations = () =>
   server.calls
@@ -588,21 +595,18 @@ const OLD_VERSION = {
   createdAt: "2026-10-10T08:15:00.000Z",
 };
 
-const versionRowButton = (id: string) =>
-  document.body.querySelector(`[data-testid="revision-row-${id}"] button`);
-
 /* -------------------------------------------------------------------------- */
-/* Ligar o switch                                                              */
+/* Publicar                                                                    */
 /* -------------------------------------------------------------------------- */
 
-describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
+describe("CustomCodeEditor: publicar fora do ar (A2, A3, C1)", () => {
   it("com edição não salva: salva e publica exatamente o conteúdo do editor", async () => {
     seed({ published: {} });
     await mountEditor();
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
 
     await setValue(contentInput(), "<script>new()</script>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/custom-code/s1",
@@ -615,7 +619,7 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
       expectedUpdatedAt: expect.any(String),
     });
     expect(server.published?.snap.content).toBe("<script>new()</script>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeSavedAndPublished);
     expect(server.revisions).toHaveLength(2);
   });
@@ -624,14 +628,14 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
     seed({ published: {} });
     await mountEditor();
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "POST /api/admin/custom-code/s1/publish",
       "POST /api/admin/custom-code/s1/activate",
     ]);
     expect(server.revisions).toHaveLength(1);
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeBackLive);
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
   });
@@ -639,16 +643,15 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
   it("nunca publicado, sem edição: publica o rascunho salvo e não tenta ativar", async () => {
     seed();
     await mountEditor();
-    expect(switchEl().textContent).toBe(publishing.switchNeverPublished);
 
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["POST /api/admin/custom-code/s1/publish"]);
     expect(server.published?.snap.content).toBe("<script>old()</script>");
     expect(pageText()).toContain(publishing.noticePublished);
   });
 
-  it("salvar falho não publica nada e o switch continua fora do ar", async () => {
+  it("salvar falho não publica nada e continua fora do ar", async () => {
     seed({ published: {} });
     await mountEditor();
     server.failures.set("PUT /api/admin/custom-code/s1", {
@@ -657,17 +660,17 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
     });
 
     await setValue(contentInput(), "<script>new()</script>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["PUT /api/admin/custom-code/s1"]);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       revisions.conflict,
     );
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(contentInput().value).toBe("<script>new()</script>");
   });
 
-  it("publicar falho depois de salvar: rascunho fica salvo, switch fora do ar e erro do servidor visível", async () => {
+  it("publicar falho depois de salvar: rascunho fica salvo, fora do ar e erro do servidor visível", async () => {
     seed({ published: {} });
     await mountEditor();
     server.failures.set("POST /api/admin/custom-code/s1/publish", {
@@ -676,18 +679,18 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
     });
 
     await setValue(contentInput(), "<script>new()</script>");
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/custom-code/s1",
       "POST /api/admin/custom-code/s1/publish",
     ]);
     expect(server.draft.content).toBe("<script>new()</script>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       "Script could not be compiled",
     );
-    expect(byTestId("editor-unsaved-indicator")).toBeNull();
+    expect(isUnsaved()).toBe(false);
   });
 
   it("gatilho incompleto: nada é salvo nem publicado e a mensagem de validação aparece", async () => {
@@ -699,18 +702,20 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
       },
     });
     await mountEditor();
+    await openData();
+    await click(byTestId("script-data-when"));
 
     await setValue(
       document.body.querySelector<HTMLInputElement>("#trigger-selector")!,
       "",
     );
-    await click(switchEl());
+    await click(publishButton());
 
     expect(mutations()).toEqual([]);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       scripts.triggerValidationError,
     );
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
   });
 });
 
@@ -718,13 +723,13 @@ describe("CustomCodeEditor: ligar o switch (A2, A3, C1)", () => {
 /* Tirar do ar                                                                 */
 /* -------------------------------------------------------------------------- */
 
-describe("CustomCodeEditor: desligar o switch (A5)", () => {
+describe("CustomCodeEditor: despublicar fora do ar (A5)", () => {
   it("pede a confirmação de scripts, cancelar não muda nada e confirmar tira do ar preservando a edição", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
     await setValue(contentInput(), "<script>unsaved()</script>");
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     const dialog = byTestId("confirm");
     expect(dialog?.textContent).toContain(publishing.unpublishTitle);
     expect(dialog?.textContent).toContain(publishing.unpublishDescription);
@@ -738,15 +743,15 @@ describe("CustomCodeEditor: desligar o switch (A5)", () => {
     await click(byTestId("confirm-no"));
     expect(byTestId("confirm")).toBeNull();
     expect(mutations()).toEqual([]);
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     await click(byTestId("confirm-yes"));
 
     expect(mutations()).toEqual(["POST /api/admin/custom-code/s1/unpublish"]);
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
+    expect(await isLive()).toBe(false);
     expect(contentInput().value).toBe("<script>unsaved()</script>");
-    expect(byTestId("editor-unsaved-indicator")).not.toBeNull();
+    expect(isUnsaved()).toBe(true);
     expect(pageText()).toContain(publishing.noticeTakenOffline);
   });
 
@@ -758,10 +763,10 @@ describe("CustomCodeEditor: desligar o switch (A5)", () => {
       message: "Could not take the script offline",
     });
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     await click(byTestId("confirm-yes"));
 
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       "Could not take the script offline",
     );
@@ -790,11 +795,11 @@ describe("CustomCodeEditor: desligar o switch (A5)", () => {
     });
     await mountEditor();
 
-    await click(switchEl());
+    await chooseMenu(publishing.switchTurnOff);
     await click(byTestId("confirm-yes"));
 
-    expect(switchEl().getAttribute("aria-checked")).toBe("false");
-    expect(byTestId("editor-unsaved-indicator")).toBeNull();
+    expect(await isLive()).toBe(false);
+    expect(isUnsaved()).toBe(false);
   });
 });
 
@@ -803,16 +808,15 @@ describe("CustomCodeEditor: desligar o switch (A5)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("CustomCodeEditor: script no ar (A4, A6)", () => {
-  it("em dia: 'Salvar e publicar' desabilitado; com edição salva e publica, criando versão", async () => {
+  it("em dia: não há Publicar; com edição salva e publica, criando versão", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
-    expect(primary().textContent).toBe(publishing.buttonSaveAndPublish);
-    expect(primary().disabled).toBe(true);
-    expect(byTestId("editor-pending-banner")).toBeNull();
+    expect(publishButton()).toBeNull();
+    expect(publishButton()).toBeNull();
 
     await setValue(contentInput(), "<script>v2()</script>");
-    expect(primary().disabled).toBe(false);
-    await click(primary());
+    expect(publishButton()).not.toBeNull();
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/custom-code/s1",
@@ -821,10 +825,10 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
     expect(server.published?.snap.content).toBe("<script>v2()</script>");
     expect(server.revisions).toHaveLength(2);
     expect(pageText()).toContain(publishing.noticeSavedAndPublished);
-    expect(primary().disabled).toBe(true);
+    expect(publishButton()).toBeNull();
   });
 
-  it("com alterações salvas não publicadas: faixa inline e publicar sem salvar de novo", async () => {
+  it("com alterações salvas não publicadas: publica sem salvar de novo", async () => {
     seed({
       live: true,
       published: {},
@@ -832,16 +836,14 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
     });
     await mountEditor();
 
-    expect(byTestId("editor-pending-banner")?.textContent).toBe(
-      publishing.pendingBanner,
-    );
-    expect(primary().disabled).toBe(false);
+    expect(saveButton()).toBeNull();
+    expect(publishButton()).not.toBeNull();
 
-    await click(primary());
+    await click(publishButton());
 
     expect(mutations()).toEqual(["POST /api/admin/custom-code/s1/publish"]);
     expect(pageText()).toContain(publishing.noticePublished);
-    expect(byTestId("editor-pending-banner")).toBeNull();
+    expect(publishButton()).toBeNull();
   });
 
   it("se o salvar deixa o rascunho igual ao que está no ar, a recusa 'sem alteração' é sucesso benigno", async () => {
@@ -853,7 +855,7 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
     await mountEditor();
 
     await setValue(contentInput(), "<script>old()</script>");
-    await click(primary());
+    await click(publishButton());
 
     expect(mutations()).toEqual([
       "PUT /api/admin/custom-code/s1",
@@ -866,14 +868,13 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
     expect(server.revisions).toHaveLength(1);
   });
 
-  it("fora do ar o botão é 'Salvar': grava o rascunho e não publica nem liga", async () => {
+  it("fora do ar, Salvar grava o rascunho e não publica nem liga", async () => {
     seed({ published: {} });
     await mountEditor();
-    expect(primary().textContent).toBe(publishing.buttonSave);
-    expect(primary().disabled).toBe(true);
+    expect(saveButton()).toBeNull();
 
     await setValue(contentInput(), "<script>draft()</script>");
-    await click(primary());
+    await click(saveButton());
 
     expect(mutations()).toEqual(["PUT /api/admin/custom-code/s1"]);
     expect(server.draft.content).toBe("<script>draft()</script>");
@@ -882,53 +883,19 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
     expect(pageText()).toContain(publishing.noticeDraftSaved);
   });
 
-  it("'Salvar sem publicar' no menu grava o rascunho e não toca no ar", async () => {
+  it("Salvar, com o item no ar, grava o rascunho e não toca no ar", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
     await setValue(contentInput(), "<script>draft only</script>");
 
-    await openMoreActions();
-    await click(byTestId("editor-menu-saveWithoutPublishing"));
+    await click(saveButton());
 
     expect(mutations()).toEqual(["PUT /api/admin/custom-code/s1"]);
     expect(server.published?.snap.content).toBe("<script>old()</script>");
     expect(server.draft.content).toBe("<script>draft only</script>");
-    expect(switchEl().getAttribute("aria-checked")).toBe("true");
+    expect(await isLive()).toBe(true);
     expect(pageText()).toContain(publishing.noticeSavedNotPublished);
-    expect(byTestId("editor-pending-banner")).not.toBeNull();
-  });
-
-  it("o menu mostra a versão no ar (data, hora e autor) e NÃO oferece Pré-visualizar", async () => {
-    seed({ live: true, published: {} });
-    await mountEditor();
-    await setValue(contentInput(), "<script>edit</script>");
-
-    await openMoreActions();
-
-    expect(byTestId("editor-version-info")?.textContent).toBe(
-      fillRevisionCopy(publishing.menuLiveVersion, {
-        date: formatPanelDateTime("2026-10-14T09:00:00.000Z", undefined, "en"),
-        author: "Ana",
-      }),
-    );
-    // Com edição não salva, a única ação é "Salvar sem publicar".
-    expect(byTestId("editor-menu-saveWithoutPublishing")).not.toBeNull();
-    expect(byTestId("editor-menu-preview")).toBeNull();
-    const menuText = document.body.textContent ?? "";
-    expect(menuText).not.toContain(dictionary.pages.publishing.menuPreview);
-    expect(menuText).not.toContain("Pré-visualizar");
-  });
-
-  it("script nunca publicado: o menu diz 'Ainda não publicado' e o rótulo do switch é o de script", async () => {
-    seed();
-    await mountEditor();
-
-    await openMoreActions();
-
-    expect(byTestId("editor-version-info")?.textContent).toBe(
-      publishing.menuNeverPublished,
-    );
-    expect(switchEl().textContent).toBe(publishing.switchNeverPublished);
+    expect(publishButton()).not.toBeNull();
   });
 });
 
@@ -937,39 +904,23 @@ describe("CustomCodeEditor: script no ar (A4, A6)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("CustomCodeEditor: comparação de versão (A7, A8)", () => {
-  it("pausa formulário, switch, botão e menu com a dica; Voltar a editar devolve tudo intacto", async () => {
+  it("pausa a barra com a dica; Voltar a editar devolve tudo intacto", async () => {
     seed({ live: true, published: {}, revisions: [OLD_VERSION] });
     await mountEditor();
     await setValue(contentInput(), "<script>unsaved edit</script>");
 
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
 
     expect(byTestId("revision-compare-bar")).not.toBeNull();
-    expect(byTestId("content")).toBeNull();
+    expect(contentInput().hidden).toBe(true);
     expect(byTestId("diff-pane")).not.toBeNull();
-    expect(nameInput().closest("fieldset")?.disabled).toBe(true);
-    expect(switchEl().disabled).toBe(true);
-    expect(primary().disabled).toBe(true);
-    expect(moreActions().disabled).toBe(true);
+    expect((byTestId("editor-data") as HTMLButtonElement).disabled).toBe(true);
+    expect(saveButton()!.disabled).toBe(true);
+    expect(publishButton()!.disabled).toBe(true);
+    expect(menuButton()!.matches(":disabled")).toBe(true);
     expect(byTestId("editor-paused-hint")?.textContent).toBe(
       publishing.reasonInspecting,
     );
-    expect(byTestId("editor-form-paused-note")?.textContent).toBe(
-      revisions.formPausedNote,
-    );
-    // A nota vive no slot fixo do Details, fora da área que rola: nunca cobre um campo.
-    expect(
-      byTestId("editor-form-paused-note")?.closest(
-        '[data-testid="details-notice"]',
-      ),
-    ).not.toBeNull();
-    const scroller = byTestId("details-notice")?.parentElement?.querySelector(
-      ":scope > .overflow-y-auto",
-    );
-    expect(scroller).not.toBeNull();
-    expect(
-      scroller?.contains(byTestId("editor-form-paused-note") as Node),
-    ).toBe(false);
     // O código somente leitura tem nome próprio, distinto da região "Versões".
     expect(byTestId("diff-pane")?.getAttribute("aria-label")).toBe(
       revisions.versionCode,
@@ -987,8 +938,8 @@ describe("CustomCodeEditor: comparação de versão (A7, A8)", () => {
 
     expect(byTestId("revision-compare-bar")).toBeNull();
     expect(contentInput().value).toBe("<script>unsaved edit</script>");
-    expect(nameInput().closest("fieldset")?.disabled).toBe(false);
-    expect(switchEl().disabled).toBe(false);
+    expect(contentInput().hidden).toBe(false);
+    expect(saveButton()!.disabled).toBe(false);
     expect(mutations()).toEqual([]);
   });
 
@@ -996,7 +947,7 @@ describe("CustomCodeEditor: comparação de versão (A7, A8)", () => {
     seed({ live: true, published: {}, revisions: [OLD_VERSION] });
     await mountEditor();
 
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
 
     const fieldText = (field: string) =>
       byTestId(`revision-field-${field}`)?.textContent ?? "";
@@ -1042,12 +993,12 @@ describe("CustomCodeEditor: comparação de versão (A7, A8)", () => {
     seed({ live: true, published: {}, revisions: [OLD_VERSION] });
     await mountEditor();
 
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
     const back = [...document.body.querySelectorAll("button")].find(
       (button) => button.textContent === revisions.backToEditing,
     );
     await click(back ?? null);
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
 
     expect(
       server.calls.filter((call) => call.url.includes("pages?ids=")),
@@ -1062,7 +1013,7 @@ describe("CustomCodeEditor: comparação de versão (A7, A8)", () => {
       message: "boom",
     });
 
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
 
     const pages = byTestId("revision-field-scopedPages")?.textContent ?? "";
     expect(pages).toContain("pg-3");
@@ -1081,6 +1032,7 @@ describe("CustomCodeEditor: selo da linha Rascunho", () => {
   it("fora do ar, com o rascunho igual à versão publicada guardada: 'igual à publicada', não 'igual ao ar'", async () => {
     seed({ live: false, published: {} });
     await mountEditor();
+    await chooseMenu(editorCopyEn.versions);
 
     expect(draftRow()).toContain(revisions.draftSameAsPublished);
     expect(draftRow()).not.toContain(revisions.draftSameAsLive);
@@ -1089,6 +1041,7 @@ describe("CustomCodeEditor: selo da linha Rascunho", () => {
   it("no ar, com o rascunho igual à versão publicada: 'igual ao ar'", async () => {
     seed({ live: true, published: {} });
     await mountEditor();
+    await chooseMenu(editorCopyEn.versions);
 
     expect(draftRow()).toContain(revisions.draftSameAsLive);
     expect(draftRow()).not.toContain(revisions.draftSameAsPublished);
@@ -1121,7 +1074,7 @@ describe("CustomCodeEditor: restaurar e Desfazer (A9, A10)", () => {
     await mountEditor();
     const savedBeforeRestore = server.updatedAt;
 
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
     expect(restoreButton()?.disabled).toBe(false);
     await click(restoreButton());
 
@@ -1144,13 +1097,12 @@ describe("CustomCodeEditor: restaurar e Desfazer (A9, A10)", () => {
     ).toEqual({ expectedUpdatedAt: savedBeforeRestore });
     expect(server.draft.name).toBe("Old banner");
     expect(server.published?.snap.content).toBe("<script>old()</script>");
+    await openData();
     expect(nameInput().value).toBe("Old banner");
     expect(contentInput().value).toBe("<script>older()</script>");
     expect(byTestId("revision-compare-bar")).toBeNull();
     const restoredAt = server.updatedAt;
-    expect(
-      document.body.querySelector('[role="status"]')?.textContent,
-    ).toContain(
+    expect(noticeText()).toContain(
       fillRevisionCopy(revisions.restored, {
         date: formatPanelDateTime("2026-10-10T08:15:00.000Z", undefined, "en"),
       }),
@@ -1158,7 +1110,7 @@ describe("CustomCodeEditor: restaurar e Desfazer (A9, A10)", () => {
 
     // Desfazer: regrava o rascunho anterior pelo salvar normal (escopo, gatilho e limites
     // inclusos), com o updatedAt do restaurar, e não publica.
-    await click(byTestId("editor-notice-action"));
+    await click(noticeAction());
 
     expect(mutations()).toEqual([
       "POST /api/admin/custom-code/s1/revisions/r-old/restore",
@@ -1176,23 +1128,24 @@ describe("CustomCodeEditor: restaurar e Desfazer (A9, A10)", () => {
       expectedUpdatedAt: restoredAt,
     });
     expect(server.draft).toMatchObject(CURRENT);
+    await openData();
     expect(nameInput().value).toBe("Current banner");
     expect(contentInput().value).toBe("<script>current()</script>");
     expect(pageText()).toContain(revisions.undone);
-    expect(byTestId("editor-notice-action")).toBeNull();
+    expect(noticeAction()).toBeNull();
     expect(server.published?.snap.content).toBe("<script>old()</script>");
   });
 
   it("Desfazer com o script alterado em outra sessão: erro de conflito e nada é sobrescrito", async () => {
     seed({ published: {}, draft: CURRENT, revisions: [OLD_VERSION] });
     await mountEditor();
-    await click(versionRowButton("r-old"));
+    await compareVersion("r-old");
     await click(restoreButton());
     await click(byTestId("confirm-yes"));
 
     // Outra sessão salva depois do restaurar: o updatedAt do Desfazer fica velho.
     bump();
-    await click(byTestId("editor-notice-action"));
+    await click(noticeAction());
 
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       revisions.conflict,
@@ -1212,6 +1165,7 @@ describe("CustomCodeEditor: seletor de escopo nomeia páginas fora da lista", ()
       draft: { scopeType: "SPECIFIC_PAGES", pageIds: ["pg-3", "pg-4"] },
     });
     await mountEditor();
+    await openData();
     await waitForScopeList();
 
     const text = pageText();
@@ -1236,13 +1190,14 @@ describe("CustomCodeEditor: seletor de escopo nomeia páginas fora da lista", ()
       draft: { scopeType: "SPECIFIC_PAGES", pageIds: ["pg-1"] },
     });
     await mountEditor();
+    await openData();
     await waitForScopeList();
 
     expect(pageText()).toContain("Home");
     expect(
       server.calls.filter((call) => call.url.includes("pages?ids=")),
     ).toHaveLength(0);
-    expect(byTestId("editor-unsaved-indicator")).toBeNull();
+    expect(isUnsaved()).toBe(false);
   });
 
   it("falha na consulta de nomes mostra o próprio id, sem chamar a página de excluída", async () => {
@@ -1255,6 +1210,7 @@ describe("CustomCodeEditor: seletor de escopo nomeia páginas fora da lista", ()
       message: "boom",
     });
     await mountEditor();
+    await openData();
     await waitForScopeList();
 
     expect(pageText()).toContain("pg-3");
@@ -1267,14 +1223,11 @@ describe("CustomCodeEditor: seletor de escopo nomeia páginas fora da lista", ()
 /* -------------------------------------------------------------------------- */
 
 describe("CustomCodeEditor: excluir", () => {
-  it("Excluir fica sozinho na ponta e leva o script para a lixeira depois da confirmação", async () => {
+  it("A lixeira é a última do ⋯ e leva o script para a lixeira depois da confirmação", async () => {
     seed({ published: {} });
     await mountEditor();
 
-    const trash = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === scripts.moveToTrash,
-    );
-    await click(trash ?? null);
+    await chooseMenu(scripts.moveToTrash);
     expect(byTestId("confirm")?.textContent).toContain(
       scripts.confirmTrashTitle,
     );
@@ -1288,38 +1241,40 @@ describe("CustomCodeEditor: excluir", () => {
   });
 });
 
-describe("CustomCodeEditor: o modelo antigo saiu (C2)", () => {
-  it("não existe botão Publicar, toggle Ativado/Desativado, prompt 'Ativar agora?' nem redirecionamento de ?created=1", async () => {
-    seed({ live: true, published: {} });
+describe("CustomCodeEditor: testar numa página", () => {
+  it("abre numa página em que o script roda, com o código não salvo, e troca de página", async () => {
+    seed({
+      published: {},
+      draft: { scopeType: "SPECIFIC_PAGES", pageIds: ["pg-2"] },
+    });
     await mountEditor();
+    await setValue(contentInput(), "<script>typed()</script>");
 
-    const labels = [...document.body.querySelectorAll("button")].map((button) =>
-      (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
+    await click(byTestId("editor-mode-page"));
+
+    const body = () =>
+      server.calls
+        .filter((call) => call.url === "/api/admin/pages/preview")
+        .at(-1)?.body;
+    expect(body()).toMatchObject({
+      pageId: "pg-2",
+      script: {
+        id: "s1",
+        location: "HEADER",
+        content: "<script>typed()</script>",
+      },
+    });
+    await fill(
+      document.body.querySelector<HTMLSelectElement>('[name="test-page"]')!,
+      "pg-1",
     );
-    // Rótulos do modelo antigo (chaves removidas do dicionário), em en e pt-BR.
-    for (const removedLabel of [
-      "Publish",
-      "Publicar",
-      "Activate",
-      "Ativar",
-      "Deactivate",
-      "Desativar",
-      "Activated",
-      "Ativado",
-    ]) {
-      expect(labels).not.toContain(removedLabel);
-    }
-    for (const removedText of ["Activate now?", "Ativar agora?"]) {
-      expect(pageText()).not.toContain(removedText);
-    }
-    expect(document.body.querySelector("h1")?.closest("a")).toBeNull();
-    // O editor não reescreve a URL por conta própria: não há `?created=1` em Scripts.
-    expect(routerMock.replace).not.toHaveBeenCalled();
-  });
-
-  it("em Scripts o cabeçalho usa o texto 'Salvar e publicar' e o dicionário de scripts não define Pré-visualizar", () => {
-    expect(publishing.buttonSaveAndPublish).toBe("Save and publish");
-    expect(publishing).not.toHaveProperty("menuPreview");
+    await flush();
+    expect(body()).toMatchObject({ pageId: "pg-1" });
+    // Só leitura: nada foi salvo nem publicado.
+    expect(mutations()).toEqual([
+      "POST /api/admin/pages/preview",
+      "POST /api/admin/pages/preview",
+    ]);
   });
 });
 
@@ -1337,6 +1292,7 @@ describe("CustomCodeEditor: carga inicial do script (A6)", () => {
     await mountEditor({ strict: true });
 
     expect(server.calls.filter(isSnippetGet)).toHaveLength(1);
+    await openData();
     expect(nameInput().value).toBe("Carregado");
   });
 
@@ -1360,6 +1316,7 @@ describe("CustomCodeEditor: carga inicial do script (A6)", () => {
     await click(retry ?? null);
 
     expect(server.calls.filter(isSnippetGet)).toHaveLength(2);
+    await openData();
     expect(nameInput().value).toBe("Depois do retry");
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
   });
@@ -1390,10 +1347,12 @@ describe("CustomCodeEditor: carga inicial do script (A6)", () => {
           dictionary: scripts,
           revisions,
           snippetId: "s2",
+          viewer: dictionary.pages.viewer,
         }),
       );
     });
     await flush();
+    await openData();
     expect(nameInput().value).toBe("Atual");
 
     await act(async () => {
@@ -1401,36 +1360,23 @@ describe("CustomCodeEditor: carga inicial do script (A6)", () => {
     });
     await flush();
 
+    await openData();
     expect(nameInput().value).toBe("Atual");
   });
 });
 
-describe("CustomCodeEditor: copy do rodapé e da exclusão em cada idioma (A6)", () => {
-  it("o sufixo do limite vem do dicionário, não do JSX", async () => {
-    seed({ published: {}, draft: { content: "x".repeat(1234) } });
-    await mountEditor({ copy: { ...scripts, contentLimit: "/ LIMITE" } });
-
-    expect(pageText()).toContain("1,234 / LIMITE");
-    expect(pageText()).not.toContain("2 MiB");
-  });
-
+describe("CustomCodeEditor: copy da exclusão em cada idioma (A6)", () => {
   it.each([
-    { language: "en", number: "1,234", cancel: "Cancel" },
-    { language: "pt-BR", number: "1.234", cancel: "Cancelar" },
+    { language: "en", cancel: "Cancel" },
+    { language: "pt-BR", cancel: "Cancelar" },
   ] as const)(
-    "$language: rodapé com o número e o sufixo do painel; exclusão com $cancel",
-    async ({ language, number, cancel }) => {
+    "$language: exclusão com $cancel",
+    async ({ language, cancel }) => {
       const copy = getPanelDictionary(language).customCode;
       seed({ published: {}, draft: { content: "x".repeat(1234) } });
       await mountEditor({ language });
 
-      expect(pageText()).toContain(`${number} ${copy.contentLimit}`);
-      expect(copy.contentLimit).toContain("2 MiB");
-
-      const trash = [...document.body.querySelectorAll("button")].find(
-        (button) => button.textContent?.trim() === copy.moveToTrash,
-      );
-      await click(trash ?? null);
+      await chooseMenu(copy.moveToTrash);
 
       expect(byTestId("confirm-no")?.textContent).toBe(cancel);
       expect(byTestId("confirm-no")?.textContent).not.toBe(copy.back);
@@ -1493,6 +1439,7 @@ describe("CustomCodeEditor: seletor de escopo antes da primeira resposta (A7)", 
     });
     const release = holdScopeList();
     await mountEditor();
+    await openData();
 
     // Antes do debounce do seletor e com a consulta em voo: carregando, sem a mensagem de vazio.
     // Fase 4, T3 (A3): o seletor fala de páginas, com chaves próprias, e não reusa a copy de scripts.

@@ -19,7 +19,18 @@ Diferente da versão anterior deste documento (que tinha só 3 campos fixos), ag
 | **Prioridade** | Número (1, 2, 3...) definindo a ordem de concatenação quando há mais de um snippet no mesmo Local de Injeção — menor número entra primeiro. Campo opcional (ver regra de desempate abaixo) |
 | **Escopo** | "Todas as páginas" (padrão) ou "Páginas específicas" — ver seção Escopo por Página abaixo |
 
-Não existe sistema de pastas aqui — é uma lista simples, sem necessidade de organização hierárquica.
+**Nomes no painel.** A tela usa palavras comuns; os valores da API e do MCP não mudam:
+
+| Valor | No painel |
+|---|---|
+| `HEADER` | Invisível |
+| `BODY_START` | No topo |
+| `BODY_END` | Por cima ou no fim |
+| `ALL_PAGES` | No site todo |
+| `SPECIFIC_PAGES` | Só em algumas páginas |
+| Prioridade | Ordem |
+
+Não existe sistema de pastas aqui: a lista filtra por onde o script roda (no site todo ou só em algumas páginas).
 
 ## Papéis e threat model
 
@@ -51,35 +62,27 @@ Múltiplos snippets podem apontar para o **mesmo** local de injeção (ex: GTM e
 
 ## Listagem de Scripts
 
-A lista segue o padrão comum do painel (abas, estados, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)). Em Scripts, cada linha mostra o nome (que abre o editor), o local de injeção com a prioridade, se definida, o escopo, o estado e a última mudança.
+A lista segue o padrão comum do painel (filtros, estados, menu `⋯` e seleção em [`PANEL.md`](./PANEL.md#listas-de-conteúdo)). Cada linha mostra o nome (que abre o editor), onde e em quais páginas roda, o estado e a última mudança.
 
-Ações do menu `⋯`: **Editar**, **Edição rápida**, **Duplicar** (copia conteúdo, local de injeção, prioridade e escopo, com sufixo `-copia` no nome, sempre como Rascunho, mesmo padrão de [`PAGES.md`](./PAGES.md)), publicar ou tirar do ar e, por último, **Mover para a lixeira**.
+Menu `⋯`: publicar ou tirar do ar, **Mudar nome**, **Duplicar** (copia tudo, com sufixo `-copia` no nome, sempre como Rascunho) e, por último, **Mover para a lixeira**. Lugar e ordem mudam só no editor.
 
-## Estados: No ar e Fora do ar
+## Editor
 
-O editor e a listagem de scripts seguem o modelo do switch descrito em
-[`PAGES.md` › Switch No ar / Fora do ar](./PAGES.md#switch-no-ar--fora-do-ar),
-com o mesmo cabeçalho (`EditorHeader`: switch, botão **Salvar** /
-**Salvar e publicar**, indicador Não salvo, faixa de alterações salvas e
-menu ⋯). Diferenças de Scripts:
+Usa a barra e as regras de publicar de [`PAGES.md`](./PAGES.md#publicar-e-tirar-do-ar). Diferenças de Scripts:
 
-- Um snippet fora do ar não é incluído no HTML compilado de nenhuma página.
-- O menu ⋯ não tem **Pré-visualizar** (script não tem página própria); só
-  **Salvar sem publicar**, com o script no ar e edição não salva.
-- Scripts são criados pela listagem, então o editor não tem o estado
-  **Criar**. Criar ou duplicar deixa o script fora do ar, sem prompt de
-  ativação.
-- Desligar o switch pede a confirmação "Tirar do ar? O script deixa de ser
-  injetado no site. O rascunho e as versões ficam.".
-- Ligar ou desligar dispara o rebuild em massa abaixo.
+- Tocar no nome abre **Onde e quando roda**, com um assunto por vez: **Páginas**, **Lugar** (com um desenho da posição) e **Quando** (gatilho e limites).
+- **Página** testa o script, salvo ou não, dentro de uma página escolhida, sem gravar nada. Um script com gatilho aparece na hora. A escolha lista até 100 páginas.
+- Um script fora do ar não entra no HTML de nenhuma página.
+- Scripts são criados pela lista, fora do ar.
+- Publicar ou tirar do ar dispara o rebuild em massa abaixo.
 
 **MCP (paridade):** `kastir_scripts_create` e `kastir_scripts_duplicate`
 retornam `data.activationRequired: true` e o summary aponta para
 `kastir_scripts_publish`. `kastir_scripts_update` só grava o rascunho. O
-"ligar" do painel é `kastir_scripts_publish` quando há alteração não
+**Publicar** do painel é `kastir_scripts_publish` quando há alteração não
 publicada; na recusa `INVALID_STATE` sem alteração,
 `kastir_scripts_activate` religa a versão publicada sem criar versão (exige
-`PUBLISH_SCRIPT` e recusa script nunca publicado). Desligar é
+`PUBLISH_SCRIPT` e recusa script nunca publicado). Tirar do ar é
 `kastir_scripts_unpublish`. Histórico: `kastir_scripts_revisions_*`.
 
 ## Salvar o rascunho: versão esperada, trava e edição parcial
@@ -243,7 +246,7 @@ Se uma página que fazia parte do escopo "Páginas específicas" de um snippet �
 
 - ✅ Prioridade numérica (1, 2, 3...) para ordem de concatenação; desempate por data de criação (mais antigo primeiro) quando não definida ou conflitante.
 - ✅ Limite de 2MB por snippet, igual página.
-- ✅ Publicar e tirar do ar direto na listagem, pelo menu `⋯`, sem precisar abrir o editor, com a mesma regra de ligar do editor. Mesmo comportamento adotado em `PAGES.md`.
+- ✅ Publicar e tirar do ar direto na listagem, sem abrir o editor, com a mesma regra do editor. Mesmo comportamento adotado em `PAGES.md`.
 - ✅ Escopo por página (Display Conditions): snippet pode se aplicar a "Todas as páginas" ou a um conjunto de "Páginas específicas".
 - ✅ Excluir uma página do escopo de um snippet, esvaziando-o, desativa o snippet automaticamente e notifica o Administrador (ver `NOTIFICATIONS.md`).
 - ✅ A listagem de páginas (`PAGES.md`) mostra quando há scripts ativos naquela página.
